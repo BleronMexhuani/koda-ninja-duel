@@ -36,6 +36,7 @@ type Hero struct {
 	Level int
 	Look  Look
 	HP    int // 0 means full health; the tower carries wounds over
+	Paths Paths
 	Moves []MoveSlot
 }
 
@@ -49,7 +50,7 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 	if len(h.Moves) == 0 {
 		return nil, errors.New("equip at least one technique")
 	}
-	maxHP := MaxHPForLevel(h.Level)
+	maxHP := toughen(MaxHPForLevel(h.Level), h.Paths)
 	hp := maxHP
 	if h.HP > 0 {
 		hp = min(h.HP, maxHP)
@@ -60,8 +61,8 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 	}
 	s := &State{
 		MissionID: m.ID, Turn: 1, Phase: "player",
-		P: Fighter{Side: "p", Kind: "player", Name: h.Name, Look: h.Look, MaxHP: maxHP, HP: hp, Energy: 18, Power: 1, Moves: h.Moves},
-		E: Fighter{Side: "e", Kind: en.ID, Name: en.Name, Title: en.Title, Look: en.Look, MaxHP: en.MaxHP, HP: en.MaxHP, Energy: en.Energy, Power: en.Power, Moves: moves},
+		P: Fighter{Side: "p", Kind: "player", Name: h.Name, Look: h.Look, MaxHP: maxHP, HP: hp, Energy: 18, Power: 1, Moves: h.Moves, Paths: h.Paths, PetIn: PetEvery - 1},
+		E: Fighter{Side: "e", Kind: en.ID, Name: en.Name, Title: en.Title, Look: en.Look, MaxHP: en.MaxHP, HP: en.MaxHP, Energy: en.Energy, Power: en.Power, Moves: moves, PetIn: PetEvery},
 	}
 	b := Load(s, rng)
 	if twist := huntTwist(m.ID); twist == "veil" {
@@ -113,6 +114,7 @@ func (b *Battle) PlayerMove(id string) error {
 		return ErrCannotUse
 	}
 	b.perform(&s.P, &s.E, id)
+	b.companion(&s.P, []*Fighter{&s.E})
 	for !b.checkOver() {
 		b.begin(&s.E)
 		if b.checkOver() {
@@ -121,9 +123,10 @@ func (b *Battle) PlayerMove(id string) error {
 		if !b.lost(&s.E) {
 			mv, _ := b.think(&s.E, []*Fighter{&s.P}, []*Fighter{&s.E}, temperOf(s.MissionID))
 			b.perform(&s.E, &s.P, mv)
-			if b.checkOver() {
-				break
-			}
+		}
+		b.companion(&s.E, []*Fighter{&s.P})
+		if b.checkOver() {
+			break
 		}
 		s.Turn++
 		b.turn = s.Turn
@@ -131,6 +134,7 @@ func (b *Battle) PlayerMove(id string) error {
 		if b.checkOver() || !b.lost(&s.P) {
 			break
 		}
+		b.companion(&s.P, []*Fighter{&s.E})
 	}
 	return nil
 }

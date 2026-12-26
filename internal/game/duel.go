@@ -19,7 +19,7 @@ type Duel struct {
 	core
 }
 
-// DuelHP is every fighter's health in a duel, so levels don't decide fights.
+// DuelHP is every fighter's health in a duel before earth training, so levels don't decide fights.
 const DuelHP = 160
 
 // DuelEntry is one participant.
@@ -27,6 +27,7 @@ type DuelEntry struct {
 	Name  string
 	Look  Look
 	Moves []MoveSlot
+	Paths Paths
 }
 
 var (
@@ -58,7 +59,9 @@ func NewDuel(mode string, entries []DuelEntry, rng *rand.Rand) (*Duel, []Event, 
 		if i > 0 { // going second is worth a little head start
 			energy = 28
 		}
-		f := &Fighter{Side: sides[i], Team: sides[i][:1], Kind: "player", Name: e.Name, Look: e.Look, MaxHP: DuelHP, HP: DuelHP, Energy: energy, Power: 1, Moves: e.Moves}
+		paths := e.Paths.ForDuel()
+		hp := toughen(DuelHP, paths)
+		f := &Fighter{Side: sides[i], Team: sides[i][:1], Kind: "player", Name: e.Name, Look: e.Look, MaxHP: hp, HP: hp, Energy: energy, Power: 1, Moves: e.Moves, Paths: paths, PetIn: PetEvery - 1}
 		f.ready()
 		d.Fighters = append(d.Fighters, f)
 	}
@@ -145,6 +148,7 @@ func (d *Duel) Move(side, id, target string) ([]Event, error) {
 	}
 	before := d.standing()
 	d.act(a, targets, foes, d.team(a.Team, true), id)
+	d.companion(a, foes)
 	d.fallen(before)
 	if !d.checkOver() {
 		d.next()
@@ -234,6 +238,12 @@ func (d *Duel) next() {
 			continue
 		}
 		if !d.lost(f) {
+			return
+		}
+		before = d.standing() // a pet acts even when its owner can't
+		d.companion(f, d.team(otherTeam(f.Team), true))
+		d.fallen(before)
+		if d.checkOver() {
 			return
 		}
 	}

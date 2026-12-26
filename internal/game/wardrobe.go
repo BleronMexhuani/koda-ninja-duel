@@ -5,7 +5,7 @@ import (
 	"regexp"
 )
 
-// Look is everything about how a fighter appears. Only the weapon matters in battle.
+// Look is everything about how a fighter appears. Only the weapon and the pet matter in battle.
 type Look struct {
 	Face   string `json:"face"`
 	Hair   string `json:"hair"`
@@ -13,6 +13,7 @@ type Look struct {
 	Gear   string `json:"gear,omitempty"`
 	Back   string `json:"back,omitempty"`
 	Weapon string `json:"weapon"`
+	Pet    string `json:"pet"`
 	Skin   string `json:"skin"`
 	HairC  string `json:"hairC"`
 	Eyes   string `json:"eyes"`
@@ -22,7 +23,7 @@ type Look struct {
 }
 
 // DefaultLook is what a new player wears.
-var DefaultLook = Look{Face: "calm", Hair: "spiky", Outfit: "wanderer", Back: "scarf", Weapon: "katana", Skin: "sand", HairC: "#2a1c16", Eyes: "#7a4a1e", A: "#8f3526", B: "#2a3247", T: "#b98d4c"}
+var DefaultLook = Look{Face: "calm", Hair: "spiky", Outfit: "wanderer", Back: "scarf", Weapon: "katana", Pet: "cat", Skin: "sand", HairC: "#2a1c16", Eyes: "#7a4a1e", A: "#8f3526", B: "#2a3247", T: "#b98d4c"}
 
 // Item is one piece of the wardrobe.
 type Item struct {
@@ -66,12 +67,18 @@ var Wardrobe = []Item{
 
 	item("weapon", "katana", "Katana", 0), item("weapon", "daggers", "Twin daggers", 600), item("weapon", "fan", "War fan", 700), item("weapon", "staff", "Storm staff", 800),
 	item("weapon", "odachi", "Odachi", 900), item("weapon", "ringstaff", "Ring staff", 1000), rare("weapon", "scythe", "Moon scythe", 30, 6, ""),
+
+	item("pet", "cat", "Ash Cat", 0), item("pet", "toad", "Marsh Toad", 700), item("pet", "crow", "Night Crow", 900), item("pet", "fox", "Snow Fox", 1200), item("pet", "turtle", "River Turtle", 1200),
+	item("pet", "wolf", "Grey Wolf", 1500), item("pet", "owl", "Dawn Owl", 1500), rare("pet", "dragon", "Cinder Whelp", 45, 6, ""),
 }
 
 func init() {
 	for i := range Wardrobe {
 		if Wardrobe[i].Kind == "weapon" {
 			Wardrobe[i].Text = Weapons[Wardrobe[i].Part].Text
+		}
+		if Wardrobe[i].Kind == "pet" {
+			Wardrobe[i].Text = Pets[Wardrobe[i].Part].Text
 		}
 	}
 }
@@ -96,8 +103,8 @@ var (
 
 // Check makes sure a look only uses real pieces the player owns.
 func (l Look) Check(owned map[string]bool) error {
-	for _, p := range [][2]string{{"face", l.Face}, {"hair", l.Hair}, {"outfit", l.Outfit}, {"gear", l.Gear}, {"back", l.Back}, {"weapon", l.Weapon}} {
-		if p[1] == "" && (p[0] == "gear" || p[0] == "back") {
+	for _, p := range [][2]string{{"face", l.Face}, {"hair", l.Hair}, {"outfit", l.Outfit}, {"gear", l.Gear}, {"back", l.Back}, {"weapon", l.Weapon}, {"pet", l.Pet}} {
+		if p[1] == "" && (p[0] == "gear" || p[0] == "back" || p[0] == "pet") {
 			continue
 		}
 		it, ok := ItemByID(p[0] + ":" + p[1])

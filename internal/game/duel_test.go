@@ -2,6 +2,7 @@ package game
 
 import (
 	"math/rand/v2"
+	"slices"
 	"testing"
 )
 
@@ -68,7 +69,7 @@ func TestDuelTargeting(t *testing.T) {
 	if _, err := d.Move("a1", "strike", "b2"); err != nil {
 		t.Fatal(err)
 	}
-	if d.Fighter("b1").HP != DuelHP || d.Fighter("b2").HP == DuelHP {
+	if d.Fighter("b1").HP != d.Fighter("b1").MaxHP || d.Fighter("b2").HP == d.Fighter("b2").MaxHP {
 		t.Fatal("strike should hit only its target")
 	}
 	d.Fighter("b1").Energy = 100
@@ -85,7 +86,7 @@ func TestDuelTargeting(t *testing.T) {
 	if _, err := d.Move("a2", "stonefang", "b1"); err != nil {
 		t.Fatal(err)
 	}
-	if d.Fighter("b1").HP >= b1 || d.Fighter("b2").HP >= b2 || d.Fighter("a1").HP != DuelHP {
+	if d.Fighter("b1").HP >= b1 || d.Fighter("b2").HP >= b2 || d.Fighter("a1").HP != d.Fighter("a1").MaxHP {
 		t.Fatal("stone fang should hit both opponents and nobody else")
 	}
 }
@@ -118,6 +119,8 @@ func TestDuelBotsAlwaysFinish(t *testing.T) {
 			for _, id := range all[:MaxSlots] {
 				entries[i].Moves = append(entries[i].Moves, MoveSlot{ID: id, Rank: 1 + rng.IntN(3)})
 			}
+			entries[i].Look.Pet = petIDs[rng.IntN(len(petIDs))]
+			entries[i].Paths = Paths{natures[rng.IntN(5)]: 4, natures[rng.IntN(5)]: 1}
 		}
 		d, _, err := NewDuel(mode, entries, rng)
 		if err != nil {
@@ -134,7 +137,7 @@ func TestDuelBotsAlwaysFinish(t *testing.T) {
 			}
 			for _, e := range ev {
 				for side, s := range e.Snaps {
-					inRange(t, side, s.HP, DuelHP, s.Energy, s.Status)
+					inRange(t, side, s.HP, d.Fighter(side).MaxHP, s.Energy, s.Status)
 				}
 			}
 		}
@@ -197,5 +200,93 @@ func TestTechniqueBalance(t *testing.T) {
 		if rate < 36 || rate > 66 {
 			t.Errorf("%s wins %d%% of duels", x.ID, rate)
 		}
+	}
+}
+
+var petIDs = func() []string {
+	out := []string{""}
+	for id := range Pets {
+		out = append(out, id)
+	}
+	slices.Sort(out)
+	return out
+}()
+
+// contest plays n duels with random equal loadouts where the first entry gets
+// one thing and the second another, taking turns at going first.
+func contest(t *testing.T, n int, one, two func(*DuelEntry)) int {
+	t.Helper()
+	var all []string
+	for _, x := range ShopTechniques() {
+		if x.ID != "strike" {
+			all = append(all, x.ID)
+		}
+	}
+	wins := 0
+	for seed := range uint64(n) {
+		r := rnd(seed + 77)
+		e := testEntries(2)
+		r.Shuffle(len(all), func(x, y int) { all[x], all[y] = all[y], all[x] })
+		for i := range e {
+			e[i].Moves = slots(1, append([]string{"strike"}, all[:7]...)...)
+		}
+		me := int(seed % 2)
+		one(&e[me])
+		two(&e[1-me])
+		d, _, err := NewDuel("1v1", e, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for d.Phase == "play" {
+			id, target := d.BotMove(d.Active)
+			if _, err := d.Move(d.Active, id, target); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if d.Winner == []string{"a", "b"}[me] {
+			wins++
+		}
+	}
+	return wins * 100 / n
+}
+
+// No nature may be the obvious choice, alone or against an even split.
+func TestNatureTrainingIsFair(t *testing.T) {
+	for _, id := range natures {
+		rate := contest(t, 3000, func(e *DuelEntry) { e.Paths = Paths{id: 1} }, func(e *DuelEntry) { e.Paths = nil })
+		t.Logf("all points in %-5s against an even split: %d%%", id, rate)
+		if rate < 44 || rate > 58 {
+			t.Errorf("%s training wins %d%% of duels", id, rate)
+		}
+	}
+}
+
+// Pets differ in what they do, not in how much they are worth.
+func TestPetsAreFair(t *testing.T) {
+	for _, id := range petIDs[1:] {
+		rate := contest(t, 3000, func(e *DuelEntry) { e.Look.Pet = id }, func(e *DuelEntry) { e.Look.Pet = "cat" })
+		t.Logf("%-6s against the cat: %d%%", id, rate)
+		if rate < 44 || rate > 56 {
+			t.Errorf("the %s wins %d%% of duels", id, rate)
+		}
+	}
+}
+
+func TestDuelPointsAreEqual(t *testing.T) {
+	for _, p := range []Paths{nil, {"fire": 1}, {"fire": 30, "water": 11}, {"wind": 3, "storm": 2, "earth": 9}} {
+		sum := 0.0
+		for _, n := range p.ForDuel() {
+			sum += n
+		}
+		if sum < DuelPoints-.001 || sum > DuelPoints+.001 {
+			t.Errorf("%v fights with %.2f points", p, sum)
+		}
+	}
+	p := &Progress{}
+	if p.Train(3, map[string]int{"fire": 4}) == nil || p.Train(3, map[string]int{"steel": 1}) == nil || p.Train(3, map[string]int{"fire": -1, "wind": 4}) == nil {
+		t.Error("impossible splits should be refused")
+	}
+	if err := p.Train(3, map[string]int{"fire": 2, "wind": 1, "water": 0}); err != nil || len(p.Paths) != 2 {
+		t.Errorf("a fair split was refused: %v %v", err, p.Paths)
 	}
 }

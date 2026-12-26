@@ -6,6 +6,7 @@ import "math"
 var worth = map[string]float64{
 	"burn": 6, "blackfire": 9.5, "poison": 5, "bleed": 4.5, "stun": 20, "freeze": 24, "sleep": 15, "fear": 6, "confuse": 7,
 	"blind": 7, "seal": 6, "chill": 4, "weak": 4.5, "expose": 4.5, "wet": 3,
+	"wound": 3, "wither": 7, "static": 5, "root": 6, "flow": 7, "keen": 4.5, "evasion": 9, "thorns": 6, "kindled": 6,
 	"guard": 11, "smoke": 12, "veil": 10, "mirror": 15, "regen": 7, "haste": 5, "fury": 6, "steady": 3,
 }
 
@@ -34,8 +35,15 @@ func (c *core) think(a *Fighter, foes, team []*Fighter, temper float64) (id, tar
 		}
 		seen[m.ID] = true
 		t := Techniques[m.ID]
-		base := price * (float64(min(t.Gain, 100-a.Energy+t.Cost)) - float64(t.Cost))
+		base := price * (float64(min(t.Gain, 100-a.Energy+CostOf(a, t))) - float64(CostOf(a, t)))
 		base += c.selfWorth(a, team, t, m.Rank, threat)
+		if t.Rewind > 0 {
+			for k, n := range a.Cooldowns {
+				if k != m.ID {
+					base += 3 * float64(min(n, t.Rewind))
+				}
+			}
+		}
 		if !t.Attack {
 			add(option{m.ID, "", base})
 			continue
@@ -78,7 +86,11 @@ func (c *core) selfWorth(a *Fighter, team []*Fighter, t Technique, rank int, thr
 	for _, f := range who {
 		missing := float64(f.MaxHP - f.HP)
 		if t.Heal > 0 {
-			v += min(missing, float64(t.Heal)*RankMultiplier(rank)) * (.6 + .6*missing/float64(f.MaxHP))
+			h := min(missing, float64(t.Heal)*RankMultiplier(rank)) * (.6 + .6*missing/float64(f.MaxHP))
+			if f.Status["wound"] > 0 {
+				h = 0
+			}
+			v += h
 		}
 		if t.Cleanse {
 			for id, n := range f.Status {
@@ -97,6 +109,10 @@ func (c *core) selfWorth(a *Fighter, team []*Fighter, t Technique, rank int, thr
 				w = worth[e.ID] * threat
 			case "veil":
 				w = worth[e.ID] * threat * 1.3
+			case "flow":
+				w = min(w, float64(f.Energy)*.5) * threat
+			case "evasion", "thorns":
+				w *= threat
 			case "regen":
 				w *= .3 + missing/float64(f.MaxHP)
 			case "charging":
@@ -155,6 +171,19 @@ func (c *core) hitWorth(a, d *Fighter, t Technique, rank int) float64 {
 		v += w * effects
 	}
 	v += float64(min(t.Drain, d.Energy)) * .3
+	if t.Disperse {
+		for id, n := range d.Status {
+			if Conditions[id].Good && id != "steady" {
+				v += worth[id] * float64(min(n, 3)) * .8
+			}
+		}
+	}
+	if d.Status["thorns"] > 0 {
+		v -= dmg * .3
+	}
+	if d.Status["flow"] > 0 {
+		v -= min(dmg*.5, float64(d.Energy)) * .5
+	}
 	if t.Interrupt && d.Status["charging"] > 0 {
 		v += 35
 	}
@@ -168,9 +197,14 @@ func (c *core) hitWorth(a, d *Fighter, t Technique, rank int) float64 {
 		v *= .35
 	case a.Status["blind"] > 0:
 		v *= .55
+	default:
+		v *= 1 - agility(d)
 	}
 	if a.Status["bleed"] > 0 {
 		v -= bleedLoss
+	}
+	if a.Status["static"] > 0 {
+		v -= 6
 	}
 	return v
 }

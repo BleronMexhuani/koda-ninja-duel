@@ -350,3 +350,59 @@ func TestLevels(t *testing.T) {
 		t.Fatal("an achievement pays once")
 	}
 }
+
+func TestNewConditions(t *testing.T) {
+	b := ring(t, 21, "strike", "fallingleaf", "fireball", "hourglass", "thorngarden")
+	p, e := &b.S.P, &b.S.E
+	e.Status = Status{"thorns": 2, "fury": 2, "guard": 1, "steady": 2}
+	b.perform(p, e, "fallingleaf")
+	h := b.last().Hits[0]
+	if len(h.Stripped) != 3 || e.Status["steady"] == 0 || h.Guarded || h.Thorn != 0 {
+		t.Fatalf("falling leaf should blow everything but a steady footing away: %+v %+v", h, e.Status)
+	}
+	p.Energy, e.Status, e.Energy = 100, Status{"flow": 2}, 60
+	hp := e.HP
+	b.perform(p, e, "fireball")
+	if h = b.last().Hits[0]; h.Flow == 0 || e.Energy != 60-h.Flow || e.HP != hp-h.Amount {
+		t.Fatalf("still water should pay part of the blow with energy: %+v", h)
+	}
+	p.Energy, p.HP, e.Status = 100, p.MaxHP, Status{"thorns": 2}
+	b.perform(p, e, "fireball")
+	if h = b.last().Hits[0]; h.Thorn == 0 || p.HP != p.MaxHP-h.Thorn {
+		t.Fatalf("thorns should sting back: %+v", h)
+	}
+	p.Status = Status{"root": 2, "wither": 2}
+	if CanUse(p, "strike") || !CanUse(p, Focus) {
+		t.Fatal("the rooted can't run in")
+	}
+	if p.Energy = 40; CanUse(p, "fireball") {
+		t.Fatal("a withered fireball costs 53")
+	}
+	p.Status, p.HP = Status{"wound": 2}, 40
+	if h := b.heal(p, 30); h.Amount != 0 || p.HP != 40 {
+		t.Fatalf("an open wound can't be healed: %+v", h)
+	}
+	p.Status, p.Energy, p.Cooldowns = Status{}, 100, map[string]int{"fireball": 3}
+	if b.perform(p, e, "hourglass"); p.Cooldowns["fireball"] != 1 || p.Cooldowns["hourglass"] != Techniques["hourglass"].Cooldown+1 {
+		t.Fatalf("the hourglass should turn other cooldowns back: %+v", p.Cooldowns)
+	}
+}
+
+func TestPetsActOnTheirOwn(t *testing.T) {
+	for id, pet := range Pets {
+		b := ring(t, 23, "guard")
+		p, e := &b.S.P, &b.S.E
+		p.Look.Pet, p.PetIn, p.HP, p.Energy, p.Status = id, PetEvery, 50, 20, Status{"poison": 0, "weak": 2}
+		delete(p.Status, "poison")
+		hp := e.HP
+		for range PetEvery {
+			b.companion(p, []*Fighter{e})
+		}
+		if len(b.Events) != 1 || b.last().Kind != "pet" || b.last().Move != id || p.PetIn != PetEvery {
+			t.Fatalf("the %s should act once in %d turns: %+v", id, PetEvery, b.Events)
+		}
+		if pet.Hits > 0 && e.HP >= hp || pet.Hits == 0 && p.HP == 50 && p.Energy == 20 {
+			t.Errorf("the %s did nothing", id)
+		}
+	}
+}

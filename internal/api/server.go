@@ -52,6 +52,8 @@ func New(st *store.Store, cfg Config, static fs.FS, log *slog.Logger) *Server {
 	m.HandleFunc("POST /api/auth/register", s.limited(s.register))
 	m.HandleFunc("POST /api/auth/login", s.limited(s.login))
 	m.HandleFunc("POST /api/auth/logout", s.logout)
+	m.HandleFunc("POST /api/auth/guest", s.limited(s.guest))
+	m.HandleFunc("POST /api/auth/keep", s.limited(s.auth(s.keep)))
 
 	m.HandleFunc("GET /api/me", s.auth(s.me))
 	m.HandleFunc("POST /api/shop/buy", s.auth(s.buy))
@@ -63,6 +65,7 @@ func New(st *store.Store, cfg Config, static fs.FS, log *slog.Logger) *Server {
 	m.HandleFunc("POST /api/battles/{id}/forfeit", s.auth(s.forfeit))
 	m.HandleFunc("POST /api/wardrobe/{id}/buy", s.auth(s.buyItem))
 	m.HandleFunc("PUT /api/look", s.auth(s.setLook))
+	m.HandleFunc("PUT /api/paths", s.auth(s.train))
 	m.HandleFunc("POST /api/claim", s.auth(s.claim))
 	m.HandleFunc("POST /api/arena/enter", s.auth(s.arenaEnter))
 	m.HandleFunc("POST /api/arena/start", s.auth(s.arenaStart))
