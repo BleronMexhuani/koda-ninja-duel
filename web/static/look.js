@@ -42,7 +42,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
   const u = m.userData.u = {
     uDye: { value: Array.from({ length: N }, () => new THREE.Color(1, 1, 1)) }, uDetail: { value: detailTexture() }, uScale: { value: scale },
     uRim: { value: new THREE.Color("#ffffff") }, uRimK: { value: rim }, uFlash: { value: new THREE.Color(0, 0, 0) }, uGlow: { value: 2.2 },
-    uWind: wind, uFrost: { value: 0 }, uStone: { value: 0 }, uBurnt: { value: 0 }, uGone: { value: 0 }, uGoneC: { value: new THREE.Color("#000000") }, uSway: { value: new THREE.Vector3() }, uTuck: { value: 0 }, uAside: { value: 0 }, uMoss: { value: 0 },
+    uWind: wind, uFrost: { value: 0 }, uStone: { value: 0 }, uBurnt: { value: 0 }, uGone: { value: 0 }, uGoneC: { value: new THREE.Color("#000000") }, uSway: { value: new THREE.Vector3() }, uTuck: { value: 0 }, uAside: { value: 0 }, uTaint: { value: new THREE.Color("#000000") }, uTaintK: { value: 0 }, uWet: { value: 0 }, uMoss: { value: 0 },
   };
   if (share) for (const k in u) if (k !== "uScale") u[k] = share.userData.u[k]; // one set of dyes and effects for a whole fighter
   m.onBeforeCompile = s => {
@@ -64,7 +64,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
       if (vSlot == ${SLOT.F}) { float s = sin(uWind * 1.6 + position.x * .7 + position.z * .5) + .5 * sin(uWind * 4.3 + position.x * 5. + position.y * 7.); transformed += vec3(.020, .012, .014) * s * clamp(position.y + .8, 0., 2.); }`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
       varying vec3 vRest; varying vec3 vRestN; varying vec3 vHairT; flat varying int vSlot;
-      uniform vec3 uDye[${N}]; uniform sampler2D uDetail; uniform float uScale, uRimK, uGlow, uFrost, uStone, uBurnt, uGone, uMoss, uAside; uniform vec3 uRim, uFlash, uGoneC;
+      uniform vec3 uDye[${N}]; uniform sampler2D uDetail; uniform float uScale, uRimK, uGlow, uFrost, uStone, uBurnt, uGone, uMoss, uAside, uTaintK, uWet; uniform vec3 uRim, uFlash, uGoneC, uTaint;
       const float ROUGH[${N}] = float[${N}](${arr(ROUGH)}); const float METAL[${N}] = float[${N}](${arr(METAL)}); const float BUMP[${N}] = float[${N}](${arr(BUMP)}); const int KIND[${N}] = int[${N}](${KIND.join(",")});
       vec4 tri(vec3 p, vec3 n, float k){ vec3 w = pow(abs(n), vec3(4.)); w /= w.x + w.y + w.z; return texture2D(uDetail, p.zy * k) * w.x + texture2D(uDetail, p.xz * k) * w.y + texture2D(uDetail, p.xy * k) * w.z; }
       float hh, broad;`)
@@ -107,10 +107,11 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         if (uMoss > 0. && vSlot == 15) { // river stone: layers, lichen, and moss where rain settles
           vec4 d1 = tri(vRest + .11, normalize(vRestN), 1.7), d2 = tri(vRest, normalize(vRestN), 6.5); float lay = .5 + .5 * sin(vRest.y * 46. + d1.g * 9. + vRest.x * 11.); diffuseColor.rgb *= .70 + .22 * lay + .55 * d2.g; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.46, .47, .38), smoothstep(.66, .74, d1.g + .20 * d2.g) * .55);
           float up = normalize(vRestN).y, ms = smoothstep(.62, .74, up * .55 + d1.g * .50 + d2.g * .22); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.035, .070, .012), vec3(.150, .215, .045), d2.g * dt.g * 2.1), ms); }
+        diffuseColor.rgb *= 1. - .34 * uWet; if (uTaintK > .01) diffuseColor.rgb = mix(diffuseColor.rgb, uTaint * (.35 + .9 * hh), uTaintK * (vSlot == 2 ? .10 : .05 + .46 * smoothstep(.50, .64, broad + .09 * sin(vRest.y * 7. + vRest.x * 4.)))); // poison, blood and decay show on the body
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .60, .84) * (.45 + .6 * hh), uFrost);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .31, .28) * (.5 + .9 * dt.g), uStone);
         diffuseColor.rgb *= 1. - .82 * uBurnt * smoothstep(.75, .35, broad + .2 * (1. - uBurnt));`)
-      .replace("#include <roughnessmap_fragment>", `float roughnessFactor = clamp(ROUGH[vSlot] + (broad - .5) * .28 * step(.15, ROUGH[vSlot]) + (.5 - hh) * .16 * BUMP[vSlot], .06, 1.); roughnessFactor = mix(roughnessFactor, .18, uFrost); roughnessFactor = mix(roughnessFactor, .95, uStone);`)
+      .replace("#include <roughnessmap_fragment>", `float roughnessFactor = clamp(ROUGH[vSlot] + (broad - .5) * .28 * step(.15, ROUGH[vSlot]) + (.5 - hh) * .16 * BUMP[vSlot], .06, 1.); roughnessFactor = mix(roughnessFactor, .20, max(uFrost * 1.1 * step(uWet, uFrost), uWet * .75)); roughnessFactor = mix(roughnessFactor, .95, uStone);`)
       .replace("#include <metalnessmap_fragment>", `float metalnessFactor = METAL[vSlot] * (1. - uFrost) * (1. - uStone);`)
       .replace("#include <normal_fragment_maps>", `
         if (vSlot == ${SLOT.F}) normal = normalize(vNormal); // leaves are lit from both sides
@@ -131,6 +132,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
               outgoingLight += directionalLights[i].color * k * (pow(max(0., 1. - a * a), 90.) * (.012 + .030 * hh * hh) * mix(.35, 1., clamp(dot(diffuseColor.rgb, vec3(2.2)), 0., 1.)) + diffuseColor.rgb * pow(max(0., 1. - b * b), 24.) * .55); }
           }
         #endif
+        outgoingLight += uTaint * uTaintK * pow(max(0., 1. - ndv), 2.8) * (vSlot == 2 ? .22 : .85);
         outgoingLight += uRim * pow(max(0., 1. - ndv), 3.2) * uRimK * (.35 + .65 * smoothstep(-.3, .8, normal.y)) + uFlash * (.025 + 1.05 * pow(max(0., 1. - ndv), 2.4));
         if (uGone > 0.) outgoingLight = mix(outgoingLight, uGoneC, step(hh, 0.));
         #include <opaque_fragment>`);

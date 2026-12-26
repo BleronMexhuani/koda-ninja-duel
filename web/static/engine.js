@@ -56,6 +56,7 @@ function impact(at, k = 1) { lines(at, k); if (!REDUCED && G.time - (G.inkAt ?? 
 function flash(c, a = .5) { a *= REDUCED ? .3 : .58; flashEl.style.transition = "none"; flashEl.style.background = c; flashEl.style.opacity = a; void flashEl.offsetWidth; flashEl.style.transition = "opacity .35s ease-out"; flashEl.style.opacity = 0; }
 
 /* ---------- fighters ---------- */
+const tmpC = new THREE.Color(), TAINT = [["poison", "#6fb01c", .85], ["wound", "#c4141f", .85], ["bleed", "#b3121b", .62], ["wither", "#6d5796", .95], ["static", "#f0c63c", .50], ["weak", "#7d4bb0", .55], ["kindled", "#ff7a1e", .50], ["keen", "#f2cf7c", .34], ["regen", "#5fd48c", .36]];
 const TAILS = [["tailA", 5], ["tailB", 4]];
 const STAFF = { idle: "m_idle", run: "m_glide", seal: "m_raise", cast: "m_cast", summon: "m_raise", crush: "m_cast", throw: "m_cast", slash: "m_swing", slam: "m_swing", punch: "m_swing", guard: "m_guard", block: "m_guard", backflip: "m_glide", step: "m_glide", stepb: "m_glide" };
 const LOOPS = new Set(["seal", "m_raise", "m_cast", "m_glide", "run", "guard", "m_guard", "idle", "m_idle", "proud", "k_idle", "o_idle", "d_idle", "f_idle", "s_idle", "w_guard"]);
@@ -70,7 +71,7 @@ class Fighter {
     const g = glowOf(this.wears.eyes); this.look = { glow: g[0], glow2: g[1] };
     this.home = home; this.dir = dir; this.scale = (SCALE[d.kind] || 1) * (FEMALE.has(this.wears.face) ? .965 : 1);
     this.root = new THREE.Group(); this.root.position.copy(home); this.yaw = this.yawT = dir > 0 ? Math.PI / 2 : -Math.PI / 2; this.root.visible = false;
-    this.flash = 0; this.flashC = new THREE.Color("#ffffff"); this.auraT = 0; this.once = null; this.cur = null; this.fear = 0; this.gone = 0; this.frost = 0; this.stone = 0; this.burnt = 0;
+    this.flash = 0; this.flashC = new THREE.Color("#ffffff"); this.auraT = 0; this.once = null; this.cur = null; this.fear = 0; this.gone = 0; this.frost = 0; this.stone = 0; this.burnt = 0; this.wet = 0;
     this.chains = TAILS.map(([n, k]) => ({ n, k, pts: null })); this.acts = {}; scene.add(this.root);
     const ep = G.epoch; this.ready = this.build().then(() => { if (ep !== G.epoch) this.dispose(); });
   }
@@ -160,7 +161,7 @@ class Fighter {
     this.model.position.x = this.jolt > 0 ? Math.sin(G.time * 90) * .02 : S.fear && alive ? Math.sin(G.time * 47) * .0045 : 0; this.jolt = Math.max(0, (this.jolt || 0) - dt);
     this.doll.live(G.time, { clip: this.clip, grip: this.armed || this.monk, dt: S.freeze ? 0 : dt, shout: this.shout || 0, asleep: !alive || !!S.sleep, pain: this.pain = Math.max(0, (this.pain || 0) - dt * 1.7), gaze: S.stun || S.freeze ? null : this.gaze() }); this.trail(dt); this.root.updateMatrixWorld(true); this.cloth(dt);
     const u = this.u, ease = (k, v) => { this[k] += (v - this[k]) * Math.min(1, dt * 5); return this[k]; };
-    this.flash *= Math.exp(-dt * 9); u.uFlash.value.copy(this.flashC).multiplyScalar(this.flash * .55); u.uFrost.value = ease("frost", !alive ? 0 : S.freeze ? .92 : S.chill ? .17 : 0); u.uStone.value = this.stone; u.uBurnt.value = ease("burnt", S.blackfire ? .8 : 0); u.uGone.value = this.gone > .001 ? .12 + this.gone * .95 : 0;
+    this.flash *= Math.exp(-dt * 9); u.uFlash.value.copy(this.flashC).multiplyScalar(this.flash * .55); u.uFrost.value = ease("frost", !alive ? 0 : S.freeze ? .92 : S.chill ? .24 : 0); u.uWet.value = ease("wet", alive && S.wet ? 1 : 0); this.taint(u, alive ? S : {}, dt); u.uStone.value = this.stone; u.uBurnt.value = ease("burnt", S.blackfire ? .8 : 0); u.uGone.value = this.gone > .001 ? .12 + this.gone * .95 : 0;
     u.uRimK.value += ((G.active === this ? .55 : .12) + (S.fury ? .5 : 0) - u.uRimK.value) * Math.min(1, dt * 5);
     if (this.ward) this.ward.visible = !!S.guard && alive; if (S.guard && alive && !this.ward) this.raiseWard();
     if (alive && this.gone < .5 && dt > 0) this.aura(dt); if (dt > 0) this.charge(dt);
@@ -185,16 +186,18 @@ class Fighter {
     m.frustumCulled = false; m.renderOrder = 11; const b = v3(), t = v3(), x = v3(), y = v3(), z = v3(), c = new THREE.Color();
     return fx.mesh(m, 0, () => { if (!this.doll || !this.root.parent) return false; const K = this.lit * (.55 + this.hot * 1.1 + .08 * Math.sin(G.time * 5 + i)); m.visible = K > .02 && this.root.visible; if (!m.visible) return; this.edge(i, b, t); x.subVectors(t, b); const len = x.length(); x.normalize(); m.position.copy(b).lerp(t, .5); z.subVectors(camera.position, m.position).normalize(); y.crossVectors(z, x).normalize(); z.crossVectors(x, y); m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); m.scale.set(len * 1.06, .26 + this.hot * .12, 1); m.material.uniforms.uC.value.lerp(c.set(this.edgeColour()), .12); m.material.uniforms.uK.value = K; });
   }
+  // A colour on skin and cloth; with several conditions they take turns
+  taint(u, S, dt) { const L = TAINT.filter(t => S[t[0]]), t = L.length ? L[Math.floor(G.time / 1.5) % L.length] : null; if (t) u.uTaint.value.lerp(tmpC.set(t[1]), Math.min(1, dt * 5)); u.uTaintK.value += ((t ? t[2] * (.86 + .14 * Math.sin(G.time * 3.1)) : 0) - u.uTaintK.value) * Math.min(1, dt * 5); }
   // What each condition looks like while it lasts
   aura(dt) {
     const S = this.status, on = r => Math.random() < dt * r, at = (...n) => this.bone(pick(n)), limbs = ["chest", "spine", "foreL", "foreR", "shinL", "shinR", "head"];
     if (S.burn && on(20)) { const p = at(...limbs); fx.fire(p, 1, { r: .12, s: .42, up: 1.3, life: .5 }); if (Math.random() < .3) fx.emit({ x: p.x, y: p.y, z: p.z, vy: rnd(1, 2.2), vx: rnd(-.4, .4), life: .7, size: .05, c: "#ffb35a", gain: 2 }); }
     if (S.blackfire && on(46)) fx.blackfire(at(...limbs, "thighL", "thighR"), 1, .14, .85);
-    if (S.poison && on(9)) { const p = at("chest", "spine", "head", "foreL"); fx.emit({ x: p.x + rnd(-.2, .2), y: p.y, z: p.z + rnd(-.1, .2), vy: rnd(.3, .8), life: rnd(.7, 1.2), size: rnd(.05, .12), size1: .09, c: pick(["#8fe03a", "#5a9a1f"]), gain: 1.3 }); if (on(20)) fx.emit({ kind: 2, x: p.x, y: p.y, z: p.z, vy: .25, life: 1.2, size: .2, size1: .6, alpha: .22, gain: 1, c: "#6d8f2a" }); }
-    if (S.bleed && on(4)) { const p = at("foreL", "foreR", "spine", "shinL"); fx.emit({ x: p.x, y: p.y, z: p.z + .08, vy: -.2, grav: 7, solid: true, life: .7, size: .055, size1: .04, c: "#8f0d12", gain: 1, floor: true }); }
+    if (S.poison && on(17)) { const p = at("chest", "spine", "head", "foreL"); fx.emit({ x: p.x + rnd(-.2, .2), y: p.y, z: p.z + rnd(-.1, .2), vy: rnd(.3, .8), life: rnd(.7, 1.2), size: rnd(.05, .12), size1: .09, c: pick(["#8fe03a", "#5a9a1f"]), gain: 1.3 }); if (on(20)) fx.emit({ kind: 2, x: p.x, y: p.y, z: p.z, vy: .25, life: 1.2, size: .2, size1: .6, alpha: .22, gain: 1, c: "#6d8f2a" }); }
+    if (S.bleed && on(11)) { const p = at("foreL", "foreR", "spine", "shinL"); fx.emit({ x: p.x, y: p.y, z: p.z + .08, vy: -.2, grav: 7, solid: true, life: .7, size: .075, size1: .05, c: "#a00f16", gain: 1, floor: true }); }
     if (S.stun && on(14)) { const p = this.head(), a = G.time * 6 + (Math.random() < .5 ? Math.PI : 0); fx.emit({ x: p.x + Math.cos(a) * .26, y: p.y + .20, z: p.z + Math.sin(a) * .26, life: .35, size: .14, c: "#ffe9a8", gain: 2.2 }); }
     if (S.freeze && on(10)) { const p = at(...limbs); fx.emit({ kind: 2, x: p.x, y: p.y - .1, z: p.z + .15, vy: -.25, life: 1.2, size: .2, size1: .7, alpha: .25, gain: 1, c: "#dff4ff" }); }
-    if (S.chill && !S.freeze && on(5)) { const p = at("shinL", "shinR", "head"); fx.emit({ kind: 2, x: p.x, y: p.y, z: p.z + .1, vy: .1, life: 1.1, size: .15, size1: .5, alpha: .2, gain: 1, c: "#dff4ff" }); }
+    if (S.chill && !S.freeze && on(11)) { const p = at("shinL", "shinR", "head"); fx.emit({ kind: 2, x: p.x, y: p.y, z: p.z + .1, vy: .1, life: 1.1, size: .15, size1: .5, alpha: .2, gain: 1, c: "#dff4ff" }); }
     if (S.sleep && on(5)) { const p = this.head(); fx.emit({ x: p.x + rnd(-.3, .3), y: p.y + rnd(0, .2), z: p.z + rnd(-.1, .3), vy: rnd(.15, .4), vx: .12, life: 1.6, size: rnd(.06, .13), c: "#7fb8ff", gain: 1.8 }); }
     if (S.fear && on(13)) { const a = rnd(0, TAU); fx.emit({ kind: 2, x: this.pos.x + Math.cos(a) * .5, y: rnd(0, 1.6), z: this.pos.z + Math.sin(a) * .4, vy: rnd(.3, .8), life: rnd(.8, 1.3), size: .22, size1: .75, alpha: .5, gain: 1, c: pick(["#1c0508", "#0d0608", "#3a080c"]) }); }
     if (S.confuse && on(16)) { const p = this.head(), a = G.time * 4 + rnd(0, .5); fx.emit({ x: p.x + Math.cos(a) * .34, y: p.y + .05 + Math.sin(G.time * 2) * .1, z: p.z + Math.sin(a) * .34, life: .5, size: .07, c: pick(["#ff7ad0", "#b07aff"]), gain: 2 }); }
@@ -209,8 +212,8 @@ class Fighter {
     if (S.charging && (this.auraT -= dt) <= 0) { this.auraT = .09; const p = this.staffTip(), q = p.clone().add(v3(rnd(-.7, .7), rnd(-.9, .9), rnd(-.5, .5))); fx.bolt(p, q, { c: "#a9c4ff", w: .025, d: .12, amp: .15, branches: 0, seg: 3 }); }
     if (S.wound && on(9)) { const p = at("chest", "spine", "foreL", "armR"); fx.emit({ kind: 1, x: p.x + rnd(-.1, .1), y: p.y, z: p.z + .12, vx: rnd(-.3, .3), vy: rnd(.3, .7), life: .5, size: .12, c: "#ff3b4a", gain: 1.5 }); fx.emit({ x: p.x, y: p.y, z: p.z + .1, grav: 6, solid: true, life: .75, size: .07, size1: .045, c: "#b3141d", gain: 1, floor: true }); }
     if (S.wither && on(22)) { const p = at(...limbs); fx.emit({ kind: 4, x: p.x + rnd(-.15, .15), y: p.y, z: p.z + rnd(-.05, .15), vx: rnd(-.25, .25), vy: rnd(-.5, .1), grav: .5, life: rnd(.8, 1.4), size: rnd(.05, .11), size1: .02, spin: 4, c: pick(["#8f7fa6", "#6b5a86", "#b3a3c9"]), gain: 1 }); if (on(20)) fx.emit({ kind: 2, x: p.x, y: p.y, z: p.z, vy: -.2, life: 1.1, size: .2, size1: .55, alpha: .25, gain: 1, c: "#3a2f48" }); }
-    if (S.static && (this.zapT = (this.zapT || 0) - dt) <= 0) { this.zapT = rnd(.10, .34); const p = at("chest", "foreL", "foreR", "head", "spine", "shinR"), q = p.clone().add(v3(rnd(-.4, .4), rnd(-.35, .35), rnd(-.1, .35))); fx.bolt(p, q, { c: "#ffe27a", w: .014, d: .10, amp: .10, branches: 1, seg: 3 }); }
-    if (S.keen && on(10)) { const p = this.armed && this.doll.edges.length ? (this.edge(0, tmpV, tmpV2), tmpV.clone().lerp(tmpV2, rnd(.3, 1))) : this.head(); fx.flare(p, "#ffe9b0", rnd(.16, .30), .22); }
+    if (S.static && (this.zapT = (this.zapT || 0) - dt) <= 0) { this.zapT = rnd(.10, .34); const p = at("chest", "foreL", "foreR", "head", "spine", "shinR"), q = p.clone().add(v3(rnd(-.4, .4), rnd(-.35, .35), rnd(-.1, .35))); fx.bolt(p, q, { c: "#ffe27a", w: .024, d: .13, amp: .12, branches: 1, seg: 4 }); }
+    if (S.keen && on(10)) { const p = this.armed && this.doll.edges.length ? (this.edge(0, tmpV, tmpV2), tmpV.clone().lerp(tmpV2, rnd(.3, 1))) : this.head(); fx.flare(p, "#ffe9b0", rnd(.26, .46), .24); }
     if (S.evasion && on(17)) { const a = rnd(0, TAU), k = rnd(.45, .75); fx.emit({ kind: 3, x: this.pos.x + Math.cos(a) * k, y: rnd(.05, .5), z: this.pos.z + Math.sin(a) * k, vy: rnd(.5, 1.4), swirl: 4.5, cx: this.pos.x, cz: this.pos.z, life: rnd(.9, 1.4), size: rnd(.06, .11), size1: .06, spin: rnd(4, 9), gain: 1, c: pick(["#7fb04a", "#a8c95a", "#d9a441"]) }); }
     if (S.kindled && on(26)) { for (const n of ["handL", "handR"]) fx.fire(this.bone(n), 1, { r: .04, s: .24, up: 1.1, life: .34 }); }
     this.halo("root", S.root, () => this.brambles()); this.halo("flow", S.flow, () => this.stream()); this.halo("thorns", S.thorns, () => this.stones()); if (S.warlord && !this.giant && mode === "fight") this.summon("warlord").catch(() => {}); else if (this.giant && !S.warlord && !this.giant.held) { this.giant.leave(.8); this.giant = null; if (!G.active?.busy) wide(); }
