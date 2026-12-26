@@ -26,7 +26,7 @@ const glowOf = eyes => { const h = {}, c = new THREE.Color(eyes); c.getHSL(h); c
 const G = { time: 0, scale: 1, hold: 0, slow: 0, shake: 0, epoch: 0, timers: [], dim: 0, dimT: 0, active: null };
 let renderer, scene, camera, composer, bloom, warp, ink, fx, canvas, wrap, overlay, bars, titleEl, flashEl, bannerEl;
 let assets = null, loading = null, running = false, last = 0, myTeam = "p", mode = "none";
-let giants = [], fighters = [], selectable = null, hovered = null, target = null, targetRing = null, quality = 3, slowFrames = 0, frames = 0, inset = { top: 0, bottom: 0, left: 0, right: 0, now: 0, side: 0 }, home = "dusk";
+let giants = [], fighters = [], selectable = null, hovered = null, target = null, targetRing = null, quality = 3, sharp = 1, edges = null, inset = { top: 0, bottom: 0, left: 0, right: 0, now: 0, side: 0 }, home = "dusk";
 let hooks = { hud() {}, log() {}, moveName: x => x, condition: x => ({ name: x, good: false }), acting() {}, target() {}, petLine: (id, name) => `${name}'s ${id} helps.`, petting() {}, petMove: id => id };
 
 /* ---------- loading ---------- */
@@ -84,7 +84,7 @@ class Fighter {
   }
   // The companion keeps its own place beside its owner
   async call(id) { const p = await Pet.make(id, { scene, fx, sfx, wait }); if (this.left) return p.dispose(); this.pet?.dispose(); this.pet = p; p.place(this.den(), this.dir > 0 ? 1.1 : -1.1); }
-  den() { const s = spread(), back = this.home.z < -.5; if (mode !== "show" && !this.home.z) return v3(this.home.x - this.dir * .40 * s, 0, .74); return mode === "show" ? v3(this.home.x + .74, 0, this.home.z + .34) : v3(this.home.x - this.dir * (back ? .66 : .80) * s, 0, this.home.z + (back ? .42 : .52)); }
+  den() { const s = spread(), back = this.home.z < -.5; if (mode !== "show" && !this.home.z) return s < 1 ? v3(this.home.x + this.dir * .40, 0, -.92) : v3(this.home.x - this.dir * .86, 0, -.46); return mode === "show" ? v3(this.home.x + .74, 0, this.home.z + .34) : v3(this.home.x - this.dir * (back ? .66 : .80) * s, 0, this.home.z + (back ? .42 : .52)); }
   sync(s) { this.hp = s.hp; this.energy = s.energy; this.stance = s.stance || ""; this.status = { ...s.status }; this.cooldowns = { ...(s.cooldowns || {}) }; this.petIn = s.petIn || 0; }
   get monk() { return STAVES.has(this.wears.weapon); }
   get pos() { return this.root.position; }
@@ -445,7 +445,7 @@ async function playEvent(ev) {
     const a = bySide(ev.actor), p = a.pet, hits = (ev.hits || []).map(h => ({ ...h })), heals = (ev.heals || []).map(h => ({ ...h })), d = bySide(hits[0]?.target || ev.target) || nearestFoe(a), m = { a, ev, d };
     const help = () => { heals.forEach(applyHeal); if (ev.gain) floater(a, `+${ev.gain} energy`, "note blue"); if (ev.washed) { a.status[ev.washed] = 0; floater(a, `${label(ev.washed).name} washed off`, "note good"); } hooks.hud(); };
     const hit = o => { const h = hits.find(h => !h.done); if (h) applyHit(m, h, o); }; hooks.log(hooks.petLine(ev.move, a.name), a.team === myTeam ? "p" : "e"); hooks.petting(a, ev.move);
-    if (p) { p.busy = p.poised = true; p.act_ = null; const home = a.den(), ahead = Math.sign(d.pos.x - p.pos.x) || a.dir, k = Math.max(.75, p.size / .5); p.face(d.pos); try { shot(v3(p.pos.x + ahead * 1.25 * k, .55 * k, p.pos.z + 1.75 * k), v3(p.pos.x + ahead * .12, p.size * .72, p.pos.z), { cut: true, fov: 32, k: 2 }); floater({ head: o => p.head(o || v3()).add(v3(0, .1, 0)), scale: 1 }, hooks.petMove(ev.move), "note good"); await wait(.42); await ACTS[ev.move]({ fx, sfx, wait, track, shake, cam }, { p, a, d, hit, help, home }); } catch (e) { if (e === ABORT) throw e; console.error("pet", e); } p.busy = p.poised = p.glide = false; p.flyT = 0; if (!p.gone) { p.pos.copy(home); p.face(d.pos); p.glad = G.time + 1.2; } }
+    if (p) { p.busy = p.poised = true; p.act_ = null; const home = a.den(), ahead = Math.sign(d.pos.x - p.pos.x) || a.dir, k = Math.max(.75, p.size / .5); p.face(d.pos); try { shot(v3(p.pos.x + ahead * (p.pos.z < a.pos.z && (p.pos.x - a.pos.x) * a.dir < 0 ? -.80 : 1.25) * k, .55 * k, p.pos.z + 1.75 * k), v3(p.pos.x + ahead * .12, p.size * .72, p.pos.z), { cut: true, fov: 32, k: 2 }); floater({ head: o => p.head(o || v3()).add(v3(0, .1, 0)), scale: 1 }, hooks.petMove(ev.move), "note good"); await wait(.42); await ACTS[ev.move]({ fx, sfx, wait, track, shake, cam }, { p, a, d, hit, help, home }); } catch (e) { if (e === ABORT) throw e; console.error("pet", e); } p.busy = p.poised = p.glide = false; p.flyT = 0; if (!p.gone) { p.pos.copy(home); p.face(d.pos); p.glad = G.time + 1.2; } }
     for (const h of hits) if (!h.done) applyHit(m, h, { soft: true }); help(); await wait(.35); wide();
   } else if (ev.kind === "end") {
     applySnap(ev); const team = ev.winner, win = fighters.filter(f => f.team === team), lose = fighters.filter(f => f.team !== team);
@@ -486,7 +486,8 @@ let cut = null, cutKit = null;
 ctx.cutin = async (f, c, name) => {
   cut = { f, c: col(c).clone(), t: 0, d: 1.12, dir: f.dir }; titleEl.classList.remove("show"); titleEl.classList.add("cut"); titleEl.classList.toggle("flip", f.dir < 0); titleEl.textContent = name; titleEl.style.setProperty("--c", c); sfx("whoosh"); sfx("charge"); await wait(1.05); titleEl.classList.remove("cut", "flip"); titleEl.style.opacity = titleEl.style.transform = titleEl.style.letterSpacing = "";
 };
-function drawCut() {
+function drawCut(build = false) {
+  let made = null;
   if (!cutKit) {
     const w = quality > 1 ? 1440 : 800, rt = new THREE.WebGLRenderTarget(w, w / 3 | 0, { type: THREE.HalfFloatType, samples: quality > 1 ? 4 : 2 }), eye = new THREE.PerspectiveCamera(17, 3, .1, 40), stage = new THREE.Scene(); eye.layers.set(2);
     const mat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { tF: { value: rt.texture }, uC: { value: new THREE.Color() }, uK: { value: 0 }, uIn: { value: 0 }, uT: { value: 0 }, uA: { value: 1 }, uDir: { value: 1 } }, vertexShader: "varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy, 0., 1.); }",
@@ -508,15 +509,38 @@ function drawCut() {
   const right = v3().setFromMatrixColumn(eye.matrixWorld, 0), off = Math.tan(eye.fov * Math.PI / 360) * D * A * (wideStrip ? .44 : .20) * dir; eye.position.addScaledVector(right, off); eye.updateMatrixWorld();
   if (!cutKit.lamp) { cutKit.lamp = new THREE.DirectionalLight("#fff4e6", 0); cutKit.rim = new THREE.DirectionalLight("#ffffff", 0); for (const l of [cutKit.lamp, cutKit.rim]) { l.layers.set(2); scene.add(l, l.target); } }
   const { lamp, rim } = cutKit; lamp.position.copy(aim).addScaledVector(eyeDir, 2).addScaledVector(right, -1.4 * dir).add(v3(0, 1.3, 0)); lamp.target.position.copy(aim); rim.position.copy(aim).addScaledVector(eyeDir, -2).addScaledVector(right, -1.2 * dir).add(v3(0, .6, 0)); rim.target.position.copy(aim); lamp.target.updateMatrixWorld(); rim.target.updateMatrixWorld(); lamp.intensity = 1.5; rim.intensity = 5; rim.color.copy(cut.c).lerp(new THREE.Color("#ffffff"), .25);
-  const bg = scene.background, fogs = scene.fog, auto = renderer.shadowMap.autoUpdate; scene.background = null; scene.fog = null; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(null); lamp.intensity = rim.intensity = 0; scene.background = bg; scene.fog = fogs; renderer.shadowMap.autoUpdate = auto;
+  const bg = scene.background, fogs = scene.fog, auto = renderer.shadowMap.autoUpdate; scene.background = null; scene.fog = null; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); if (build) made = renderer.compileAsync(f.root, eye, scene); else renderer.render(scene, eye); renderer.setRenderTarget(null); lamp.intensity = rim.intensity = 0; scene.background = bg; scene.fog = fogs; renderer.shadowMap.autoUpdate = auto;
   const back = clamp((t - d + .16) / .16, 0, 1); u.uC.value.copy(cut.c); u.uK.value = easeOut(clamp(t / .13, 0, 1)) * (1 - back * back); u.uIn.value = REDUCED ? 1 : 1 - Math.pow(1 - clamp((t - .04) / .30, 0, 1), 4); u.uT.value = t; u.uDir.value = dir;
   const k = easeOut(clamp((t - .12) / .26, 0, 1)), out = clamp((t - d + .22) / .18, 0, 1); titleEl.style.opacity = k * (1 - out); titleEl.style.letterSpacing = (.14 * (1 - k) + .01).toFixed(3) + "em"; titleEl.style.transform = REDUCED ? "none" : `translateX(${(((1 - k) * 60 - t * 9 + out * 40) * dir).toFixed(1)}px) scale(${(1.45 - .45 * k).toFixed(3)})`; const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(stage, flat); renderer.autoClear = ac;
+  return made;
+}
+/* The graphics chip builds an effect the first time it is seen, and that costs a moment. So the common ones are
+   built while everybody gets dressed, and nothing that was built is ever thrown away. */
+const kinds = new Set(), let_go = THREE.Material.prototype.dispose; // the first of each kind stays, later copies reuse what was built for it
+THREE.ShaderMaterial.prototype.dispose = function () { const k = this.side + this.vertexShader + this.fragmentShader; if (kinds.has(k)) let_go.call(this); else kinds.add(k); };
+const kept = new WeakSet(); let keptN = 0, warmFor = -1, warming = Promise.resolve();
+function keepBuilt() { const P = renderer.info.programs; if (P.length === keptN) return; for (const p of P) if (!kept.has(p)) { kept.add(p); p.usedTimes++; } keptN = P.length; }
+async function warm() {
+  if (warmFor === quality || !fighters[0]?.doll) return; warmFor = quality; const g = new THREE.Group(), home = fx.scene, items = fx.items, A = v3(0, 1, 0), B = v3(1, 1.2, 0), one = new THREE.PlaneGeometry(1, 1), own = [];
+  const put = (m, n = 0) => { const o = n ? new THREE.InstancedMesh(assets.props.StoneFang, m, 1) : new THREE.Mesh(assets.props.StoneFang, m); o.castShadow = o.receiveShadow = true; g.add(o); };
+  fx.scene = g; fx.items = [];
+  try {
+    fx.flare(A, "#fff"); fx.ring(A, "#fff"); fx.sigil(A, "#fff"); fx.bolt(A, B); fx.arc(A, B, "#fff"); fx.blade((b, t) => { b.copy(A); t.copy(B); }, "#fff"); fx.cut(A, B, "#fff"); fx.crows(1, 1, () => true); fx.shade(A, 1, 1); fx.pillar(A, "#fff"); fx.backlight(A, "#fff"); fx.cord(() => [A, B], 1); fx.cord(() => [A, B], 1, { add: true });
+    g.add(fx.orb(.1, "#fff", "#fff", "#fff"), new THREE.Mesh(one, fx.wingMaterial()), new THREE.Mesh(one, fx.windMaterial()), new THREE.Mesh(one, fx.basic("#fff"))); for (const it of fx.items) { own.push(it); it.t = 0; it.step?.(it, .016, .3); }
+    put(propMat); put(propMat, 1); put(iceMat); put(iceMat, 1);
+  } catch (e) { console.warn(e); } finally { fx.scene = home; fx.items = items; }
+  g.traverse(o => { o.frustumCulled = false; }); g.scale.setScalar(1e-4); g.position.y = -1; const ep = G.epoch;
+  renderer.setRenderTarget(composer.renderTarget2); const built = renderer.compileAsync(g, camera, scene); renderer.setRenderTarget(null); let face = null; const css = titleEl.style.cssText, look = build => { cut = { f: fighters[0], c: col("#fff").clone(), t: .4, d: 1.12, dir: 1 }; const r = drawCut(build); cut = null; titleEl.style.cssText = css; return r; };
+  if (!cut) face = look(true); await Promise.all([built, face]).catch(() => {}); if (ep !== G.epoch) { warmFor = -1; return; }
+  scene.add(g); renderer.shadowMap.needsUpdate = true; for (const p of [warp, ink]) p.enabled = true; if (!G.blind) composer.render(); g.removeFromParent();
+  if (!cut) { look(false); renderer.shadowMap.needsUpdate = true; if (!G.blind) composer.render(); }
+  keepBuilt(); g.traverse(o => { if (o.isMesh && o.geometry !== assets.props.StoneFang || o.isSprite) { if (!o.isSprite) o.geometry.dispose(); if (!o.material.userData?.shared) o.material.dispose(); } });
 }
 let chain = Promise.resolve(), pending = 0;
 function playEvents(events) {
   const ep = G.epoch; pending++;
   chain = chain.catch(() => {}).then(async () => {
-    await Promise.all(fighters.map(f => f.ready)).catch(() => {}); pending--;
+    await Promise.all(fighters.map(f => f.ready)).catch(() => {}); await warming; pending--;
     for (const ev of events) {
       if (ep !== G.epoch) return;
       if (document.hidden || !running || pending > 2) { settle(ev); continue; } // nobody is watching, or we fell behind: jump to the result
@@ -538,7 +562,7 @@ function setup(list, { team = "p", theme: th = "dusk" } = {}) {
   const teams = { l: list.filter(f => (f.team || f.side) === team), r: list.filter(f => (f.team || f.side) !== team) };
   for (const [k, dir] of [["l", 1], ["r", -1]]) teams[k].forEach((d, i, all) => { const pos = all.length > 1 ? (i ? v3(-dir * 3.15, 0, -1.25) : v3(-dir * 2.2, 0, .95)) : v3(-dir * 2.15, 0, 0); pos.x *= spread(); fighters.push(new Fighter(d, pos, dir)); });
   for (const f of fighters) { f.faceHome(); f.yaw = f.yawT; }
-  wide(); cam.pos.copy(cam.posT).add(v3(0, 1.6, 3)); cam.look.copy(cam.lookT); hooks.hud(); return Promise.all(fighters.map(f => f.ready));
+  wide(); cam.pos.copy(cam.posT).add(v3(0, 1.6, 3)); cam.look.copy(cam.lookT); hooks.hud(); const ep = G.epoch; return Promise.all(fighters.map(f => f.ready)).then(() => (warming = ep === G.epoch ? warm().catch(e => console.warn(e)) : Promise.resolve()));
 }
 /* One fighter on stage, for the menus. Calling it again with another look changes the clothes without a blink. */
 let dressing = 0;
@@ -557,8 +581,7 @@ function frame(now) {
   const raw = Math.min(.05, (now - last) / 1000); last = now; if (G.manual) return;
   let k = 1; if (G.hold > 0) { G.hold -= raw; k = .04; } else if (G.slow > 0) { G.slow -= raw; k = .35; }
   step(raw * k, raw);
-  // Drop effects on slow machines rather than frames
-  if (++frames > 90) { slowFrames += (raw > .030 ? 1 : -.4); slowFrames = Math.max(0, slowFrames); if (slowFrames > 60 && quality > 0) { quality--; slowFrames = 0; frames = 0; applyQuality(); } }
+  pace(now);
 }
 function step(dt, raw = dt) {
   G.time += dt; G.dim += (G.dimT - G.dim) * Math.min(1, raw * 6); G.warpK = (G.warpK || 0) + ((G.warp || 0) - (G.warpK || 0)) * Math.min(1, raw * 3.5);
@@ -573,15 +596,33 @@ function step(dt, raw = dt) {
   const t = selectable ? (hovered && selectable.includes(hovered.side) ? hovered : target && bySide(target)) : null;
   if (targetRing) { targetRing.visible = !!t && t.hp > 0; if (t) { targetRing.position.set(t.pos.x, .045, t.pos.z); targetRing.scale.setScalar(1 + .06 * Math.sin(G.time * 6)); } }
   if (cut && (cut.t += dt) > cut.d) cut = null;
-  if (!G.blind) { composer.render(); if (cut) drawCut(); }
+  if (quality === 1 && (G.odd = !G.odd)) renderer.shadowMap.needsUpdate = true; // shadows at half the pace
+  if (!G.blind) { composer.render(); if (cut) drawCut(); keepBuilt(); }
 }
-// 3 desktop, 2 modest desktop, 1 phone, 0 whatever still runs
+// Keeps the picture fluid: first fewer pixels, then fewer effects. Loading and hidden tabs do not count.
+const clock = { at: 0, n: 0, sum: 0, wait: 40, roof: 1, calm: 0 };
+function pace(now) {
+  const d = now - clock.at; clock.at = now; if (d > 250 || document.hidden) return; if (clock.wait > 0) { clock.wait--; return; } clock.n++; clock.sum += d; if (clock.sum < 700 || clock.n < 12) return;
+  const ms = clock.sum / clock.n; clock.n = clock.sum = 0; const floor = quality ? .74 : .55;
+  if (ms > 23) { clock.calm = 0; if (sharp > floor) { clock.roof = sharp - .04; sharp = Math.max(floor, sharp * Math.max(.8, Math.sqrt(19 / ms))); clock.wait = 8; resize(); } else if (quality > 0) { quality -= ms > 55 && quality > 1 ? 2 : 1; sharp = clock.roof = 1; clock.wait = 30; applyQuality(); try { localStorage.setItem("koda-auto", quality); } catch { /* storage blocked */ } } }
+  else if (ms < 18 && sharp < clock.roof && ++clock.calm > 9) { clock.calm = 0; sharp = Math.min(clock.roof, sharp + .06); clock.wait = 8; resize(); }
+}
+// Which level a machine starts with: small graphics chips begin low and stay fluid
+function guess() {
+  let q = null; try { q = localStorage.getItem("koda-auto"); } catch { /* storage blocked */ } if (q !== null) return clamp(+q, 0, 3);
+  const gl = renderer.getContext(), x = gl.getExtension("WEBGL_debug_renderer_info"), n = x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ""; if (/swiftshader|llvmpipe|basic render/i.test(n)) return 0;
+  return /intel(?!.*arc)|radeon(\(tm\))? (graphics|vega|[0-9]{3}m\b)|mali|adreno|powervr/i.test(n) ? 1 : 3;
+}
+// 3 desktop, 2 modest desktop, 1 phone or small graphics chip, 0 whatever still runs
 function applyQuality() {
-  fx.low = quality < 2; bloom.enabled = quality > 0; World.shadows([0, 1024, 2048, 2048][quality]); World.detail(quality); resize();
+  const lite = quality < 2; fx.low = lite; bloom.enabled = quality > 0; edges.enabled = lite; World.shadows([0, 1024, 2048, 2048][quality]); World.detail(quality); fx.lights.forEach((l, i) => { l.visible = !lite || !i; }); renderer.shadowMap.autoUpdate = !lite; renderer.shadowMap.needsUpdate = true;
+  composer.renderTarget1.samples = 0; const n = [0, 0, 2, 4][quality], t = composer.renderTarget2; if (t.samples !== n) { t.samples = n; t.dispose(); }
+  parts.lite = lite; const all = new Set([propMat, iceMat]); scene.traverse(o => { if (o.material?.userData?.u) all.add(o.material); }); for (const m of all) if (!!m.defines.LITE !== lite) { if (lite) m.defines.LITE = 1; else delete m.defines.LITE; m.needsUpdate = true; }
+  resize();
 }
 function resize() {
   if (!wrap || !renderer) return; const w = wrap.clientWidth, h = wrap.clientHeight; if (!w || !h) return;
-  const pr = Math.min(window.devicePixelRatio || 1, [.85, 1.4, 1.25, 1.75][quality]); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); composer.setPixelRatio(pr); composer.setSize(w, h);
+  const pr = Math.min(window.devicePixelRatio || 1, [.9, 1.4, 1.25, 1.75][quality]) * sharp; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); composer.setPixelRatio(pr); composer.setSize(w, h); edges.uniforms.uPx.value.set(1 / (w * pr), 1 / (h * pr));
   camera.aspect = w / h; camera.updateProjectionMatrix(); if (mode !== "none" && !G.active?.busy) wide();
   if (running && !G.blind) composer.render(); // a new size clears the picture
 }
@@ -601,9 +642,10 @@ window.KodaEngine = {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" }); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
     scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(34, 2, .1, 400); World.lights(scene, renderer);
     const small = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 900, ask = new URLSearchParams(location.search).get("q");
-    quality = ask !== null ? clamp(+ask, 0, 3) : small ? 1 : 3; parts.lite = quality < 2;
+    quality = ask !== null ? clamp(+ask, 0, 3) : small ? Math.min(1, guess()) : guess(); parts.lite = quality < 2;
     fx = new Effects(scene, camera, G);
-    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: quality < 2 ? 2 : 4 }); composer = new EffectComposer(renderer, rt); composer.addPass(new RenderPass(scene, camera));
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 }); composer = new EffectComposer(renderer, rt); composer.addPass(new RenderPass(scene, camera));
+    { const draw = composer.render.bind(composer); composer.render = () => { composer.writeBuffer = composer.renderTarget1; composer.readBuffer = composer.renderTarget2; draw(); }; } // the scene always lands in the target with smooth edges
     warp = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uK: { value: 0 }, uT: { value: 0 } }, vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
       fragmentShader: `uniform sampler2D tDiffuse; uniform float uK, uT; varying vec2 vUv; void main(){ vec2 p = vUv - .5; float r = length(p); vec2 o = p * sin(r * 26. - uT * 4.) * .010 + vec2(sin(p.y * 17. + uT * 2.), cos(p.x * 14. - uT * 1.7)) * .0045; vec2 u = vUv + o * uK; vec2 s = p * .010 * uK;
         vec3 c = vec3(texture2D(tDiffuse, u + s).r, texture2D(tDiffuse, u).g, texture2D(tDiffuse, u - s).b); float l = dot(c, vec3(.3, .55, .15)); c = mix(c, vec3(l * 1.25, l * .30, l * .32) + c * vec3(.35, .12, .12), uK * .62); c *= 1. - uK * smoothstep(.25, .75, r) * .8; gl_FragColor = vec4(c, 1.); }` }); warp.enabled = false; composer.addPass(warp);
@@ -621,8 +663,14 @@ window.KodaEngine = {
           vec3 k = mix(paper, vec3(.055, .045, .06), clamp(shade + edge * .75, 0., .97)); k = mix(k, mix(vec3(.72, .10, .09), vec3(.32, .03, .04), smoothstep(.5, .1, c.r)), red * .85); c = mix(c, k, on_); c = mix(c, vec3(.05, .04, .06), rim * .85); }
         if (uInk > .5) { vec2 e = vec2(.0016, .0016 * uAspect); float g = dot(c, vec3(.3, .59, .11)), gx = dot(texture2D(tDiffuse, vUv + vec2(e.x, 0.)).rgb, vec3(.3, .59, .11)), gy = dot(texture2D(tDiffuse, vUv + vec2(0., e.y)).rgb, vec3(.3, .59, .11)); float v = smoothstep(.50, .56, g + .32 * smoothstep(.55, .0, r)); v = mix(v, 1. - v, smoothstep(.06, .13, abs(g - gx) + abs(g - gy))); c = mix(vec3(.03, .02, .04), vec3(.98, .96, .93), max(v, l)); c = mix(c, vec3(.78, .06, .07), (1. - v) * smoothstep(.20, .0, r)); }
         else c = mix(c, vec3(1.), l * uK * .55); gl_FragColor = vec4(c, 1.); }` }); ink.enabled = false; composer.addPass(ink);
-    World.shadows([0, 1024, 2048, 2048][quality]); fx.low = quality < 2; bloom.enabled = quality > 0;
-    new ResizeObserver(resize).observe(el); resize();
+    // Smooth edges for small graphics chips: a look at the neighbours instead of four times the pixels
+    edges = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uPx: { value: new THREE.Vector2(1, 1) } }, vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+      fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uPx; varying vec2 vUv; const vec3 L = vec3(.299, .587, .114);
+      void main(){ vec4 m = texture2D(tDiffuse, vUv); float M = dot(m.rgb, L), a = dot(texture2D(tDiffuse, vUv + vec2(-.5, -.5) * uPx).rgb, L), b = dot(texture2D(tDiffuse, vUv + vec2(.5, -.5) * uPx).rgb, L), c = dot(texture2D(tDiffuse, vUv + vec2(-.5, .5) * uPx).rgb, L), d = dot(texture2D(tDiffuse, vUv + vec2(.5, .5) * uPx).rgb, L);
+        float lo = min(M, min(min(a, b), min(c, d))), hi = max(M, max(max(a, b), max(c, d))); if (hi - lo < max(.035, hi * .10)) { gl_FragColor = m; return; }
+        vec2 g = vec2(-((a + b) - (c + d)), (a + c) - (b + d)); float k = 1. / (min(abs(g.x), abs(g.y)) + max((a + b + c + d) * .03125, .0078)); g = clamp(g * k, vec2(-6.), vec2(6.)) * uPx;
+        vec3 A = .5 * (texture2D(tDiffuse, vUv - g * .1667).rgb + texture2D(tDiffuse, vUv + g * .1667).rgb), B = A * .5 + .25 * (texture2D(tDiffuse, vUv - g * .5).rgb + texture2D(tDiffuse, vUv + g * .5).rgb); float l = dot(B, L); gl_FragColor = vec4(l < lo || l > hi ? A : B, 1.); }` }); composer.addPass(edges);
+    applyQuality(); new ResizeObserver(resize).observe(el); resize();
     let grab = null; canvas.addEventListener("pointerdown", e => { if (mode === "show") { grab = { x: e.clientX, t: cam.turn }; canvas.setPointerCapture(e.pointerId); } });
     canvas.addEventListener("pointermove", e => { if (grab && fighters[0]) { cam.turn = grab.t + (e.clientX - grab.x) * .011; fighters[0].yawT = cam.turn; } }); for (const k of ["pointerup", "pointercancel"]) canvas.addEventListener(k, () => { grab = null; });
     canvas.addEventListener("pointermove", e => { hovered = selectable ? pickAt(e) : null; canvas.style.cursor = hovered && selectable.includes(hovered.side) ? "pointer" : ""; });
@@ -632,12 +680,12 @@ window.KodaEngine = {
   setSelectable(s) { selectable = s; if (!s) { hovered = null; canvas.style.cursor = ""; } },
   setTarget(s) { target = s; },
   setInset(i) { Object.assign(inset, { top: 0, bottom: 0, left: 0, right: 0, firm: false }, i); if (mode !== "none" && !G.active?.busy) wide(); },
-  get quality() { return quality; }, setQuality(q) { quality = clamp(q, 0, 3); applyQuality(); },
+  get quality() { return quality; }, setQuality(q) { quality = clamp(q, 0, 3); sharp = clock.roof = 1; clock.wait = 40; applyQuality(); },
   banner, preload: (ids = []) => Promise.all([World.skyOf("crimson"), ...[["warlord", "warlord"], ["ashcolossus", "colossus"], ["dawnguardian", "dawn"], ["golem", "golem"]].filter(([id]) => ids.includes(id)).map(([, k]) => loadLook(SPIRITS[k].look)), ...(ids.includes("hourglass") ? [part("relics")] : [])]).catch(() => {}),
   flushed: () => chain,
   start() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } resize(); },
   stop() { running = false; },
   get fighters() { return fighters; }, bySide,
   // for screenshots and tests: advance time by hand
-  _debug: { step, G, cam, get fighters() { return fighters; }, get fx() { return fx; }, get camera() { return camera; }, render: () => composer.render(), info: () => renderer.info.render, World, wide, closeup, ctx, get scene() { return scene; }, get assets() { return assets; }, clone: cloneSkinned },
+  _debug: { step, G, cam, get renderer() { return renderer; }, get composer() { return composer; }, get fighters() { return fighters; }, get fx() { return fx; }, get camera() { return camera; }, render: () => composer.render(), info: () => renderer.info.render, World, wide, closeup, ctx, get scene() { return scene; }, get assets() { return assets; }, clone: cloneSkinned },
 };

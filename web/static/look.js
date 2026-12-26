@@ -5,7 +5,7 @@ import * as THREE from "./vendor/three.module.js";
 export const SLOT = Object.fromEntries([..."CSHABTLMEWGKDXFNPV"].map((k, i) => [k, i]));
 const N = 18;
 //            C    S    H    A    B    T    L    M    E    W    G    K    D    X    F    N    P    V
-const ROUGH = [.86, .55, .60, .82, .82, .58, .55, .30, .12, .10, .60, .88, .62, .24, .80, .95, .22, .48];
+const ROUGH = [.86, .55, .60, .82, .82, .58, .55, .30, .12, .10, .60, .88, .62, .24, .80, .95, .36, .48];
 const METAL = [0,   0,   0,   0,   0,   .15, 0,   .92, 0,   0,   0,   0,   0,   0,   0,   0,   0,   .05];
 const BUMP  = [.8, .22, .9, 1.0, 1.0, .70, .85, .22, 0,   0,   0,   1.5, .8,  .05, .5,  1.3, .06, .35];
 const KIND  = [0,   1,   2,   0,   0,   0,   3,   1,   1,   1,   1,   1,   2,   1,   1,   1,   1,   2]; // weave, pores, strands, hide
@@ -35,10 +35,10 @@ function detailTexture() {
 /* A physically based material that reads its surface type from the vertex colour's alpha.
    scale: size of the detail texture in metres. */
 export const wind = { value: 0 };
-export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, strands = false, share = null } = {}) {
+export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, strands = false, share = null, solid = false, moss = false } = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, side: THREE.DoubleSide, flatShading: flat, map });
   if (map) m.alphaToCoverage = true;
-  if (strands) m.defines.STRANDS = 1; else if (map) m.defines.SKINMAP = 1;
+  if (strands) m.defines.STRANDS = 1; else if (map) m.defines.SKINMAP = 1; if (quality.lite) m.defines.LITE = 1; if (solid) m.defines.SOLID = 1; if (moss) m.defines.MOSS = 1; // every surface pays only for what it uses
   const u = m.userData.u = {
     uDye: { value: Array.from({ length: N }, () => new THREE.Color(1, 1, 1)) }, uDetail: { value: detailTexture() }, uScale: { value: scale },
     uRim: { value: new THREE.Color("#ffffff") }, uRimK: { value: rim }, uFlash: { value: new THREE.Color(0, 0, 0) }, uGlow: { value: 2.2 },
@@ -66,12 +66,18 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
       varying vec3 vRest; varying vec3 vRestN; varying vec3 vHairT; flat varying int vSlot;
       uniform vec3 uDye[${N}]; uniform sampler2D uDetail; uniform float uScale, uRimK, uGlow, uFrost, uStone, uBurnt, uGone, uMoss, uAside, uTaintK, uWet; uniform vec3 uRim, uFlash, uGoneC, uTaint;
       const float ROUGH[${N}] = float[${N}](${arr(ROUGH)}); const float METAL[${N}] = float[${N}](${arr(METAL)}); const float BUMP[${N}] = float[${N}](${arr(BUMP)}); const int KIND[${N}] = int[${N}](${KIND.join(",")});
+      #ifdef LITE
+      vec4 tri(vec3 p, vec3 n, float k){ vec3 a = abs(n); return texture2D(uDetail, (a.y > a.x && a.y > a.z ? p.xz : a.x > a.z ? p.zy : p.xy) * k); } // one look instead of three
+      #else
       vec4 tri(vec3 p, vec3 n, float k){ vec3 w = pow(abs(n), vec3(4.)); w /= w.x + w.y + w.z; return texture2D(uDetail, p.zy * k) * w.x + texture2D(uDetail, p.xz * k) * w.y + texture2D(uDetail, p.xy * k) * w.z; }
+      #endif
       float hh, broad;`)
       .replace("#include <color_fragment>", `
         vec4 dt = tri(vRest, normalize(vRestN), uScale), db = tri(vRest + .37, normalize(vRestN), uScale * .17);
         hh = dt[KIND[vSlot]]; broad = db.g; 
+        #ifndef SOLID
         if (uGone > 0.) { float g = db.g * .6 + dt.g * .4 + (vRest.y - 1.) * .12; if (g < uGone) discard; if (g < uGone + .05) hh = 0.; }
+        #endif
         #ifdef STRANDS
           if (uAside > .5 && vSlot == 2 && dot(vRest, vec3(.905, -.407, .127)) > -.632) { vec2 o = vec2(dot(vRest, vec3(-.139, 0., .990)) - .008, dot(vRest, vec3(.4027, .9135, .0566)) - 1.560) / vec2(.080, .108); if (dot(o, o) < 1.) discard; } // hair lies flat under a mask worn on the side
           { vec4 h = texture2D(map, vMapUv); vec2 px = fwidth(vMapUv) * vec2(1024., 1024.); float lod = log2(max(1., max(px.x, px.y * .5))); float a = min(1., h.a * (1. + lod * .30)); a = clamp((a - .22) * 3.2, 0., 1.); float root = step(.757, vMapUv.x) * step(vMapUv.x, .915); if (root > .5) { float soft = texture2D(map, vMapUv, 4.).a, d = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))); a = clamp(soft * soft * 1.15 * mix(.55, 1., h.a) + (d - .5) * .22 * step(soft, .93), 0., 1.); h.r = mix(h.r, .62, .6); } // the roots thin out softly at the hairline
@@ -104,9 +110,12 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
           diffuseColor.rgb *= mix(1., .62 + .62 * hh, BUMP[vSlot] > .6 ? .5 : .18) * mix(1., .80 + .4 * broad, .6);
         #endif
         if (!gl_FrontFacing && vSlot != 2 && vSlot != 17 && vSlot != 14) diffuseColor.rgb *= .5; // the inside of clothes
+        #ifdef MOSS
         if (uMoss > 0. && vSlot == 15) { // river stone: layers, lichen, and moss where rain settles
           vec4 d1 = tri(vRest + .11, normalize(vRestN), 1.7), d2 = tri(vRest, normalize(vRestN), 6.5); float lay = .5 + .5 * sin(vRest.y * 46. + d1.g * 9. + vRest.x * 11.); diffuseColor.rgb *= .70 + .22 * lay + .55 * d2.g; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.46, .47, .38), smoothstep(.66, .74, d1.g + .20 * d2.g) * .55);
           float up = normalize(vRestN).y, ms = smoothstep(.62, .74, up * .55 + d1.g * .50 + d2.g * .22); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.035, .070, .012), vec3(.150, .215, .045), d2.g * dt.g * 2.1), ms); }
+        #endif
+        if (vSlot == 16) diffuseColor.rgb *= vec3(.76, .75, .72); // lacquer, not a lamp
         diffuseColor.rgb *= 1. - .34 * uWet; if (uTaintK > .01) diffuseColor.rgb = mix(diffuseColor.rgb, uTaint * (.35 + .9 * hh), uTaintK * (vSlot == 2 ? .10 : .05 + .46 * smoothstep(.50, .64, broad + .09 * sin(vRest.y * 7. + vRest.x * 4.)))); // poison, blood and decay show on the body
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .60, .84) * (.45 + .6 * hh), uFrost);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .31, .28) * (.5 + .9 * dt.g), uStone);
@@ -115,7 +124,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
       .replace("#include <metalnessmap_fragment>", `float metalnessFactor = METAL[vSlot] * (1. - uFrost) * (1. - uStone);`)
       .replace("#include <normal_fragment_maps>", `
         if (vSlot == ${SLOT.F}) normal = normalize(vNormal); // leaves are lit from both sides
-        #ifndef STRANDS
+        #if !defined(STRANDS) && !defined(LITE)
         { float b = BUMP[vSlot] * .0011 * (7. / uScale); vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition); float w = KIND[vSlot] == 0 ? .0016 : 0.; float hx = dFdx(hh) * b + dFdx(broad) * w, hy = dFdy(hh) * b + dFdy(broad) * w; vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
           float fade = 1. - smoothstep(3., 9., length(vViewPosition)); vec3 g = sign(det) * (hx * r1 + hy * r2); if (abs(det) > 1e-12) normal = normalize(abs(det) * normal - g * fade); }
         #endif`)
@@ -137,7 +146,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         if (uGone > 0.) outgoingLight = mix(outgoingLight, uGoneC, step(hh, 0.));
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => "koda-surface" + (strands ? "-hair" : map ? "-skin" : "");
+  m.customProgramCacheKey = () => "koda-surface" + (strands ? "-hair" : map ? "-skin" : "") + Object.keys(m.defines).join("");
   return m;
 }
 
@@ -157,12 +166,16 @@ export function parsePart(buf) {
   }) };
 }
 export const quality = { lite: false }; // phones load the lighter copies
-const ONLY_FULL = /^((face_|hair_|arena|props).*\.bin|(mark|iris)_.*)$/; // these have no lighter copy
+const ONLY_FULL = /^((face_|props).*\.bin|(mark|iris)_.*)$/; // these have no lighter copy
 const get = (name, f) => { const k = (quality.lite && !ONLY_FULL.test(name) ? "lite/" : "") + name; if (!cache.has(k)) cache.set(k, f(`parts/${k}`).catch(e => { cache.delete(k); throw e; })); return cache.get(k); };
 const texture = url => new THREE.TextureLoader().loadAsync(url).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
 export const picture = name => get(name + ".webp", texture);
-export function part(name) {
-  return get(name + ".bin", url => fetch(url).then(r => { if (!r.ok) throw Error(`${name}: ${r.status}`); return r.arrayBuffer(); }).then(b => { const p = parsePart(b), g = p.geos[0]; g.userData.head = p.head; g.userData.all = p.geos; return g; }));
+const raw = url => fetch(url).then(r => { if (!r.ok) throw Error(`${url}: ${r.status}`); return r.arrayBuffer(); });
+// The light face: the same points and expressions, drawn with fewer triangles
+const lightFace = name => get(name + ".idx", url => Promise.all([raw(url), full(name)]).then(([b, g0]) => { const n = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), g = new THREE.BufferGeometry(); Object.assign(g, { attributes: g0.attributes, morphAttributes: g0.morphAttributes, morphTargetsRelative: true, name: g0.name }); g.userData = { keep: true, head: { ...g0.userData.head, zones: h.zones }, all: [g] }; g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, 4 + n, h.i), 1)); return g; }));
+export const part = name => quality.lite && name.startsWith("face_") ? lightFace(name) : full(name);
+function full(name) {
+  return get(name + ".bin", url => raw(url).then(b => { const p = parsePart(b), g = p.geos[0]; g.userData.head = p.head; g.userData.all = p.geos; p.geos.forEach((x, i) => { x.userData.share = p.head.meshes[i].share || 1; }); return g; }));
 }
 
 /* ---------- painted faces: scars, war paint and eye patterns go onto a copy of the face picture ---------- */

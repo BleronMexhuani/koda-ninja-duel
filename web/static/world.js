@@ -34,16 +34,16 @@ export function setTheme(name) {
   return skyOf(name).then(s => { if (want !== name) return; scene.background = s.t; scene.environment = s.env; scene.backgroundRotation.y = scene.environmentRotation.y = 0; }).catch(() => { scene.background = new THREE.Color(T.fog); });
 }
 export async function build() {
-  const g = await part("arena"), [set, leaf] = g.userData.all, mat = surfaceMaterial({ scale: 1.6 });
+  const g = await part("arena"), [set, leaf] = g.userData.all, mat = surfaceMaterial({ scale: 1.6, solid: true });
   const m = new THREE.Mesh(set, mat); m.name = "arena"; m.receiveShadow = m.castShadow = true;
-  leaves = new THREE.Mesh(leaf, mat); leaves.receiveShadow = true; leaves.castShadow = true; leaves.userData.full = leaf.index.count; scene.add(m, leaves);
+  leaves = new THREE.Mesh(leaf, mat); leaves.receiveShadow = true; leaves.castShadow = true; leaves.userData.full = leaf.index.count / leaf.userData.share; scene.add(m, leaves);
   sea = new THREE.Mesh(new THREE.PlaneGeometry(340, 340), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: "varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
     fragmentShader: NOISE + `uniform vec3 uCloud, uFog; uniform float uT, uDim; varying vec2 vP; void main(){ float r = length(vP), n = sn(vec3(vP * .05 + vec2(uT * .02, 0.), uT * .03)) + .5 * sn(vec3(vP * .14 - vec2(uT * .03, 0.), 4.)); float a = smoothstep(-.35, .45, n) * smoothstep(20., 34., r) * smoothstep(165., 90., r);
       gl_FragColor = vec4(mix(uFog, uCloud, smoothstep(-.2, .7, n)) * (1. - uDim * .7), a * .85); }`, uniforms: { uT: state.uT, uDim: state.uDim, uCloud: { value: new THREE.Color("#c9988c") }, uFog: { value: new THREE.Color("#8d6f73") } } }));
   sea.rotation.x = -Math.PI / 2; sea.position.y = -10; sea.renderOrder = -5; scene.add(sea);
   for (const a of [28, 62, 118, 152]) { const r = a * Math.PI / 180, l = new THREE.PointLight("#ffab55", 9, 7, 1.8); l.position.set(Math.cos(r) * 9.3, .9, -Math.sin(r) * 9.3); lamps.push(l); scene.add(l); }
 }
-export function detail(q) { if (leaves) { leaves.geometry.setDrawRange(0, Math.floor(leaves.userData.full * [.3, .45, .8, 1][q] / 3) * 3); leaves.castShadow = q > 1; } for (const l of lamps) l.visible = q > 1; }
+export function detail(q) { if (leaves) { leaves.geometry.setDrawRange(0, Math.min(leaves.geometry.index.count, Math.floor(leaves.userData.full * [.22, .34, .8, 1][q] / 3) * 3)); leaves.castShadow = q > 1; } for (const l of lamps) l.visible = q > 1; }
 
 let leafT = 0, boltT = 4;
 export function update(dt, time, dim, fx, onBolt) {

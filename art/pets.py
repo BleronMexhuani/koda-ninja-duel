@@ -134,7 +134,7 @@ class Beast:
         me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
         me.calc_loop_triangles()
         P = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", P); P = P.reshape(-1, 3)
-        no = np.empty(len(P) * 3); me.vertices.foreach_get("normal", no); no = no.reshape(-1, 3)
+        no = np.empty(len(P) * 3); me.vertices.foreach_get("normal", no); no = no.reshape(-1, 3); flat = np.linalg.norm(no, axis=1) < .5; no[flat] = (0, 0, 1)  # a point in a folded face has no direction of its own
         T = [tuple(t.vertices) for t in me.loop_triangles]
         names, W = self.weights(P)
         A = [set() for _ in P]

@@ -51,7 +51,7 @@ function spiritMaterial(K, share = null) {
 }
 
 export class Spirit {
-  static async make(kind, env) { const K = SPIRITS[kind]; await loadLook(K.look); const bare = K.arms ? await part("face_" + K.look.face) : null, mat = surfaceMaterial({ scale: 5 }), doll = await dress(env.assets.rig, K.look, env.clone, mat); return new Spirit(kind, env, doll, mat, bare); }
+  static async make(kind, env) { const K = SPIRITS[kind]; await loadLook(K.look); const bare = K.arms ? await part("face_" + K.look.face) : null, mat = surfaceMaterial({ scale: 5, moss: !!K.stone }), doll = await dress(env.assets.rig, K.look, env.clone, mat); return new Spirit(kind, env, doll, mat, bare); }
   constructor(kind, env, doll, mat, bare) {
     const K = this.K = SPIRITS[kind]; Object.assign(this, { kind, env, doll, mat, bones: doll.bones, form: 0, formT: 0, fade: 1, fadeT: 1, speed: 1.4, heat: 0, clip: "", acts: {}, cur: null, once: null, home: null, bend: null, extra: [], shut: !!K.shut });
     this.root = new THREE.Group(); this.root.add(doll.root); this.meshes = doll.meshes; this.sets = [];

@@ -224,4 +224,5 @@ blender -b --factory-startup -P art/wardrobe.py -- web/static/parts       # clot
 blender -b --factory-startup -P art/animations.py -- web/static/models/anims.glb
 blender -b --factory-startup -P art/world.py -- web/static/parts          # arena and props
 blender -b --factory-startup -P art/sky.py -- web/static/img              # landscapes
+node scripts/lighter.mjs                                                  # light copies of faces, hair and arena for phones
 ```

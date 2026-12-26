@@ -500,12 +500,16 @@ def trousers(body, tape, ease=.014, wide=.03, to=.60, waist=1.0, grow=.075, voxe
             inn[i] = np.array(Vector(p).lerp(h[0] + h[1] * .007, e))
         pin[i] = max(k, e)
     D = drape(inn, F0, (body.P, body.F), pin, grow=grow, bend=bend, frames=36)
+    # between the legs the cloth is pushed together from both sides: iron out the folds that this leaves
+    k = np.array([smooth((.105 - abs(p[0])) / .05) * smooth((p[2] - .66) / .06) * smooth((.97 - p[2]) / .05) for p in D])[:, None]
+    D = D * (1 - k) + smooth_attr(D, F0, 14) * k; W = W * (1 - k) + smooth_attr(W, F0, 10) * k
     tape.add(D, F0)
     return D, F0, W, P0
 
 
-def skirt(body, tape, length=.40, waist=1.045, flare=.06, gaps=(), full=1.5, rows=None, cols=150, grow=.02, bend=.8, lift=.003, legs=1.0, mass=.3):
-    """Hanging panels pinned at the waist. gaps: (centre angle, half width) of openings; full: cloth width against waist width."""
+def skirt(body, tape, length=.40, waist=1.045, flare=.06, gaps=(), full=1.5, rows=None, cols=150, grow=.02, bend=.8, lift=.003, legs=1.0, mass=.3, follow=False):
+    """Hanging panels pinned at the waist. gaps: (centre angle, half width) of openings; full: cloth width against waist width.
+    follow: trousers are worn below, so the cloth lies on the thigh and moves with it instead of letting the knee through."""
     rows = rows or max(10, int(length / .013))
     under = tape.sets["trunk"]
     c0, r0 = tape.ring(waist, 128, taut=5)
@@ -531,12 +535,19 @@ def skirt(body, tape, length=.40, waist=1.045, flare=.06, gaps=(), full=1.5, row
     P = P[used]; F = [tuple(ren[i] for i in f) for f in F]
     pin = np.array([smooth((p[2] - waist + .062) / .012) for p in P])
     D = drape(P, F, (body.P, body.F), pin, grow=grow, bend=bend, frames=44, extra=[(q, f) for q, f in under[1:]], selfc=False, mass=mass, gap=.006)
+    if follow:  # keep a finger's width between the leg and the cloth
+        t, off = tape.tree("trunk"), np.zeros((len(D), 3))
+        for i, p in enumerate(D):
+            h = t.find_nearest(Vector(p), .06); far = (Vector(p) - h[0]).dot(h[1]) if h[0] else 1
+            if far < .015:
+                off[i] = np.array(h[1]) * min(.022, .015 - far) * smooth((waist - .028 - p[2]) / .035)
+        D = D + np.where(np.abs(off).sum(1)[:, None] > 0, .5 * off, 0) + .5 * smooth_attr(off, F, 6) * 1.6
     W = np.zeros((len(P), len(OURS)))
     for i, p in enumerate(P):
         t = (waist - p[2]) / max(length, .3)
         left = .5 + .5 * p[0] / max(1e-6, math.hypot(p[0], p[1]))
-        k = legs * (.85 * smooth((waist - p[2] - .02) / .36))
-        l = smooth(left * 1.5 - .25)
+        k = legs * (smooth((waist - p[2] - .045) / .18) if follow else .85 * smooth((waist - p[2] - .02) / .36))
+        l = smooth(left * 2.1 - .55 if follow else left * 1.5 - .25)
         W[i, IX["hips"]] = 1 - k; W[i, IX["thighL"]] = k * l; W[i, IX["thighR"]] = k * (1 - l)
         low = smooth((.52 - p[2]) / .3) * .45 * k
         for s, q in (("L", l), ("R", 1 - l)):
@@ -680,6 +691,10 @@ def hakama(body, tape, waist=1.045, bottom=.13, width=.128, grow=.0, bend=1.4):
     P = np.array(P)
     pin = np.array([smooth((p[2] - waist + .062) / .012) for p in P])
     D = drape(P, F, (body.P, body.F), pin, grow=grow, bend=bend, frames=30, extra=[(a_, f_) for a_, f_ in tape.sets["trunk"][1:]], gap=.005, mass=.35)
+    side = np.where(np.arange(len(D)) < len(D) // 2, 1.0, -1.0)  # each leg stays on its own side of the middle
+    for n in (6, 2):
+        k = np.array([smooth((.07 - abs(p[0])) / .04) for p in D])[:, None]; D = D * (1 - k) + smooth_attr(D, F, n) * k
+        s = side * D[:, 0]; soft = .002 + .006 * np.logaddexp(0, (s - .002) / .006); D[:, 0] = side * np.where(D[:, 2] < 1.0, np.where(s > .06, s, soft), s)
     W = np.zeros((len(P), len(OURS)))
     for i, p in enumerate(P):
         s = "L" if i < len(P) // 2 else "R"
