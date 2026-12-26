@@ -46,6 +46,14 @@ export function forecast(a, d, t, rank = 1) {
 }
 export const COMBO_TEXT = { Shatter: "Half as much damage again.", Conduct: "25% more damage, and it may stun.", Blast: "The poison explodes.", Wildfire: "10% more damage, and the fire spreads.", Steam: "Puts the fire out and blinds." };
 
+export const STATE = { freeze: "frozen", wet: "soaked", poison: "poisoned", burn: "burning" };
+// What a technique combines with, and which nature it is good or bad against
+export function plays(t) {
+  const out = [], low = id => STATE[id], i = NATURES.indexOf(t.element); if (!t.hits) return out;
+  for (const [name, on, by] of COMBOS) { if (by.includes(t.element)) out.push([name, `Use it on a ${low(on)} target. ${COMBO_TEXT[name]}`]); if ((t.effects || []).some(e => e.id === on && !e.self)) out.push([name, `Leaves the target ${low(on)}. Follow with ${by.map(e => ELEMENT[e].toLowerCase()).join(" or ")}.`]); }
+  if (i >= 0) out.push([ELEMENT[t.element], `Hits ${ELEMENT[NATURES[(i + 1) % 5]].toLowerCase()} harder. ${ELEMENT[NATURES[(i + 4) % 5]]} resists it.`]); return out;
+}
+
 // What a technique does, as short facts
 export function facts(t, rank = 1) {
   const k = 1 + .12 * (rank - 1), n = x => Math.round(x * k), out = [];
@@ -56,7 +64,7 @@ export function facts(t, rank = 1) {
   if (t.disperse) out.push(["", "Tears everything good off the target first"]); if (t.rewind) out.push(["good", `Your other techniques are ready ${plural(t.rewind, "turn")} sooner`]); if (t.drain) out.push(["", `Drains ${t.drain} energy`]); if (t.cleanse) out.push(["good", "Clears conditions"]);
   if (t.area === "enemies") out.push(["", "Hits every opponent"]); if (t.area === "team") out.push(["", "Reaches your whole team"]);
   if (t.shatter) out.push(["", "Breaks a guard"]); if (t.pierce === "full") out.push(["", "Ignores guard"]); if (t.pierce === "half") out.push(["", "Slips past most of a guard"]);
-  if (t.sure) out.push(["", "Can't be dodged"]); if (t.interrupt) out.push(["", "Breaks a gathering storm"]); if (t.blood) out.push(["bad", `Costs ${t.blood} of your health`]);
+  if (t.sure) out.push(["", "Can't be dodged"]); if (t.interrupt) out.push(["", "Breaks a gathering storm"]); if (t.blood) out.push(["self bad", `Costs ${t.blood} of your health`]);
   if (t.id === "strike" && S.me) { const w = S.me.wardrobe.find(i => i.kind === "weapon" && i.part === S.me.player.look.weapon); if (w) out.push(["", w.text.replace(/^Strike /, "With your weapon it ")]); }
   return out;
 }

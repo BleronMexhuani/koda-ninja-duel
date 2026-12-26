@@ -66,7 +66,7 @@ const tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion(), tmpV = v3()
 class Fighter {
   constructor(d, home, dir) {
     Object.assign(this, { side: d.side, team: d.team || d.side, kind: d.kind, name: d.name, title: d.title || "", wears: fullLook(d.look) });
-    this.sync(d); this.moves = d.moves || []; this.maxHp = d.maxHp;
+    this.sync(d); this.moves = d.moves || []; this.maxHp = d.maxHp; this.paths = d.paths || {}; this.power = d.power || 1;
     const g = glowOf(this.wears.eyes); this.look = { glow: g[0], glow2: g[1] };
     this.home = home; this.dir = dir; this.scale = (SCALE[d.kind] || 1) * (FEMALE.has(this.wears.face) ? .965 : 1);
     this.root = new THREE.Group(); this.root.position.copy(home); this.yaw = this.yawT = dir > 0 ? Math.PI / 2 : -Math.PI / 2; this.root.visible = false;
@@ -83,8 +83,8 @@ class Fighter {
   }
   // The companion keeps its own place beside its owner
   async call(id) { const p = await Pet.make(id, { scene, fx, sfx, wait }); if (this.left) return p.dispose(); this.pet?.dispose(); this.pet = p; p.place(this.den(), this.dir > 0 ? 1.1 : -1.1); }
-  den() { const s = spread(), back = this.home.z < -.5; return mode === "show" ? v3(this.home.x + .74, 0, this.home.z + .34) : v3(this.home.x - this.dir * (back ? .66 : .80) * s, 0, this.home.z + (back ? .42 : .52)); }
-  sync(s) { this.hp = s.hp; this.energy = s.energy; this.stance = s.stance || ""; this.status = { ...s.status }; this.cooldowns = { ...(s.cooldowns || {}) }; }
+  den() { const s = spread(), back = this.home.z < -.5; if (mode !== "show" && !this.home.z) return v3(this.home.x - this.dir * .40 * s, 0, .74); return mode === "show" ? v3(this.home.x + .74, 0, this.home.z + .34) : v3(this.home.x - this.dir * (back ? .66 : .80) * s, 0, this.home.z + (back ? .42 : .52)); }
+  sync(s) { this.hp = s.hp; this.energy = s.energy; this.stance = s.stance || ""; this.status = { ...s.status }; this.cooldowns = { ...(s.cooldowns || {}) }; this.petIn = s.petIn || 0; }
   get monk() { return STAVES.has(this.wears.weapon); }
   get pos() { return this.root.position; }
   rearm() { this.arm(this.monk || mode === "fight"); }
@@ -301,9 +301,10 @@ const closeLens = fov => { const W = wrap?.clientWidth || 1, H = wrap?.clientHei
 const spread = () => camera.aspect < 1 ? .60 : 1;
 function wide(k = 3.2) {
   cam.follow = null; cam.k = k; cam.fovT = lens(34);
-  const duo = fighters.length > 2, solo = mode === "show", span = solo ? .95 : (duo ? 4.0 : 2.95) * (spread() < 1 ? .64 : 1), a = camera.aspect, W = wrap?.clientWidth || 1, H = wrap?.clientHeight || 1, tv = Math.tan(cam.fovT * Math.PI / 360), seeW = clamp(1 - (inset.left + inset.right) / W, .3, 1), seeH = clamp(1 - (inset.top + inset.bottom) / H, .3, 1), dist = clamp(Math.max(span / (tv * a * seeW), (solo ? 1.16 : 1.5) / (tv * seeH)), solo ? 3.9 : duo ? 6.9 : 5.6, 19);
+  const duo = fighters.length > 2, solo = mode === "show", span = solo ? .95 : (duo ? 4.0 : fighters.some(f => f.wears.pet) ? 3.26 : 2.95) * (spread() < 1 ? .67 : 1), a = camera.aspect, W = wrap?.clientWidth || 1, H = wrap?.clientHeight || 1, tv = Math.tan(cam.fovT * Math.PI / 360), seeW = clamp(1 - (inset.left + inset.right) / W, .3, 1), seeH = clamp(1 - (inset.top + inset.bottom) / H, .3, 1), dist = clamp(Math.max(span / (tv * a * seeW), (solo ? 1.16 : 1.5) / (tv * seeH)), solo ? 3.9 : duo ? 6.9 : 5.6, 19);
   const tall = !solo && fighters.some(f => f.giant && f.status.warlord);
-  if (solo) { const f = fighters[0], z = cam.zoom || 0; if (!f) return; cam.posT.set(f.pos.x + cam.shift * (1 - z) + .25, 1.25 + z * .34, dist * (1 - z * .72)); cam.lookT.set(f.pos.x + cam.shift * (1 - z), .93 + z * .62, 0); return; }
+  if (solo) { const f = fighters[0], z = cam.zoom || 0; if (!f) return; if (z < 0) { cam.posT.set(f.pos.x + .95, .78, dist * .74); cam.lookT.set(f.pos.x + .46, .60, 0); return; } // the companion comes first
+    const x = f.pos.x + (cam.shift + (f.wears.pet ? .20 : 0)) * (1 - z); cam.posT.set(x + .25, 1.25 + z * .34, dist * (1 - z * .72) * (f.wears.pet && !z ? 1.07 : 1)); cam.lookT.set(x, .93 + z * .62, 0); return; }
   cam.posT.set(0, duo ? 2.35 : 1.5, dist * (tall ? 1.18 : 1)); cam.lookT.set(0, (duo ? .95 : 1.08) + (tall ? .30 : 0), 0);
 }
 function shot(pos, look, { k = 6, fov = 34, cut = false } = {}) { cam.follow = null; cam.posT.copy(pos); cam.lookT.copy(look); cam.fovT = fov = closeLens(fov); cam.k = k; if (cut && !REDUCED) { cam.pos.copy(pos); cam.look.copy(look); cam.fov = fov; } }
@@ -526,7 +527,7 @@ function settle(ev) { applySnap(ev); if (ev.kind === "ko") { const f = bySide(ev
 /* ---------- set-up ---------- */
 function reset() {
   G.epoch++; for (const t of G.timers.splice(0)) t.rej(ABORT); fx.clear(); for (const g of giants) g.dispose(); giants = []; cut = null; for (const f of fighters) f.dispose(); fighters = [];
-  G.warp = G.warpK = G.paper = G.paperK = 0; G.dim = G.dimT = G.shake = G.hold = G.slow = 0; G.active = null; selectable = null; hovered = null; target = null; if (targetRing) targetRing.visible = false; letterbox(false); overlay.replaceChildren(); titleEl.classList.remove("show"); bannerEl.className = "banner";
+  G.warp = G.warpK = G.paper = G.paperK = G.ink = G.lines = 0; G.inkAt = -9; G.dim = G.dimT = G.shake = G.hold = G.slow = 0; G.active = null; selectable = null; hovered = null; target = null; if (targetRing) targetRing.visible = false; letterbox(false); overlay.replaceChildren(); titleEl.classList.remove("show"); bannerEl.className = "banner";
 }
 // list: fighter states. The viewer's team always stands on the left. Resolves when everyone is dressed.
 function setup(list, { team = "p", theme: th = "dusk" } = {}) {
