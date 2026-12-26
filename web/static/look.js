@@ -84,6 +84,9 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
             if (a < .1) discard; diffuseColor.a = a; diffuseColor.rgb = vec3(.42 + .88 * h.r) * mix(.52, 1., smoothstep(.01, .16, dot(uDye[2], vec3(.3, .55, .15)))); hh = h.r; broad = .5; }
         #endif
         vec3 dyeC = uDye[vSlot];
+        #ifdef STRANDS
+          if (vSlot == 2) dyeC /= 1. + .55 * smoothstep(.12, .70, dot(dyeC, vec3(.3, .55, .15))); // even white hair swallows light between the strands
+        #endif
         #ifdef SKINMAP
           { vec4 h = texture2D(map, vMapUv); diffuseColor.rgb = h.rgb * 2.; hh = mix(hh, clamp(dot(h.rgb, vec3(.7)), 0., 1.), .5);
             diffuseColor.a = 1.; if (vSlot == 8) dyeC = mix(vec3(1.), dyeC, clamp((1. - h.a) * 2., 0., 1.)); else if (vSlot != 1 && vSlot != 9) { float a = clamp((h.a - (vSlot == 2 ? .50 : .42)) / max(fwidth(h.a), vSlot == 2 ? .62 : .1) + .5, 0., 1.); if (a < .1) discard; diffuseColor.a = a; } }
@@ -139,6 +142,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
             vec3 T = normalize(vHairT), V = normalize(vViewPosition); outgoingLight -= totalSpecular * .85;
             for (int i = 0; i < min(2, NUM_DIR_LIGHTS); i++) { vec3 H = normalize(directionalLights[i].direction + V); float a = dot(normalize(T + normal * (hh - .5) * .5), H), b = dot(normalize(T + normal * (.25 + (hh - .5) * .6)), H), k = clamp(dot(normal, directionalLights[i].direction) * .7 + .4, 0., 1.);
               outgoingLight += directionalLights[i].color * k * (pow(max(0., 1. - a * a), 90.) * (.012 + .030 * hh * hh) * mix(.35, 1., clamp(dot(diffuseColor.rgb, vec3(2.2)), 0., 1.)) + diffuseColor.rgb * pow(max(0., 1. - b * b), 24.) * .55); }
+            float L = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (L > .62) outgoingLight *= (.62 + .40 * (1. - exp((.62 - L) * 1.6))) / L; // fair hair shines, it does not glow
           }
         #endif
         outgoingLight += uTaint * uTaintK * pow(max(0., 1. - ndv), 2.8) * (vSlot == 2 ? .22 : .85);
