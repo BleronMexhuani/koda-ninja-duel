@@ -1,36 +1,58 @@
-// Package game holds the rules of Koda's world: techniques, enemies,
-// missions, progression and the server-side battle engine.
+// Package game holds the rules of Koda's world: techniques, conditions,
+// enemies, missions, goals, the wardrobe and the server-side battle engine.
 package game
 
 import "sort"
 
-// Technique is a move a fighter can use in battle.
+// Technique is a move a fighter can use in battle. The battle engine reads
+// everything it does from here.
 type Technique struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
-	Short    string `json:"short"`
 	Desc     string `json:"desc"`
-	Style    string `json:"style"` // "ninja" or "monk": which rig can animate it
+	School   string `json:"school"`  // "body", "nature", "illusion" or "support"
+	Element  string `json:"element"` // colours the card; the five natures also beat one another
 	Cost     int    `json:"cost"`
-	Gain     int    `json:"gain"`
-	Cooldown int    `json:"cooldown"`
+	Gain     int    `json:"gain,omitempty"`
+	Cooldown int    `json:"cooldown,omitempty"`
 	Attack   bool   `json:"attack"`
-	Melee    bool   `json:"melee"`
+	Melee    bool   `json:"melee,omitempty"`
+	Area     string `json:"area,omitempty"` // "enemies" or "team" when it reaches more than one fighter
+
+	Lo        int      `json:"lo,omitempty"` // damage of each hit
+	Hi        int      `json:"hi,omitempty"`
+	Hits      int      `json:"hits,omitempty"`
+	Pierce    string   `json:"pierce,omitempty"`    // "half" slips past most of a guard, "full" ignores it
+	Shatter   bool     `json:"shatter,omitempty"`   // breaks a guard first
+	Interrupt bool     `json:"interrupt,omitempty"` // breaks a gathering storm
+	Sure      bool     `json:"sure,omitempty"`      // can't be dodged
+	Drain     int      `json:"drain,omitempty"`
+	Leech     float64  `json:"leech,omitempty"`
+	Heal      int      `json:"heal,omitempty"`
+	Cleanse   bool     `json:"cleanse,omitempty"`
+	Blood     int      `json:"blood,omitempty"` // health it costs the caster
+	Effects   []Effect `json:"effects,omitempty"`
 
 	// Shop data. Only techniques with Shop=true can be owned by players.
 	Shop       bool   `json:"shop"`
 	Starter    bool   `json:"starter"`
 	Price      int    `json:"price"`
+	Tokens     int    `json:"tokens,omitempty"`
 	ReqLevel   int    `json:"reqLevel"`
 	ReqMission string `json:"reqMission,omitempty"`
+	ReqGoal    string `json:"reqGoal,omitempty"` // an achievement
 }
+
+// Focus is the breather every fighter can take, so nobody is ever stuck
+// without a legal move.
+const Focus = "focus"
 
 // MaxRank is the highest upgrade rank of a technique.
 const MaxRank = 3
 
 // UpgradeCost is the ryo needed to raise a technique from rank to rank+1.
 func UpgradeCost(t Technique, rank int) int {
-	base := t.Price
+	base := t.Price + t.Tokens*60
 	if base == 0 {
 		base = 150
 	}
@@ -38,45 +60,137 @@ func UpgradeCost(t Technique, rank int) int {
 }
 
 // RankMultiplier scales damage and healing with technique rank.
-func RankMultiplier(rank int) float64 { return 1 + 0.15*float64(rank-1) }
+func RankMultiplier(rank int) float64 { return 1 + 0.12*float64(rank-1) }
 
-var Techniques = map[string]Technique{
-	// Koda's school (ninja rig)
-	"strike": {ID: "strike", Name: "Strike", Short: "Two-hit combo, 10–13", Desc: "Dash in, punch and kick. Builds 10 energy. Punished by Guard and by a charging storm.",
-		Style: "ninja", Gain: 10, Attack: true, Melee: true, Shop: true, Starter: true},
-	"shuriken": {ID: "shuriken", Name: "Shuriken Volley", Short: "3 × 5–6, breaks storms", Desc: "Three stars. They slip past most of a guard and break a storm charge.",
-		Style: "ninja", Cost: 15, Attack: true, Shop: true, Starter: true},
-	"guard": {ID: "guard", Name: "Guard", Short: "−70% damage, +15", Desc: "Brace until your next turn. Blocks Burn and Stun, and counters melee for 4 per hit.",
-		Style: "ninja", Gain: 15, Shop: true, Starter: true},
-	"meditate": {ID: "meditate", Name: "Meditate", Short: "Heal 18, +25, cleanse", Desc: "Sit and breathe. Heals 18 and clears Burn. Two turns to recover after use.",
-		Style: "ninja", Gain: 25, Cooldown: 2, Shop: true, Starter: true},
-	"fireball": {ID: "fireball", Name: "Fireball", Short: "22–27 + Burn 2", Desc: "Gather fire in a hand seal and hurl it. Sets Burn for 2 turns unless blocked.",
-		Style: "ninja", Cost: 35, Attack: true, Shop: true, Price: 250, ReqLevel: 1},
-	"smoke": {ID: "smoke", Name: "Smoke Bomb", Short: "70% dodge next attack", Desc: "Vanish in smoke. The next attack against you this round has a 70% chance to miss completely.",
-		Style: "ninja", Cost: 20, Shop: true, Price: 350, ReqLevel: 2},
-	"windblade": {ID: "windblade", Name: "Wind Blade", Short: "16–20, shatters guard", Desc: "A crescent of cutting wind. Shatters Guard or Barrier and hits at full strength.",
-		Style: "ninja", Cost: 25, Attack: true, Shop: true, Price: 500, ReqLevel: 2, ReqMission: "acolyte"},
-	"phoenix": {ID: "phoenix", Name: "Phoenix Dive", Short: "42–50, pierces, Burn 3", Desc: "Leap into the sky and dive wreathed in fire. Ignores guard and burns for 3 turns.",
-		Style: "ninja", Cost: 80, Attack: true, Shop: true, Price: 1200, ReqLevel: 4},
-	"thunderpalm": {ID: "thunderpalm", Name: "Thunder Palm", Short: "28–34 melee, stun 30%", Desc: "Strike with a lightning-charged palm. Breaks storm charges and may stun.",
-		Style: "ninja", Cost: 40, Attack: true, Melee: true, Shop: true, Price: 1800, ReqLevel: 5, ReqMission: "varga"},
-
-	// Storm-monk school (monk rig, enemies only)
-	"staff": {ID: "staff", Name: "Staff Strike", Short: "9–12 melee", Desc: "Glides in and cracks the staff down. Builds 10 energy.",
-		Style: "monk", Gain: 10, Attack: true, Melee: true},
-	"bolt": {ID: "bolt", Name: "Lightning Strike", Short: "18–24, −20 energy, may stun", Desc: "Calls a bolt down. Drains 20 energy and has a 25% chance to stun.",
-		Style: "monk", Cost: 35, Attack: true},
-	"orbs": {ID: "orbs", Name: "Void Orbs", Short: "3 × 5–7, heals half", Desc: "Three orbs curve in from different angles. Heals the caster for half the damage.",
-		Style: "monk", Cost: 20, Attack: true},
-	"barrier": {ID: "barrier", Name: "Barrier", Short: "−70% damage, +15", Desc: "Raises a ward until the caster's next turn.",
-		Style: "monk", Gain: 15},
-	"storm": {ID: "storm", Name: "Gather Storm", Short: "Next turn: Thunderfall", Desc: "Spends the turn charging. Next turn five bolts fall. Shuriken or Thunder Palm breaks it; other melee gets shocked.",
-		Style: "monk", Cost: 30},
-	"thunderfall": {ID: "thunderfall", Name: "Thunderfall", Short: "40–48 over five bolts", Desc: "The storm lands.", Style: "monk", Attack: true},
-	"mend":        {ID: "mend", Name: "Dark Mend", Short: "Heal 22", Desc: "Draws the night into the caster's wounds.", Style: "monk", Cost: 25, Cooldown: 3},
+func fx(id string, turns int, chance ...float64) Effect {
+	e := Effect{ID: id, Turns: turns}
+	if len(chance) > 0 {
+		e.Chance = chance[0]
+	}
+	return e
 }
 
-// ShopTechniques returns the techniques players can own, cheapest first.
+func own(id string, turns int) Effect { return Effect{ID: id, Turns: turns, Self: true} }
+
+// Techniques by id.
+var Techniques = map[string]Technique{}
+
+func init() {
+	for _, t := range []Technique{
+		// ---- body: steel and speed ----
+		{ID: "strike", Name: "Strike", School: "body", Element: "steel", Gain: 10, Attack: true, Melee: true, Lo: 5, Hi: 7, Hits: 2, Shop: true, Starter: true,
+			Desc: "Dash in and hit twice with whatever weapon you carry. Every weapon adds something of its own."},
+		{ID: "shuriken", Name: "Shuriken Volley", School: "body", Element: "steel", Cost: 15, Attack: true, Lo: 5, Hi: 6, Hits: 3, Pierce: "half", Interrupt: true, Effects: []Effect{fx("bleed", 2, .3)}, Shop: true, Starter: true,
+			Desc: "Three stars. They slip past most of a guard and break a gathering storm."},
+		{ID: "guard", Name: "Guard", School: "support", Element: "steel", Gain: 15, Effects: []Effect{own("guard", 1)}, Shop: true, Starter: true,
+			Desc: "Brace until your next turn. Conditions slide off, and melee attackers take 4 damage a hit."},
+		{ID: "mirage", Name: "Mirage Rush", School: "body", Element: "steel", Cost: 50, Attack: true, Lo: 7, Hi: 8, Hits: 5, Interrupt: true, Effects: []Effect{fx("blind", 1, .5)}, Shop: true, Price: 1500, ReqLevel: 4,
+			Desc: "Split into afterimages and cut the target from five sides. Its eyes can't keep up."},
+		{ID: "blades", Name: "Thousand Blades", School: "body", Element: "steel", Cost: 55, Attack: true, Lo: 6, Hi: 7, Hits: 6, Pierce: "half", Effects: []Effect{fx("bleed", 3)}, Shop: true, Price: 1600, ReqLevel: 4,
+			Desc: "A halo of swords opens behind you and flies. The wounds keep bleeding."},
+		{ID: "moonslash", Name: "Moonlit Cut", School: "body", Element: "spirit", Cost: 85, Cooldown: 3, Attack: true, Lo: 44, Hi: 50, Hits: 1, Pierce: "full", Leech: .25, Effects: []Effect{fx("expose", 2)}, Shop: true, Price: 3400, ReqLevel: 7,
+			Desc: "One step, one cut, under a full moon. The opening it leaves is as dangerous as the wound."},
+
+		// ---- wind ----
+		{ID: "windblade", Name: "Wind Blade", School: "nature", Element: "wind", Cost: 25, Attack: true, Lo: 15, Hi: 19, Hits: 1, Shatter: true, Effects: []Effect{fx("bleed", 2)}, Shop: true, Price: 450, ReqLevel: 2,
+			Desc: "A crescent of cutting air. It breaks a guard and hits at full strength."},
+		{ID: "smoke", Name: "Smoke Bomb", School: "support", Element: "wind", Cost: 20, Gain: 0, Effects: []Effect{own("smoke", 1)}, Shop: true, Price: 300, ReqLevel: 1,
+			Desc: "Vanish. The next attack against you will probably miss."},
+		{ID: "cyclone", Name: "Cyclone", School: "nature", Element: "wind", Cost: 40, Attack: true, Area: "enemies", Lo: 15, Hi: 19, Hits: 1, Shatter: true, Sure: true, Effects: []Effect{fx("weak", 2)}, Shop: true, Price: 1100, ReqLevel: 3,
+			Desc: "A whirlwind under every opponent. It tears guards and smoke apart, so nobody can dodge it."},
+
+		// ---- fire ----
+		{ID: "fireball", Name: "Fireball", School: "nature", Element: "fire", Cost: 35, Attack: true, Lo: 21, Hi: 26, Hits: 1, Effects: []Effect{fx("burn", 2)}, Shop: true, Price: 250, ReqLevel: 1,
+			Desc: "Weave the seals, breathe in, and blow out a rolling ball of fire."},
+		{ID: "emberheart", Name: "Ember Heart", School: "support", Element: "fire", Cost: 25, Cooldown: 3, Effects: []Effect{own("fury", 3)}, Cleanse: true, Shop: true, Price: 800, ReqLevel: 3,
+			Desc: "Light a fire inside your own chest. It burns away what ails you and drives every blow."},
+		{ID: "phoenix", Name: "Phoenix Dive", School: "nature", Element: "fire", Cost: 80, Cooldown: 2, Attack: true, Lo: 40, Hi: 47, Hits: 1, Pierce: "full", Effects: []Effect{fx("burn", 3)}, Shop: true, Price: 1800, ReqLevel: 5,
+			Desc: "Leap into the sky and come down wreathed in fire. No guard holds."},
+		{ID: "starfall", Name: "Starfall", School: "nature", Element: "fire", Cost: 85, Cooldown: 3, Attack: true, Area: "enemies", Lo: 8, Hi: 10, Hits: 4, Effects: []Effect{fx("burn", 2)}, Shop: true, Price: 3000, ReqLevel: 6,
+			Desc: "Pull burning stars out of the sky onto the whole enemy side."},
+		{ID: "blacksun", Name: "Black Sun", School: "nature", Element: "fire", Cost: 75, Cooldown: 4, Attack: true, Lo: 24, Hi: 30, Hits: 1, Pierce: "full", Sure: true, Effects: []Effect{fx("blackfire", 4)}, Shop: true, Tokens: 60, ReqLevel: 8, ReqGoal: "tower15",
+			Desc: "Open one eye and the target burns black. The flame doesn't go out, whatever they do."},
+
+		// ---- storm ----
+		{ID: "thunderstep", Name: "Thunder Step", School: "nature", Element: "storm", Cost: 30, Attack: true, Melee: true, Lo: 15, Hi: 19, Hits: 1, Interrupt: true, Sure: true, Effects: []Effect{own("haste", 2)}, Shop: true, Price: 750, ReqLevel: 3,
+			Desc: "Be on the other side of the arena before the sound arrives. Leaves lightning in your legs."},
+		{ID: "bolt", Name: "Lightning Strike", School: "nature", Element: "storm", Cost: 35, Attack: true, Lo: 18, Hi: 23, Hits: 1, Drain: 15, Effects: []Effect{fx("stun", 1, .25)}, Shop: true, Price: 950, ReqLevel: 3,
+			Desc: "Call a bolt down. It burns through the target's energy."},
+		{ID: "thunderpalm", Name: "Thunder Palm", School: "nature", Element: "storm", Cost: 40, Attack: true, Melee: true, Lo: 26, Hi: 32, Hits: 1, Interrupt: true, Effects: []Effect{fx("stun", 1, .35)}, Shop: true, Price: 1700, ReqLevel: 5,
+			Desc: "A palm full of lightning, straight through the chest."},
+		{ID: "thunderhawk", Name: "Thunder Hawk", School: "nature", Element: "storm", Cost: 75, Cooldown: 2, Attack: true, Lo: 40, Hi: 46, Hits: 1, Drain: 20, Effects: []Effect{fx("expose", 2)}, Shop: true, Price: 2600, ReqLevel: 6,
+			Desc: "Call a hawk made of lightning out of the clouds."},
+
+		// ---- water and ice ----
+		{ID: "frostlance", Name: "Frost Lance", School: "nature", Element: "water", Cost: 33, Attack: true, Lo: 7, Hi: 8, Hits: 3, Pierce: "half", Effects: []Effect{fx("chill", 2), fx("freeze", 1, .2)}, Shop: true, Price: 700, ReqLevel: 2,
+			Desc: "Three spears of ice. The cold stays, and sometimes it wins."},
+		{ID: "tidewyrm", Name: "Tide Wyrm", School: "nature", Element: "water", Cost: 70, Cooldown: 2, Attack: true, Area: "enemies", Lo: 30, Hi: 36, Hits: 1, Drain: 10, Effects: []Effect{fx("wet", 3)}, Shop: true, Price: 2200, ReqLevel: 5,
+			Desc: "A wyrm of living water crashes through every opponent and leaves them soaked. Follow it with a storm."},
+		{ID: "glaciertomb", Name: "Glacier Tomb", School: "nature", Element: "water", Cost: 65, Cooldown: 4, Attack: true, Lo: 20, Hi: 25, Hits: 1, Effects: []Effect{fx("freeze", 1)}, Shop: true, Price: 2400, ReqLevel: 6,
+			Desc: "Ice climbs out of the ground and closes over the target. Then break it."},
+
+		// ---- earth ----
+		{ID: "quagmire", Name: "Quagmire", School: "nature", Element: "earth", Cost: 35, Cooldown: 2, Attack: true, Area: "enemies", Lo: 9, Hi: 12, Hits: 1, Sure: true, Effects: []Effect{fx("chill", 3), fx("expose", 2)}, Shop: true, Price: 850, ReqLevel: 3,
+			Desc: "The floor turns to mud. Slow feet, slow breath, no way to turn aside."},
+		{ID: "stonefang", Name: "Stone Fang", School: "nature", Element: "earth", Cost: 45, Attack: true, Area: "enemies", Lo: 19, Hi: 24, Hits: 1, Shatter: true, Interrupt: true, Effects: []Effect{fx("bleed", 2)}, Shop: true, Price: 1000, ReqLevel: 3,
+			Desc: "Slam the ground and send fangs of rock through every opponent."},
+		{ID: "mountainfist", Name: "Mountain Fist", School: "nature", Element: "earth", Cost: 60, Cooldown: 1, Attack: true, Lo: 34, Hi: 40, Hits: 1, Interrupt: true, Effects: []Effect{fx("stun", 1, .35)}, Shop: true, Price: 2000, ReqLevel: 5,
+			Desc: "The mountain itself makes a fist and brings it down."},
+		{ID: "dunegrave", Name: "Dune Grave", School: "nature", Element: "earth", Cost: 60, Cooldown: 3, Attack: true, Lo: 26, Hi: 32, Hits: 1, Shatter: true, Effects: []Effect{fx("seal", 2)}, Shop: true, Price: 2300, ReqLevel: 6,
+			Desc: "Sand takes the target by the ankles, climbs, and closes like a hand."},
+
+		// ---- spirit ----
+		{ID: "meditate", Name: "Meditate", School: "support", Element: "spirit", Gain: 14, Cooldown: 3, Heal: 14, Cleanse: true, Shop: true, Starter: true,
+			Desc: "Sit and breathe. Clears conditions, though not the black flame."},
+		{ID: "purify", Name: "Purify", School: "support", Element: "spirit", Cost: 25, Cooldown: 2, Area: "team", Heal: 10, Cleanse: true, Effects: []Effect{own("steady", 2)}, Shop: true, Price: 600, ReqLevel: 2,
+			Desc: "A bell nobody else can hear. Clears your side and steadies it against stuns, ice and sleep."},
+		{ID: "springrain", Name: "Spring Rain", School: "support", Element: "spirit", Cost: 40, Cooldown: 3, Area: "team", Heal: 22, Effects: []Effect{own("regen", 3)}, Shop: true, Price: 900, ReqLevel: 3,
+			Desc: "Warm rain falls on your side of the arena and goes on healing."},
+
+		// ---- void ----
+		{ID: "orbs", Name: "Void Orbs", School: "nature", Element: "void", Cost: 25, Attack: true, Lo: 5, Hi: 7, Hits: 3, Leech: .5, Effects: []Effect{fx("weak", 1, .4)}, Shop: true, Price: 650, ReqLevel: 2,
+			Desc: "Three orbs curve in from different angles and bring half of it home."},
+		{ID: "viperkiss", Name: "Viper Kiss", School: "body", Element: "void", Cost: 30, Attack: true, Lo: 5, Hi: 6, Hits: 3, Effects: []Effect{fx("poison", 4)}, Shop: true, Price: 550, ReqLevel: 2,
+			Desc: "A snake made of shadow. The bites are small. The poison is not."},
+		{ID: "bloodoath", Name: "Blood Oath", School: "support", Element: "void", Cooldown: 4, Gain: 45, Blood: 18, Effects: []Effect{own("fury", 2)}, Shop: true, Price: 1300, ReqLevel: 4,
+			Desc: "Pay 18 health. Get 45 energy, and a very bad temper."},
+		{ID: "inkseal", Name: "Ink Seal", School: "nature", Element: "void", Cost: 30, Cooldown: 2, Attack: true, Lo: 10, Hi: 13, Hits: 1, Effects: []Effect{fx("seal", 2)}, Shop: true, Price: 1200, ReqLevel: 4,
+			Desc: "Write one word on the target. While the ink is wet, its great techniques won't answer."},
+		{ID: "shadowbind", Name: "Shadow Bind", School: "nature", Element: "void", Cost: 50, Cooldown: 3, Attack: true, Lo: 12, Hi: 16, Hits: 1, Sure: true, Effects: []Effect{fx("stun", 1, .7), fx("weak", 2)}, Shop: true, Price: 1900, ReqLevel: 5,
+			Desc: "Your shadow crosses the floor and takes hold of theirs."},
+		{ID: "voidlotus", Name: "Void Lotus", School: "nature", Element: "void", Cost: 100, Cooldown: 4, Attack: true, Lo: 56, Hi: 64, Hits: 1, Pierce: "full", Interrupt: true, Effects: []Effect{fx("weak", 2)}, Shop: true, Price: 4500, ReqLevel: 8,
+			Desc: "A black lotus opens around the target and closes on nothing."},
+
+		// ---- illusion ----
+		{ID: "crowveil", Name: "Crow Veil", School: "illusion", Element: "illusion", Cost: 30, Cooldown: 3, Effects: []Effect{own("veil", 2)}, Shop: true, Price: 1400, ReqLevel: 4,
+			Desc: "You were never standing there. The next attack scatters a flock of crows, and the attacker loses sight of you."},
+		{ID: "foxlantern", Name: "Fox Lantern", School: "illusion", Element: "illusion", Cost: 40, Cooldown: 4, Attack: true, Sure: true, Effects: []Effect{fx("sleep", 2)}, Shop: true, Price: 1500, ReqLevel: 4,
+			Desc: "Follow the little blue lights. Nobody remembers falling asleep."},
+		{ID: "puppetstrings", Name: "Puppet Strings", School: "illusion", Element: "illusion", Cost: 45, Cooldown: 3, Attack: true, Lo: 11, Hi: 14, Hits: 1, Effects: []Effect{fx("confuse", 3)}, Shop: true, Price: 1700, ReqLevel: 5,
+			Desc: "Threads from your fingers to their wrists. Now they fight for you, now and then."},
+		{ID: "crowstorm", Name: "Crow Storm", School: "illusion", Element: "illusion", Cost: 50, Cooldown: 2, Attack: true, Lo: 6, Hi: 7, Hits: 5, Effects: []Effect{fx("blind", 2)}, Shop: true, Price: 2100, ReqLevel: 5, ReqMission: "kuro",
+			Desc: "The sky goes dark with wings."},
+		{ID: "mirroreye", Name: "Mirror Eye", School: "illusion", Element: "illusion", Cost: 35, Cooldown: 3, Effects: []Effect{own("mirror", 1)}, Shop: true, Price: 2500, ReqLevel: 6,
+			Desc: "Look at them the way they look at you. The next attack goes back where it came from."},
+		{ID: "nightmaregate", Name: "Nightmare Gate", School: "illusion", Element: "illusion", Cost: 60, Cooldown: 3, Attack: true, Area: "enemies", Lo: 18, Hi: 22, Hits: 1, Effects: []Effect{fx("fear", 3)}, Shop: true, Price: 2800, ReqLevel: 7,
+			Desc: "A gate opens behind you. Whatever they see inside, they won't talk about it."},
+		{ID: "redmoon", Name: "Thousand Nights", School: "illusion", Element: "illusion", Cost: 95, Cooldown: 5, Attack: true, Lo: 9, Hi: 11, Hits: 4, Pierce: "full", Sure: true, Effects: []Effect{fx("fear", 2), fx("weak", 2), fx("sleep", 1)}, Shop: true, Tokens: 90, ReqLevel: 9, ReqGoal: "crowhunter",
+			Desc: "Under the red moon a second lasts a thousand nights. They live through every one of them."},
+
+		{ID: Focus, Name: "Focus", School: "support", Element: "spirit", Gain: 20, Desc: "Steady your breath and gather energy. Always available."},
+
+		// ---- only used by opponents ----
+		{ID: "staff", Name: "Staff Strike", School: "body", Element: "steel", Gain: 10, Attack: true, Melee: true, Lo: 9, Hi: 12, Hits: 1, Desc: "Glides in and cracks the staff down."},
+		{ID: "barrier", Name: "Barrier", School: "support", Element: "spirit", Gain: 15, Effects: []Effect{own("guard", 1)}, Desc: "Raises a ward until the caster's next turn."},
+		{ID: "storm", Name: "Gather Storm", School: "nature", Element: "storm", Cost: 30, Effects: []Effect{own("charging", 1)}, Desc: "Next turn five bolts fall. Techniques that break storms stop it; other melee gets shocked."},
+		{ID: "thunderfall", Name: "Thunderfall", School: "nature", Element: "storm", Attack: true, Lo: 8, Hi: 10, Hits: 5, Drain: 10, Desc: "The storm lands."},
+		{ID: "mend", Name: "Dark Mend", School: "support", Element: "spirit", Cost: 25, Cooldown: 3, Heal: 22, Desc: "Draws the night into the caster's wounds."},
+	} {
+		Techniques[t.ID] = t
+	}
+}
+
+// ShopTechniques returns the techniques players can own, easiest to get first.
 func ShopTechniques() []Technique {
 	out := []Technique{}
 	for _, t := range Techniques {
@@ -84,9 +198,10 @@ func ShopTechniques() []Technique {
 			out = append(out, t)
 		}
 	}
+	worth := func(t Technique) int { return t.Price + t.Tokens*100 }
 	sort.Slice(out, func(i, j int) bool {
-		if out[i].Price != out[j].Price {
-			return out[i].Price < out[j].Price
+		if a, b := worth(out[i]), worth(out[j]); a != b {
+			return a < b
 		}
 		return out[i].ID < out[j].ID
 	})
@@ -95,23 +210,37 @@ func ShopTechniques() []Technique {
 
 // Enemy describes an opponent and how the client should draw it.
 type Enemy struct {
-	ID      string   `json:"id"`
-	Name    string   `json:"name"`
-	Title   string   `json:"title"`
-	Style   string   `json:"style"` // "ninja" or "monk"
-	Palette string   `json:"palette"`
-	MaxHP   int      `json:"maxHp"`
-	Power   float64  `json:"power"`
-	Moves   []string `json:"moves"`
-	Energy  int      `json:"energy"`
+	ID     string   `json:"id"`
+	Name   string   `json:"name"`
+	Title  string   `json:"title"`
+	Look   Look     `json:"look"`
+	MaxHP  int      `json:"maxHp"`
+	Power  float64  `json:"power"`
+	Moves  []string `json:"moves"`
+	Energy int      `json:"energy"`
+	Rank   int      `json:"-"` // rank of its techniques
 }
 
+// Enemies by id.
 var Enemies = map[string]Enemy{
-	"bandit":   {ID: "bandit", Name: "Gorou", Title: "Road bandit", Style: "ninja", Palette: "bandit", MaxHP: 90, Power: .8, Moves: []string{"strike", "shuriken", "guard"}, Energy: 20},
-	"acolyte":  {ID: "acolyte", Name: "Sen", Title: "Ash acolyte", Style: "monk", Palette: "acolyte", MaxHP: 110, Power: .85, Moves: []string{"staff", "orbs", "barrier"}, Energy: 25},
-	"kunoichi": {ID: "kunoichi", Name: "Mirei", Title: "Reed-marsh kunoichi", Style: "ninja", Palette: "kunoichi", MaxHP: 125, Power: .95, Moves: []string{"strike", "shuriken", "smoke", "windblade", "guard"}, Energy: 30},
-	"varga":    {ID: "varga", Name: "Varga", Title: "Storm-monk of the pass", Style: "monk", Palette: "varga", MaxHP: 160, Power: 1, Moves: []string{"staff", "bolt", "orbs", "barrier", "storm", "mend"}, Energy: 30},
-	"ikaru":    {ID: "ikaru", Name: "Ikaru", Title: "The Thunder Sage", Style: "monk", Palette: "ikaru", MaxHP: 230, Power: 1.18, Moves: []string{"staff", "bolt", "orbs", "barrier", "storm", "mend"}, Energy: 40},
+	"bandit": {ID: "bandit", Name: "Gorou", Title: "Road bandit", MaxHP: 90, Power: .8, Moves: []string{"strike", "shuriken", "guard"}, Energy: 20,
+		Look: Look{Face: "worn", Hair: "mane", Outfit: "rogue", Weapon: "odachi", Skin: "bronze", HairC: "#2b1d14", Eyes: "#5a3c1c", A: "#7a3b22", B: "#3a3f34", T: "#8d7a58"}},
+	"acolyte": {ID: "acolyte", Name: "Sen", Title: "Ash acolyte", MaxHP: 120, Power: .92, Moves: []string{"staff", "orbs", "barrier", "purify"}, Energy: 25,
+		Look: Look{Face: "young", Hair: "shaved", Outfit: "monk", Weapon: "staff", Skin: "sand", HairC: "#1c1a1a", Eyes: "#4d6b8c", A: "#55606e", B: "#2b323c", T: "#a9b6c4"}},
+	"kunoichi": {ID: "kunoichi", Name: "Mirei", Title: "Reed-marsh kunoichi", MaxHP: 140, Power: .95, Moves: []string{"strike", "shuriken", "smoke", "windblade", "viperkiss", "guard"}, Energy: 30,
+		Look: Look{Face: "sharp", Hair: "twintails", Outfit: "shinobi", Gear: "halfmask", Weapon: "daggers", Skin: "ivory", HairC: "#1d2b33", Eyes: "#3f8f88", A: "#1f4a4a", B: "#2f6a62", T: "#cfd8c8"}},
+	"yuki": {ID: "yuki", Name: "Yuki", Title: "Widow of the white pass", MaxHP: 150, Power: .95, Moves: []string{"strike", "frostlance", "glaciertomb", "mirage", "purify", "guard"}, Energy: 30,
+		Look: Look{Face: "sharp", Hair: "long", Outfit: "kimono", Weapon: "fan", Skin: "ivory", HairC: "#d8dde6", Eyes: "#6fb7dd", A: "#b9c9da", B: "#3c5878", T: "#eef3f8"}},
+	"varga": {ID: "varga", Name: "Varga", Title: "Storm-monk of the pass", MaxHP: 200, Power: 1.1, Moves: []string{"staff", "bolt", "orbs", "barrier", "storm", "mend"}, Energy: 30,
+		Look: Look{Face: "worn", Hair: "long", Outfit: "monk", Gear: "straw", Weapon: "ringstaff", Skin: "honey", HairC: "#3a3340", Eyes: "#8a5fd0", A: "#3b2c5c", B: "#1f1a30", T: "#b89c5a"}},
+	"doku": {ID: "doku", Name: "Doku", Title: "Apothecary of the black marsh", MaxHP: 195, Power: 1.03, Moves: []string{"strike", "viperkiss", "fireball", "quagmire", "smoke", "shadowbind"}, Energy: 30,
+		Look: Look{Face: "worn", Hair: "swept", Outfit: "wanderer", Gear: "hood", Back: "scroll", Weapon: "daggers", Skin: "ash", HairC: "#23301f", Eyes: "#9ab83a", A: "#2f3a26", B: "#4a4030", T: "#7d8a3c"}},
+	"ikaru": {ID: "ikaru", Name: "Ikaru", Title: "The Thunder Sage", MaxHP: 230, Power: 1.12, Moves: []string{"staff", "bolt", "thunderhawk", "barrier", "storm", "mend", "thunderstep"}, Energy: 40, Rank: 2,
+		Look: Look{Face: "worn", Hair: "mane", Outfit: "monk", Back: "drums", Weapon: "ringstaff", Skin: "honey", HairC: "#e8e6df", Eyes: "#ffd25e", A: "#d9d2bf", B: "#2c4a78", T: "#d6a53e"}},
+	"onimaru": {ID: "onimaru", Name: "Onimaru", Title: "General of the red gate", MaxHP: 245, Power: 1.02, Moves: []string{"strike", "stonefang", "mountainfist", "emberheart", "phoenix", "guard"}, Energy: 40, Rank: 2,
+		Look: Look{Face: "worn", Hair: "topknot", Outfit: "samurai", Gear: "oni", Back: "cape", Weapon: "odachi", Skin: "bronze", HairC: "#17120f", Eyes: "#d8782a", A: "#7d1c18", B: "#1b1c24", T: "#c9963c"}},
+	"kuro": {ID: "kuro", Name: "Kuro", Title: "The Crow Sage", MaxHP: 225, Power: 1, Moves: []string{"strike", "crowstorm", "crowveil", "foxlantern", "nightmaregate", "fireball", "blacksun"}, Energy: 45, Rank: 2,
+		Look: Look{Face: "calm", Hair: "long", Outfit: "crow", Back: "wings", Weapon: "scythe", Skin: "ivory", HairC: "#121116", Eyes: "#c0161a", A: "#17161b", B: "#6e1214", T: "#8f8a80"}},
 }
 
 // Mission is a fight a player can take for ryo and experience.
@@ -123,28 +252,35 @@ type Mission struct {
 	Enemy      string `json:"enemy"`
 	Ryo        int    `json:"ryo"`
 	XP         int    `json:"xp"`
+	Tokens     int    `json:"tokens,omitempty"`
 	FirstBonus int    `json:"firstBonus"`
 	ReqLevel   int    `json:"reqLevel"`
 	ReqMission string `json:"reqMission,omitempty"`
+
+	foe  *Enemy // set for tower floors and hunts
+	Mode string `json:"mode,omitempty"` // "", "tower" or "hunt"
+}
+
+// Foe is the opponent of a mission.
+func (m Mission) Foe() (Enemy, bool) {
+	if m.foe != nil {
+		return *m.foe, true
+	}
+	e, ok := Enemies[m.Enemy]
+	return e, ok
 }
 
 // Missions in story order.
 var Missions = []Mission{
-	{ID: "bandit", Rank: "D", Name: "Trouble on the Old Road", Brief: "A bandit is robbing merchants at the river crossing. Chase him off.", Enemy: "bandit", Ryo: 120, XP: 60, FirstBonus: 100, ReqLevel: 1},
-	{ID: "acolyte", Rank: "C", Name: "The Ash Acolyte", Brief: "An apprentice of the storm school guards the shrine stairs. He heals by draining you.", Enemy: "acolyte", Ryo: 170, XP: 90, FirstBonus: 150, ReqLevel: 1, ReqMission: "bandit"},
-	{ID: "kunoichi", Rank: "C", Name: "Reeds at Dusk", Brief: "A rival kunoichi hides in smoke and cuts through guards with wind. Pressure her.", Enemy: "kunoichi", Ryo: 240, XP: 130, FirstBonus: 220, ReqLevel: 2, ReqMission: "acolyte"},
-	{ID: "varga", Rank: "B", Name: "Storm over the Pass", Brief: "Varga holds the mountain pass. Break his storm before Thunderfall lands.", Enemy: "varga", Ryo: 420, XP: 220, FirstBonus: 400, ReqLevel: 3, ReqMission: "kunoichi"},
-	{ID: "ikaru", Rank: "A", Name: "The Thunder Sage", Brief: "Varga's master waits at the summit. Every mistake is punished.", Enemy: "ikaru", Ryo: 750, XP: 400, FirstBonus: 800, ReqLevel: 5, ReqMission: "varga"},
-}
-
-// MissionByID looks a mission up.
-func MissionByID(id string) (Mission, bool) {
-	for _, m := range Missions {
-		if m.ID == id {
-			return m, true
-		}
-	}
-	return Mission{}, false
+	{ID: "bandit", Rank: "D", Name: "Trouble on the Old Road", Brief: "A bandit is robbing merchants at the river crossing. Chase him off.", Enemy: "bandit", Ryo: 110, XP: 60, FirstBonus: 100, ReqLevel: 1},
+	{ID: "acolyte", Rank: "C", Name: "The Ash Acolyte", Brief: "An apprentice of the storm school guards the shrine stairs. He heals by draining you.", Enemy: "acolyte", Ryo: 150, XP: 90, FirstBonus: 150, ReqLevel: 1, ReqMission: "bandit"},
+	{ID: "kunoichi", Rank: "C", Name: "Reeds at Dusk", Brief: "A rival hides in smoke, cuts through guards and poisons her knives. Pressure her.", Enemy: "kunoichi", Ryo: 210, XP: 130, FirstBonus: 220, ReqLevel: 2, ReqMission: "acolyte"},
+	{ID: "yuki", Rank: "B", Name: "The White Pass", Brief: "Travellers are found standing upright, frozen through. Bring fire, or something that breaks ice.", Enemy: "yuki", Ryo: 290, XP: 180, FirstBonus: 300, ReqLevel: 3, ReqMission: "kunoichi"},
+	{ID: "varga", Rank: "B", Name: "Storm over the Pass", Brief: "Varga holds the mountain pass. Break his storm before Thunderfall lands.", Enemy: "varga", Ryo: 360, XP: 220, FirstBonus: 400, ReqLevel: 4, ReqMission: "yuki"},
+	{ID: "doku", Rank: "A", Name: "Medicine", Brief: "The apothecary will sell you a cure for what he gave you. Bring something that cleanses.", Enemy: "doku", Ryo: 440, XP: 290, FirstBonus: 550, ReqLevel: 5, ReqMission: "varga"},
+	{ID: "ikaru", Rank: "A", Name: "The Thunder Sage", Brief: "Varga's master waits at the summit. Every mistake is punished.", Enemy: "ikaru", Ryo: 620, XP: 400, Tokens: 1, FirstBonus: 800, ReqLevel: 6, ReqMission: "doku"},
+	{ID: "onimaru", Rank: "S", Name: "The Red Gate", Brief: "One man holds the gate. He has never needed a second.", Enemy: "onimaru", Ryo: 780, XP: 520, Tokens: 2, FirstBonus: 1000, ReqLevel: 7, ReqMission: "ikaru"},
+	{ID: "kuro", Rank: "S", Name: "What the Crows Saw", Brief: "Don't look him in the eye. Don't trust what you hit. Don't fall asleep.", Enemy: "kuro", Ryo: 900, XP: 650, Tokens: 2, FirstBonus: 1500, ReqLevel: 8, ReqMission: "onimaru"},
 }
 
 // ---- progression ----
@@ -156,7 +292,7 @@ const StartingRyo = 150
 var StarterLoadout = []string{"strike", "shuriken", "guard", "meditate"}
 
 // MaxSlots is the number of techniques a player can bring into battle.
-const MaxSlots = 6
+const MaxSlots = 8
 
 // XPToNext is the experience needed to go from level to level+1.
 func XPToNext(level int) int { return 100 * level }

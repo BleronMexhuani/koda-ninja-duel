@@ -5,43 +5,51 @@ import (
 	"testing"
 )
 
-func fullLoadout() []MoveSlot {
-	return []MoveSlot{{"strike", 1}, {"shuriken", 1}, {"fireball", 1}, {"guard", 1}, {"meditate", 1}, {"phoenix", 1}}
+func rnd(seed uint64) *rand.Rand { return rand.New(rand.NewPCG(seed, seed*7+1)) }
+
+func slots(rank int, ids ...string) []MoveSlot {
+	var out []MoveSlot
+	for _, id := range ids {
+		out = append(out, MoveSlot{ID: id, Rank: rank})
+	}
+	return out
 }
 
-// playRandom plays a battle with a simple sensible policy and returns the final state.
-func playRandom(t *testing.T, m Mission, level int, seed uint64) *State {
+func hero(level int, moves []MoveSlot) Hero {
+	return Hero{Name: "Test", Level: level, Look: DefaultLook, Moves: moves}
+}
+
+func inRange(t *testing.T, side string, hp, maxHP, energy int, st Status) {
 	t.Helper()
-	rng := rand.New(rand.NewPCG(seed, seed*7+1))
-	b, err := NewBattle(m, level, fullLoadout(), rng)
+	if hp < 0 || hp > maxHP || energy < 0 || energy > 100 {
+		t.Fatalf("%s out of range: health %d of %d, energy %d", side, hp, maxHP, energy)
+	}
+	for id, n := range st {
+		if _, ok := Conditions[id]; !ok || n <= 0 {
+			t.Fatalf("%s has a broken condition %q: %d", side, id, n)
+		}
+	}
+}
+
+// playOut lets the bot logic play the hero to the end of a mission.
+func playOut(t *testing.T, m Mission, h Hero, seed uint64) *State {
+	t.Helper()
+	b, err := NewBattle(m, h, rnd(seed))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 200 && b.S.Phase == "player"; i++ {
-		var choice string
-		for _, id := range []string{"phoenix", "fireball", "shuriken", "strike"} {
-			if b.S.E.Status.Charging && id != "shuriken" {
-				continue
-			}
-			if CanUse(&b.S.P, id) {
-				choice = id
-				break
-			}
-		}
-		if choice == "" {
-			choice = "guard"
-		}
+		id, _ := b.think(&b.S.P, []*Fighter{&b.S.E}, []*Fighter{&b.S.P}, 6)
 		b.Events = nil
-		if err := b.PlayerMove(choice); err != nil {
-			t.Fatalf("move %s: %v", choice, err)
+		if err := b.PlayerMove(id); err != nil {
+			t.Fatalf("move %s: %v", id, err)
 		}
 		if len(b.Events) == 0 {
 			t.Fatal("a turn produced no events")
 		}
-		for _, f := range []Fighter{b.S.P, b.S.E} {
-			if f.HP < 0 || f.HP > f.MaxHP || f.Energy < 0 || f.Energy > 100 {
-				t.Fatalf("out of range: %+v", f)
-			}
+		for _, e := range b.Events {
+			inRange(t, "p", e.Snaps["p"].HP, b.S.P.MaxHP, e.Snaps["p"].Energy, e.Snaps["p"].Status)
+			inRange(t, "e", e.Snaps["e"].HP, b.S.E.MaxHP, e.Snaps["e"].Energy, e.Snaps["e"].Status)
 		}
 	}
 	if b.S.Phase != "over" {
@@ -54,83 +62,291 @@ func playRandom(t *testing.T, m Mission, level int, seed uint64) *State {
 	return b.S
 }
 
-func TestBattlesFinishAndAreWinnable(t *testing.T) {
+// kitFor is roughly what a player owns by a given level.
+func kitFor(level int) []MoveSlot {
+	ids := append([]string{}, StarterLoadout...)
+	for _, id := range []string{"fireball", "windblade", "frostlance", "bolt", "purify", "stonefang", "mountainfist", "phoenix", "thunderhawk"} {
+		if Techniques[id].ReqLevel < level && len(ids) < MaxSlots {
+			ids = append(ids, id)
+		}
+	}
+	rank := 1
+	if level >= 5 {
+		rank = 2
+	}
+	if level >= 8 {
+		rank = 3
+	}
+	return slots(rank, ids...)
+}
+
+func winRate(t *testing.T, m Mission, h Hero, n int) (rate, turns int) {
+	t.Helper()
+	wins := 0
+	for seed := 1; seed <= n; seed++ {
+		s := playOut(t, m, h, uint64(seed))
+		turns += s.Turn
+		if s.Winner == "p" {
+			wins++
+		}
+	}
+	return wins * 100 / n, turns / n
+}
+
+func TestMissionsAreWinnable(t *testing.T) {
 	for _, m := range Missions {
-		wins := 0
-		for seed := uint64(1); seed <= 200; seed++ {
-			if playRandom(t, m, max(m.ReqLevel, 1)+1, seed).Winner == "p" {
-				wins++
-			}
+		level := m.ReqLevel + 1
+		rate, turns := winRate(t, m, hero(level, kitFor(level)), 300)
+		t.Logf("%-9s level %2d: won %3d%%, %d turns", m.ID, level, rate, turns)
+		if rate < 25 || rate > 97 && m.Rank < "C" || rate > 97 && m.Rank == "S" {
+			t.Errorf("mission %s is won %d%% of the time", m.ID, rate)
 		}
-		t.Logf("%-8s win rate with a simple policy: %d%%", m.ID, wins/2)
-		if wins == 0 {
-			t.Errorf("mission %s was never won in 200 tries", m.ID)
+	}
+	for _, x := range Hunts {
+		m, _ := HuntFor(x.Enemy)
+		base, _ := MissionByID(x.Enemy)
+		level := base.ReqLevel + 3
+		rate, turns := winRate(t, m, hero(level, kitFor(level)), 300)
+		t.Logf("hunt %-9s level %2d: won %3d%%, %d turns", x.Enemy, level, rate, turns)
+		if rate < 12 {
+			t.Errorf("hunt %s is won only %d%% of the time", x.Enemy, rate)
 		}
+	}
+	for _, f := range []int{1, 3, 5, 8, 10, 15, 20, 25, 30} {
+		level := min(12, 2+f/2)
+		rate, turns := winRate(t, TowerFloor(f), hero(level, kitFor(level)), 200)
+		t.Logf("tower %2d level %2d: won %3d%%, %d turns", f, level, rate, turns)
 	}
 }
 
+// ring sets up two fighters with nothing random about the first one's choice.
+func ring(t *testing.T, seed uint64, moves ...string) *Battle {
+	t.Helper()
+	m, _ := MissionByID("varga")
+	b, err := NewBattle(m, hero(3, slots(1, moves...)), rnd(seed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.S.P.Energy = 100
+	b.S.E.Status, b.Events = Status{}, nil
+	return b
+}
+
+func (b *Battle) last() Event { return b.Events[len(b.Events)-1] }
+
 func TestRejectsInvalidMoves(t *testing.T) {
-	m, _ := MissionByID("bandit")
-	b, _ := NewBattle(m, 1, []MoveSlot{{"strike", 1}, {"phoenix", 1}}, rand.New(rand.NewPCG(1, 2)))
+	b := ring(t, 1, "strike", "phoenix")
 	if err := b.PlayerMove("fireball"); err != ErrUnknownMove {
 		t.Fatalf("expected ErrUnknownMove, got %v", err)
 	}
+	b.S.P.Energy = 10
 	if err := b.PlayerMove("phoenix"); err != ErrCannotUse {
 		t.Fatalf("expected ErrCannotUse, got %v", err)
 	}
+	b.S.P.Energy, b.S.P.Status["seal"] = 100, 2
+	if err := b.PlayerMove("phoenix"); err != ErrCannotUse {
+		t.Fatalf("a seal should block great techniques, got %v", err)
+	}
+	if err := b.PlayerMove(Focus); err != nil {
+		t.Fatalf("focus is always allowed, got %v", err)
+	}
 }
 
-func TestShurikenBreaksStorm(t *testing.T) {
-	m, _ := MissionByID("varga")
-	b, _ := NewBattle(m, 3, fullLoadout(), rand.New(rand.NewPCG(3, 4)))
-	b.S.E.Status.Charging = true
-	b.S.P.Energy = 50
-	b.Events = nil
-	if err := b.PlayerMove("shuriken"); err != nil {
-		t.Fatal(err)
-	}
-	broke := false
-	for _, e := range b.Events {
-		for _, h := range e.Hits {
-			if h.Broke {
-				broke = true
-			}
-		}
-		if e.Move == "thunderfall" {
-			t.Fatal("thunderfall should not land after the storm is broken")
-		}
-	}
-	if !broke {
+func TestStormCanBeBroken(t *testing.T) {
+	b := ring(t, 3, "shuriken")
+	b.S.E.Status["charging"] = 1
+	b.perform(&b.S.P, &b.S.E, "shuriken")
+	if !b.last().Hits[0].Broke || b.S.E.Status["charging"] > 0 {
 		t.Fatal("shuriken should break the storm")
 	}
+	b.S.E.Status["charging"] = 1
+	if id, _ := b.think(&b.S.E, []*Fighter{&b.S.P}, nil, 5); id != "thunderfall" {
+		t.Fatalf("a gathered storm should fall, got %s", id)
+	}
 }
 
-func TestGuardReducesDamage(t *testing.T) {
-	m, _ := MissionByID("varga")
-	b, _ := NewBattle(m, 3, fullLoadout(), rand.New(rand.NewPCG(5, 6)))
-	a, d := &b.S.E, &b.S.P
-	d.Status.Guard = true
-	h := b.hit(a, d, 20, false, hitOpts{})
-	if !h.Guarded || h.Amount != 6 {
-		t.Fatalf("guard should cut 20 to 6, got %+v", h)
+func TestGuard(t *testing.T) {
+	b := ring(t, 5, "fireball", "windblade", "phoenix")
+	p, e := &b.S.P, &b.S.E
+	e.Status["guard"] = 1
+	b.perform(p, e, "fireball")
+	h := b.last().Hits[0]
+	if !h.Guarded || h.Amount > 12 || e.Status["burn"] > 0 {
+		t.Fatalf("a guard should take most of a fireball and all of its fire: %+v", h)
 	}
-	d.Status.Guard = true
-	h = b.hit(a, d, 20, false, hitOpts{shieldBreak: true})
-	if !h.ShieldBreak || h.Guarded || h.Amount != 20 {
-		t.Fatalf("wind blade should shatter guard, got %+v", h)
+	p.Energy = 100
+	b.perform(p, e, "windblade")
+	if h = b.last().Hits[0]; !h.ShieldBreak || h.Guarded || h.Amount < 12 || e.Status["bleed"] == 0 {
+		t.Fatalf("wind blade should shatter the guard: %+v", h)
+	}
+	e.Status["guard"], p.Energy = 1, 100
+	b.perform(p, e, "phoenix")
+	if h = b.last().Hits[0]; h.Guarded || h.Amount < 34 {
+		t.Fatalf("phoenix ignores guards: %+v", h)
+	}
+}
+
+func TestCombos(t *testing.T) {
+	for _, c := range []struct{ status, move, name, left string }{
+		{"freeze", "stonefang", "Shatter", ""},
+		{"wet", "bolt", "Conduct", ""},
+		{"poison", "fireball", "Blast", "burn"},
+		{"burn", "windblade", "Wildfire", "burn"},
+		{"burn", "frostlance", "Steam", "blind"},
+	} {
+		b := ring(t, 11, c.move)
+		e := &b.S.E
+		e.Status[c.status] = 2
+		b.perform(&b.S.P, e, c.move)
+		if h := b.last().Hits[0]; h.Combo != c.name {
+			t.Errorf("%s on %s: combo %q, want %q", c.move, c.status, h.Combo, c.name)
+		}
+		if c.left != c.status && e.Status[c.status] > 0 {
+			t.Errorf("%s should use up %s", c.name, c.status)
+		}
+		if c.left != "" && e.Status[c.left] == 0 {
+			t.Errorf("%s should leave %s", c.name, c.left)
+		}
+	}
+}
+
+func TestNatures(t *testing.T) {
+	want := map[[2]string]int{{"fire", "wind"}: 1, {"wind", "fire"}: -1, {"water", "fire"}: 1, {"earth", "water"}: 1, {"fire", "earth"}: 0, {"steel", "fire"}: 0, {"fire", ""}: 0}
+	for k, v := range want {
+		if got := natureEdge(k[0], k[1]); got != v {
+			t.Errorf("%s against %s: %d, want %d", k[0], k[1], got, v)
+		}
+	}
+}
+
+func TestIllusions(t *testing.T) {
+	b := ring(t, 7, "crowveil", "mirroreye", "foxlantern", "fireball")
+	p, e := &b.S.P, &b.S.E
+	b.perform(p, e, "crowveil")
+	hp := p.HP
+	e.Energy = 100
+	b.perform(e, p, "bolt")
+	if p.HP != hp || b.last().Hits[0].Miss != "veil" || e.Status["blind"] == 0 {
+		t.Fatalf("the crows should take the hit and blind the attacker: %+v", b.last())
+	}
+	delete(e.Status, "blind")
+	b.perform(p, e, "mirroreye")
+	hp, ehp := p.HP, e.HP
+	b.perform(e, p, "bolt")
+	if h := b.last().Hits[0]; p.HP != hp || h.Reflect == 0 || e.HP != ehp-h.Reflect {
+		t.Fatalf("the mirror should throw the bolt back: %+v", b.last())
+	}
+	p.Energy, e.Status = 100, Status{}
+	b.perform(p, e, "foxlantern")
+	if e.Status["sleep"] != 2 {
+		t.Fatalf("fox lantern should put it to sleep: %+v", e.Status)
+	}
+	if b.begin(e); !b.lost(e) || e.Status["sleep"] != 1 {
+		t.Fatalf("a sleeper loses its turn: %+v", e.Status)
+	}
+	p.Energy = 100
+	b.perform(p, e, "fireball")
+	if !b.last().Hits[0].Woke || e.Status["sleep"] != 0 {
+		t.Fatalf("a hit should wake it: %+v", b.last())
+	}
+}
+
+func TestNobodyIsHeldForever(t *testing.T) {
+	b := ring(t, 9, "glaciertomb")
+	p, e := &b.S.P, &b.S.E
+	b.perform(p, e, "glaciertomb")
+	if !b.lost(e) {
+		t.Fatal("frozen fighters lose a turn")
+	}
+	p.Energy, p.Cooldowns["glaciertomb"] = 100, 0
+	b.perform(p, e, "glaciertomb")
+	if h := b.last().Hits[0]; len(h.Resisted) != 1 || b.lost(e) {
+		t.Fatalf("the second time in a row should be resisted: %+v", h)
+	}
+	b.perform(e, p, "staff")
+	p.Energy, p.Cooldowns["glaciertomb"] = 100, 0
+	if b.perform(p, e, "glaciertomb"); e.Status["freeze"] == 0 {
+		t.Fatal("after a free turn it can be frozen again")
+	}
+}
+
+func TestConditionsLastAsLongAsTheySay(t *testing.T) {
+	b := ring(t, 13, "emberheart", "blacksun", "meditate")
+	p, e := &b.S.P, &b.S.E
+	b.perform(p, e, "emberheart")
+	if p.Status["fury"] != 3 {
+		t.Fatalf("fury should have 3 turns left, has %d", p.Status["fury"])
+	}
+	p.Status["poison"], p.Status["blackfire"] = 3, 3
+	b.perform(p, e, "meditate")
+	if p.Status["poison"] != 0 || p.Status["blackfire"] != 2 || p.Status["fury"] != 2 {
+		t.Fatalf("meditate clears poison but not the black flame: %+v", p.Status)
+	}
+}
+
+func TestTechniquesAreSane(t *testing.T) {
+	n := 0
+	for id, x := range Techniques {
+		if id != x.ID || x.Name == "" || x.Desc == "" || x.School == "" || x.Element == "" {
+			t.Errorf("%s is incomplete", id)
+		}
+		if x.Attack && x.Hits == 0 && len(x.Effects) == 0 || x.Hi < x.Lo {
+			t.Errorf("%s does nothing", id)
+		}
+		for _, e := range x.Effects {
+			if _, ok := Conditions[e.ID]; !ok || e.Turns < 1 {
+				t.Errorf("%s leaves an unknown condition %+v", id, e)
+			}
+		}
+		if x.Shop {
+			n++
+			if x.Attack && x.ID != "strike" && len(x.Effects) == 0 {
+				t.Errorf("%s does nothing special to the opponent", id)
+			}
+			if x.ReqGoal != "" {
+				if _, ok := GoalByID(x.ReqGoal); !ok {
+					t.Errorf("%s needs an unknown goal", id)
+				}
+			}
+		}
+	}
+	t.Logf("%d techniques for players", n)
+	for id, e := range Enemies {
+		owned := map[string]bool{}
+		for _, it := range Wardrobe {
+			owned[it.ID] = true
+		}
+		if err := e.Look.Check(owned); err != nil {
+			t.Errorf("%s wears something that does not exist: %+v", id, e.Look)
+		}
+		for _, m := range e.Moves {
+			if _, ok := Techniques[m]; !ok {
+				t.Errorf("%s knows an unknown technique %s", id, m)
+			}
+		}
+	}
+	if DefaultLook.Check(nil) != nil {
+		t.Error("the default look should be free")
 	}
 }
 
 func TestLevels(t *testing.T) {
-	cases := []struct{ xp, level int }{{0, 1}, {99, 1}, {100, 2}, {299, 2}, {300, 3}, {600, 4}}
-	for _, c := range cases {
+	for _, c := range []struct{ xp, level int }{{0, 1}, {99, 1}, {100, 2}, {299, 2}, {300, 3}, {600, 4}} {
 		if l, _, _ := LevelFromXP(c.xp); l != c.level {
 			t.Errorf("xp %d: level %d, want %d", c.xp, l, c.level)
 		}
 	}
 	m, _ := MissionByID("varga")
-	r := RewardFor(m, true, true, 250)
-	if r.Ryo != m.Ryo+m.FirstBonus || r.LevelFrom != 2 || r.LevelTo != 3 {
+	p := &Progress{}
+	p.Roll(testDay)
+	r := p.Settle(m, &State{Winner: "p", Turn: 5, P: Fighter{HP: 130, MaxHP: 130}}, true, 250)
+	if r.Ryo != m.Ryo+m.FirstBonus || r.LevelFrom != 2 || r.LevelTo != 3 || len(r.Goals) != 1 {
 		t.Fatalf("unexpected reward %+v", r)
+	}
+	if ryo, _, err := p.Claim(1, "goal", "first"); err != nil || ryo != 100 {
+		t.Fatalf("first win: %d %v", ryo, err)
+	}
+	if _, _, err := p.Claim(1, "goal", "first"); err == nil {
+		t.Fatal("an achievement pays once")
 	}
 }

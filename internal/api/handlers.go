@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	cryptorand "crypto/rand"
 	"encoding/binary"
 	"errors"
@@ -125,14 +126,54 @@ func missionName(id string) string {
 	return id
 }
 
-func lockFor(level int, progress map[string]store.Progress, reqLevel int, reqMission string) string {
-	if level < reqLevel {
-		return fmt.Sprintf("Reach level %d", reqLevel)
+// standing is what a player has reached, for deciding what is still locked.
+type standing struct {
+	level  int
+	clears map[string]store.Clears
+	rec    *game.Progress
+}
+
+func (s *Server) standing(ctx context.Context, p *store.Player) (standing, error) {
+	clears, err := s.st.Clears(ctx, p.ID)
+	if err != nil {
+		return standing{}, err
 	}
-	if reqMission != "" && progress[reqMission].Clears == 0 {
-		return fmt.Sprintf("Clear “%s”", missionName(reqMission))
+	rec, err := s.st.Record(ctx, p.ID)
+	return standing{p.Level, clears, rec}, err
+}
+
+func (s standing) lock(level int, mission, goal string) string {
+	if s.level < level {
+		return fmt.Sprintf("Reach level %d", level)
+	}
+	if mission != "" && s.clears[mission].Clears == 0 {
+		return fmt.Sprintf("Clear “%s”", missionName(mission))
+	}
+	if goal != "" && !s.rec.Reached(goal) {
+		g, _ := game.GoalByID(goal)
+		return fmt.Sprintf("Earn “%s”: %s", g.Name, g.Text)
 	}
 	return ""
+}
+
+func (s standing) mission(m game.Mission) missionView {
+	foe, _ := m.Foe()
+	v := missionView{Mission: m, EnemyInfo: foe, Clears: s.clears[m.ID].Clears, BestTurns: s.clears[m.ID].BestTurns}
+	v.LockReason = s.lock(m.ReqLevel, m.ReqMission, "")
+	v.Unlocked = v.LockReason == ""
+	return v
+}
+
+type itemView struct {
+	game.Item
+	Owned      bool   `json:"owned"`
+	LockReason string `json:"lockReason,omitempty"`
+}
+
+type goalView struct {
+	game.Goal
+	Have    int  `json:"have"`
+	Claimed bool `json:"claimed"`
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
@@ -142,7 +183,12 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		s.internal(w, err)
 		return
 	}
-	progress, err := s.st.Progress(ctx, p.ID)
+	at, err := s.standing(ctx, p)
+	if err != nil {
+		s.internal(w, err)
+		return
+	}
+	items, err := s.st.Items(ctx, p.ID)
 	if err != nil {
 		s.internal(w, err)
 		return
@@ -155,18 +201,42 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 			if o.Rank < game.MaxRank {
 				v.UpgradeCost = game.UpgradeCost(t, o.Rank)
 			}
-		} else if reason := lockFor(p.Level, progress, t.ReqLevel, t.ReqMission); reason != "" {
+		} else if reason := at.lock(t.ReqLevel, t.ReqMission, t.ReqGoal); reason != "" {
 			v.Locked, v.LockReason = true, reason
 		}
 		techs = append(techs, v)
 	}
 	missions := []missionView{}
 	for _, m := range game.Missions {
-		v := missionView{Mission: m, EnemyInfo: game.Enemies[m.Enemy], Clears: progress[m.ID].Clears, BestTurns: progress[m.ID].BestTurns}
-		v.LockReason = lockFor(p.Level, progress, m.ReqLevel, m.ReqMission)
-		v.Unlocked = v.LockReason == ""
-		missions = append(missions, v)
+		missions = append(missions, at.mission(m))
 	}
+	hunts := []missionView{}
+	for _, h := range game.Hunts {
+		m, _ := game.HuntFor(h.Enemy)
+		hunts = append(hunts, at.mission(m))
+	}
+	wardrobe := []itemView{}
+	for _, it := range game.Wardrobe {
+		v := itemView{Item: it, Owned: it.Free() || items[it.ID]}
+		if !v.Owned {
+			v.LockReason = at.lock(it.ReqLevel, "", it.ReqGoal)
+		}
+		wardrobe = append(wardrobe, v)
+	}
+	rec := at.rec
+	goals, daily := []goalView{}, []goalView{}
+	for _, g := range game.Goals {
+		goals = append(goals, goalView{g, min(g.Need, rec.Stats[g.Stat]), rec.Claimed[g.ID]})
+	}
+	for _, g := range game.DailyGoals(p.ID, rec.Day) {
+		daily = append(daily, goalView{g, min(g.Need, rec.Today[g.Stat]), rec.Done[g.ID]})
+	}
+	day := rec.Streak
+	if !rec.Gift {
+		day++
+	}
+	giftRyo, giftTokens := game.GiftFor(day)
+
 	type activeView struct {
 		ID      string `json:"id"`
 		Mission string `json:"mission"`
@@ -180,9 +250,88 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"player": p, "techniques": techs, "missions": missions, "activeBattle": active,
-		"allTechniques": game.Techniques, "maxSlots": game.MaxSlots, "maxRank": game.MaxRank,
+		"player": p, "techniques": techs, "missions": missions, "activeBattle": active, "inRoom": s.arena.has(p.ID),
+		"wardrobe": wardrobe, "goals": goals, "daily": daily,
+		"gift":  map[string]any{"taken": rec.Gift, "day": day, "ryo": giftRyo, "tokens": giftTokens},
+		"tower": map[string]any{"next": at.mission(game.TowerFloor(rec.Floor + 1)), "hp": rec.TowerHP, "best": rec.Paid},
+		"hunts": map[string]any{"list": hunts, "left": game.HuntsPerDay - rec.Hunts},
+		"stats": rec.Stats, "conditions": game.Conditions, "allTechniques": game.Techniques,
+		"maxSlots": game.MaxSlots, "maxRank": game.MaxRank,
 	})
+}
+
+// ---------- goals & wardrobe ----------
+
+func (s *Server) claim(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	var body struct {
+		Kind string `json:"kind"`
+		ID   string `json:"id"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	ryo, tokens, err := s.st.Claim(r.Context(), p.ID, body.Kind, body.ID)
+	switch {
+	case errors.Is(err, game.ErrNothing):
+		writeErr(w, http.StatusConflict, err.Error())
+	case err != nil:
+		s.internal(w, err)
+	default:
+		writeJSON(w, http.StatusOK, map[string]int{"ryo": ryo, "tokens": tokens})
+	}
+}
+
+func (s *Server) buyItem(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	it, ok := game.ItemByID(r.PathValue("id"))
+	if !ok || it.Free() {
+		writeErr(w, http.StatusNotFound, "that is not for sale")
+		return
+	}
+	at, err := s.standing(r.Context(), p)
+	if err != nil {
+		s.internal(w, err)
+		return
+	}
+	if reason := at.lock(it.ReqLevel, "", it.ReqGoal); reason != "" {
+		writeErr(w, http.StatusForbidden, "locked: "+reason)
+		return
+	}
+	s.bought(w, s.st.BuyItem(r.Context(), p.ID, it))
+}
+
+func (s *Server) setLook(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	var look game.Look
+	if err := readJSON(r, &look); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	items, err := s.st.Items(r.Context(), p.ID)
+	if err != nil {
+		s.internal(w, err)
+		return
+	}
+	if err := look.Check(items); err != nil {
+		writeErr(w, http.StatusForbidden, err.Error())
+		return
+	}
+	if err := s.st.SetLook(r.Context(), p.ID, look); err != nil {
+		s.internal(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// bought answers a purchase.
+func (s *Server) bought(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, store.ErrNoFunds), errors.Is(err, store.ErrNoTokens), errors.Is(err, store.ErrOwned):
+		writeErr(w, http.StatusConflict, err.Error())
+	case err != nil:
+		s.internal(w, err)
+	default:
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	}
 }
 
 // ---------- shop & loadout ----------
@@ -200,23 +349,16 @@ func (s *Server) buy(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		writeErr(w, http.StatusNotFound, "that technique is not for sale")
 		return
 	}
-	progress, err := s.st.Progress(r.Context(), p.ID)
+	at, err := s.standing(r.Context(), p)
 	if err != nil {
 		s.internal(w, err)
 		return
 	}
-	if reason := lockFor(p.Level, progress, t.ReqLevel, t.ReqMission); reason != "" {
+	if reason := at.lock(t.ReqLevel, t.ReqMission, t.ReqGoal); reason != "" {
 		writeErr(w, http.StatusForbidden, "locked: "+reason)
 		return
 	}
-	switch err := s.st.Buy(r.Context(), p.ID, t); {
-	case errors.Is(err, store.ErrNoFunds), errors.Is(err, store.ErrOwned):
-		writeErr(w, http.StatusConflict, err.Error())
-	case err != nil:
-		s.internal(w, err)
-	default:
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-	}
+	s.bought(w, s.st.Buy(r.Context(), p.ID, t))
 }
 
 func (s *Server) upgrade(w http.ResponseWriter, r *http.Request, p *store.Player) {
@@ -295,12 +437,12 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 		return
 	}
 	ctx := r.Context()
-	progress, err := s.st.Progress(ctx, p.ID)
+	at, err := s.standing(ctx, p)
 	if err != nil {
 		s.internal(w, err)
 		return
 	}
-	if reason := lockFor(p.Level, progress, m.ReqLevel, m.ReqMission); reason != "" {
+	if reason := at.lock(m.ReqLevel, m.ReqMission, ""); reason != "" {
 		writeErr(w, http.StatusForbidden, "locked: "+reason)
 		return
 	}
@@ -309,12 +451,25 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 		s.internal(w, err)
 		return
 	}
-	b, err := game.NewBattle(m, p.Level, loadout, newRNG())
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+	var b *game.Battle
+	var refused error
+	id, err := s.st.StartBattle(ctx, p.ID, func(rec *game.Progress) (*game.State, error) {
+		hero := game.Hero{Name: p.Username, Level: p.Level, Look: p.Look, Moves: loadout}
+		if refused = rec.Enter(m); refused == nil {
+			if m.Mode == "tower" {
+				hero.HP = rec.TowerHP
+			}
+			b, refused = game.NewBattle(m, hero, newRNG())
+		}
+		if refused != nil {
+			return nil, refused
+		}
+		return b.S, nil
+	})
+	if refused != nil {
+		writeErr(w, http.StatusConflict, refused.Error())
 		return
 	}
-	id, err := s.st.StartBattle(ctx, p.ID, b.S)
 	if err != nil {
 		s.internal(w, err)
 		return
@@ -365,21 +520,21 @@ func (s *Server) advance(w http.ResponseWriter, r *http.Request, p *store.Player
 		writeErr(w, http.StatusNotFound, "that battle is not running")
 		return
 	}
-	err := s.st.WithBattle(r.Context(), p.ID, id, func(row *store.BattleRow, firstClear bool, xpBefore int) (*store.Settlement, error) {
+	err := s.st.WithBattle(r.Context(), p.ID, id, func(row *store.BattleRow, rec *game.Progress, firstClear bool, xpBefore int) (*store.Settlement, error) {
 		b := game.Load(&row.State, newRNG())
 		if err := fn(b); err != nil {
 			moveErr = err
 			return nil, err
 		}
 		events, state, name = b.Events, b.S, missionName(row.MissionID)
+		rec.Count(game.Tally(events, "p"))
 		if b.S.Phase != "over" {
 			return nil, nil
 		}
 		m, _ := game.MissionByID(row.MissionID)
-		won := b.S.Winner == "p"
-		rw := game.RewardFor(m, won, won && firstClear, xpBefore)
+		rw := rec.Settle(m, b.S, firstClear, xpBefore)
 		reward = &rw
-		return &store.Settlement{Won: won, Ryo: rw.Ryo, XP: rw.XP, Turns: b.S.Turn}, nil
+		return &store.Settlement{Won: rw.Won, Ryo: rw.Ryo, Tokens: rw.Tokens, XP: rw.XP, Turns: b.S.Turn}, nil
 	})
 	switch {
 	case moveErr != nil:

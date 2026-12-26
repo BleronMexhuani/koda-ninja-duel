@@ -23,7 +23,8 @@ var (
 	ErrNotFound      = errors.New("not found")
 	ErrUsernameTaken = errors.New("that username is taken")
 	ErrNoFunds       = errors.New("not enough ryo")
-	ErrOwned         = errors.New("you already own that technique")
+	ErrNoTokens      = errors.New("not enough jade")
+	ErrOwned         = errors.New("you already own that")
 	ErrMaxRank       = errors.New("that technique is already at max rank")
 )
 
@@ -112,6 +113,7 @@ type Player struct {
 	ID       int64  `json:"-"`
 	Username string `json:"username"`
 	Ryo      int    `json:"ryo"`
+	Tokens   int    `json:"tokens"`
 	XP       int    `json:"xp"`
 	Wins     int    `json:"wins"`
 	Losses   int    `json:"losses"`
@@ -119,7 +121,12 @@ type Player struct {
 	XPInto   int    `json:"xpInto"`
 	XPNeed   int    `json:"xpNeed"`
 	MaxHP    int    `json:"maxHp"`
-	hash     string
+
+	Look       game.Look `json:"look"`
+	Rating     int       `json:"rating"`
+	DuelWins   int       `json:"duelWins"`
+	DuelLosses int       `json:"duelLosses"`
+	hash       string
 }
 
 func (p *Player) derive() {
@@ -156,15 +163,21 @@ func (s *Store) CreatePlayer(ctx context.Context, username, hash string) (*Playe
 	return s.PlayerByID(ctx, id)
 }
 
-const playerCols = `id, username, password_hash, ryo, xp, wins, losses`
+const playerCols = `players.id, username, password_hash, ryo, tokens, xp, wins, losses, look, rating, duel_wins, duel_losses`
 
 func scanPlayer(row interface{ Scan(...any) error }) (*Player, error) {
-	p := &Player{}
-	if err := row.Scan(&p.ID, &p.Username, &p.hash, &p.Ryo, &p.XP, &p.Wins, &p.Losses); err != nil {
+	p := &Player{Look: game.DefaultLook}
+	var look []byte
+	if err := row.Scan(&p.ID, &p.Username, &p.hash, &p.Ryo, &p.Tokens, &p.XP, &p.Wins, &p.Losses, &look, &p.Rating, &p.DuelWins, &p.DuelLosses); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
+	}
+	if look != nil {
+		if err := json.Unmarshal(look, &p.Look); err != nil {
+			return nil, err
+		}
 	}
 	p.derive()
 	return p, nil
@@ -184,8 +197,8 @@ func (s *Store) CreateSession(ctx context.Context, tokenHash []byte, playerID in
 }
 
 func (s *Store) PlayerBySession(ctx context.Context, tokenHash []byte) (*Player, error) {
-	return scanPlayer(s.DB.QueryRowContext(ctx, `SELECT p.id, p.username, p.password_hash, p.ryo, p.xp, p.wins, p.losses
-		FROM sessions s JOIN players p ON p.id = s.player_id WHERE s.token_hash = $1 AND s.expires_at > now()`, tokenHash))
+	return scanPlayer(s.DB.QueryRowContext(ctx, `SELECT `+playerCols+`
+		FROM sessions s JOIN players ON players.id = s.player_id WHERE s.token_hash = $1 AND s.expires_at > now()`, tokenHash))
 }
 
 func (s *Store) DeleteSession(ctx context.Context, tokenHash []byte) error {
@@ -248,15 +261,26 @@ func (s *Store) Loadout(ctx context.Context, playerID int64) ([]game.MoveSlot, e
 	return out, rows.Err()
 }
 
-func spend(ctx context.Context, tx *sql.Tx, playerID int64, amount int, reason, ref string) error {
-	res, err := tx.ExecContext(ctx, `UPDATE players SET ryo = ryo - $1 WHERE id = $2 AND ryo >= $1`, amount, playerID)
+func spend(ctx context.Context, tx *sql.Tx, playerID int64, ryo, tokens int, reason, ref string) error {
+	res, err := tx.ExecContext(ctx, `UPDATE players SET ryo = ryo - $2, tokens = tokens - $3 WHERE id = $1 AND ryo >= $2 AND tokens >= $3`, playerID, ryo, tokens)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
+		if tokens > 0 {
+			return ErrNoTokens
+		}
 		return ErrNoFunds
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO ledger (player_id, amount, reason, ref) VALUES ($1, $2, $3, $4)`, playerID, -amount, reason, ref)
+	return book(ctx, tx, playerID, -ryo, -tokens, reason, ref)
+}
+
+// book writes a change of ryo or tokens to the ledger.
+func book(ctx context.Context, tx *sql.Tx, playerID int64, ryo, tokens int, reason, ref string) error {
+	if ryo == 0 && tokens == 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO ledger (player_id, amount, tokens, reason, ref) VALUES ($1, $2, $3, $4, $5)`, playerID, ryo, tokens, reason, ref)
 	return err
 }
 
@@ -273,7 +297,7 @@ func (s *Store) Buy(ctx context.Context, playerID int64, t game.Technique) error
 		if exists {
 			return ErrOwned
 		}
-		if err := spend(ctx, tx, playerID, t.Price, "buy technique", t.ID); err != nil {
+		if err := spend(ctx, tx, playerID, t.Price, t.Tokens, "buy technique", t.ID); err != nil {
 			return err
 		}
 		var free sql.NullInt64
@@ -300,7 +324,7 @@ func (s *Store) Upgrade(ctx context.Context, playerID int64, t game.Technique) (
 		if rank >= game.MaxRank {
 			return ErrMaxRank
 		}
-		if err := spend(ctx, tx, playerID, game.UpgradeCost(t, rank), "upgrade technique", t.ID); err != nil {
+		if err := spend(ctx, tx, playerID, game.UpgradeCost(t, rank), 0, "upgrade technique", t.ID); err != nil {
 			return err
 		}
 		rank++
@@ -331,22 +355,22 @@ func (s *Store) SetLoadout(ctx context.Context, playerID int64, ids []string) er
 
 // ---------- missions ----------
 
-// Progress is a player's record on one mission.
-type Progress struct {
+// Clears is a player's record on one mission.
+type Clears struct {
 	Clears    int  `json:"clears"`
 	BestTurns *int `json:"bestTurns"`
 }
 
-func (s *Store) Progress(ctx context.Context, playerID int64) (map[string]Progress, error) {
+func (s *Store) Clears(ctx context.Context, playerID int64) (map[string]Clears, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT mission_id, clears, best_turns FROM mission_progress WHERE player_id = $1`, playerID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[string]Progress{}
+	out := map[string]Clears{}
 	for rows.Next() {
 		var id string
-		var p Progress
+		var p Clears
 		var best sql.NullInt64
 		if err := rows.Scan(&id, &p.Clears, &best); err != nil {
 			return nil, err
@@ -371,18 +395,32 @@ type BattleRow struct {
 	State     game.State
 }
 
-// StartBattle forfeits any running battle and stores a new one.
-func (s *Store) StartBattle(ctx context.Context, playerID int64, st *game.State) (string, error) {
+// StartBattle forfeits any running battle and stores the one build returns.
+// build may change the player's record; an error from it cancels everything.
+func (s *Store) StartBattle(ctx context.Context, playerID int64, build func(p *game.Progress) (*game.State, error)) (string, error) {
 	var id string
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE battles SET status = 'forfeit', updated_at = now() WHERE player_id = $1 AND status = 'active'`, playerID)
+		rec, err := lockRecord(ctx, tx, playerID)
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n > 0 {
+		var left string
+		err = tx.QueryRowContext(ctx, `UPDATE battles SET status = 'forfeit', updated_at = now() WHERE player_id = $1 AND status = 'active' RETURNING mission_id`, playerID).Scan(&left)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err == nil {
+			rec.Abandon(left)
 			if _, err := tx.ExecContext(ctx, `UPDATE players SET losses = losses + 1 WHERE id = $1`, playerID); err != nil {
 				return err
 			}
+		}
+		st, err := build(rec)
+		if err != nil {
+			return err
+		}
+		if err := saveRecord(ctx, tx, playerID, rec); err != nil {
+			return err
 		}
 		body, _ := json.Marshal(st)
 		return tx.QueryRowContext(ctx, `INSERT INTO battles (player_id, mission_id, state, turns) VALUES ($1, $2, $3, $4) RETURNING id`,
@@ -412,17 +450,18 @@ func scanBattle(row interface{ Scan(...any) error }) (*BattleRow, error) {
 
 // Settlement is applied when a battle finishes.
 type Settlement struct {
-	Won   bool
-	Ryo   int
-	XP    int
-	Turns int
+	Won    bool
+	Ryo    int
+	Tokens int
+	XP     int
+	Turns  int
 }
 
 // WithBattle locks an active battle, lets fn advance it, and saves the result.
 // If fn returns a settlement the battle is closed and rewards are paid in the
 // same transaction. Pass firstClear back to fn so rewards can depend on it.
 func (s *Store) WithBattle(ctx context.Context, playerID int64, battleID string,
-	fn func(b *BattleRow, firstClear bool, xpBefore int) (*Settlement, error)) error {
+	fn func(b *BattleRow, rec *game.Progress, firstClear bool, xpBefore int) (*Settlement, error)) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		b, err := scanBattle(tx.QueryRowContext(ctx, `SELECT id, player_id, mission_id, status, state FROM battles
 			WHERE id = $1 AND player_id = $2 AND status = 'active' FOR UPDATE`, battleID, playerID))
@@ -433,13 +472,20 @@ func (s *Store) WithBattle(ctx context.Context, playerID int64, battleID string,
 		if err := tx.QueryRowContext(ctx, `SELECT xp FROM players WHERE id = $1 FOR UPDATE`, playerID).Scan(&xpBefore); err != nil {
 			return err
 		}
+		rec, err := lockRecord(ctx, tx, playerID)
+		if err != nil {
+			return err
+		}
 		var clears int
 		err = tx.QueryRowContext(ctx, `SELECT clears FROM mission_progress WHERE player_id = $1 AND mission_id = $2`, playerID, b.MissionID).Scan(&clears)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		set, err := fn(b, clears == 0, xpBefore)
+		set, err := fn(b, rec, clears == 0, xpBefore)
 		if err != nil {
+			return err
+		}
+		if err := saveRecord(ctx, tx, playerID, rec); err != nil {
 			return err
 		}
 		body, _ := json.Marshal(b.State)
@@ -461,17 +507,14 @@ func (s *Store) WithBattle(ctx context.Context, playerID int64, battleID string,
 		if set.Won {
 			col = "wins"
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE players SET ryo = ryo + $2, xp = xp + $3, `+col+` = `+col+` + 1 WHERE id = $1`,
-			playerID, set.Ryo, set.XP); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE players SET ryo = ryo + $2, xp = xp + $3, tokens = tokens + $4, `+col+` = `+col+` + 1 WHERE id = $1`,
+			playerID, set.Ryo, set.XP, set.Tokens); err != nil {
 			return err
 		}
-		if set.Ryo > 0 {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO ledger (player_id, amount, reason, ref) VALUES ($1, $2, 'mission reward', $3)`,
-				playerID, set.Ryo, b.MissionID); err != nil {
-				return err
-			}
+		if err := book(ctx, tx, playerID, set.Ryo, set.Tokens, "mission reward", b.MissionID); err != nil {
+			return err
 		}
-		if set.Won {
+		if set.Won && !strings.Contains(b.MissionID, ":") { // floors and hunts live in the record
 			_, err = tx.ExecContext(ctx, `INSERT INTO mission_progress (player_id, mission_id, clears, best_turns, first_cleared_at)
 				VALUES ($1, $2, 1, $3, now())
 				ON CONFLICT (player_id, mission_id) DO UPDATE SET clears = mission_progress.clears + 1,
@@ -489,12 +532,15 @@ type LeaderRow struct {
 	XP       int    `json:"xp"`
 	Wins     int    `json:"wins"`
 	Clears   int    `json:"clears"`
+	Rating   int    `json:"rating"`
+	Duels    int    `json:"duelWins"`
+	Floor    int    `json:"floor"`
 }
 
 func (s *Store) Leaderboard(ctx context.Context, limit int) ([]LeaderRow, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT p.username, p.xp, p.wins,
+	rows, err := s.DB.QueryContext(ctx, `SELECT p.username, p.xp, p.wins, p.rating, p.duel_wins, COALESCE((p.progress->>'paid')::int, 0),
 			(SELECT count(*) FROM mission_progress mp WHERE mp.player_id = p.id AND mp.clears > 0)
-		FROM players p ORDER BY p.xp DESC, p.wins DESC, p.id LIMIT $1`, limit)
+		FROM players p ORDER BY p.rating DESC, p.xp DESC, p.wins DESC, p.id LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -502,7 +548,7 @@ func (s *Store) Leaderboard(ctx context.Context, limit int) ([]LeaderRow, error)
 	var out []LeaderRow
 	for rows.Next() {
 		var r LeaderRow
-		if err := rows.Scan(&r.Username, &r.XP, &r.Wins, &r.Clears); err != nil {
+		if err := rows.Scan(&r.Username, &r.XP, &r.Wins, &r.Rating, &r.Duels, &r.Floor, &r.Clears); err != nil {
 			return nil, err
 		}
 		r.Level, _, _ = game.LevelFromXP(r.XP)

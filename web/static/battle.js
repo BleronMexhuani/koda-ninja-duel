@@ -1,0 +1,190 @@
+// The fight screen, for missions against the computer and live duels.
+import { $, el, btn, img, roman, plural, coin, api, toast, fail, show, S, ELEMENT, GLYPH, edge, tech, cond, comboFor, COMBO_TEXT, facts, energyText, waitText } from "./ui.js";
+import { enterHub, loadMe, render, select } from "./hub.js";
+const Engine = window.KodaEngine, FOCUS = "focus", pause = ms => new Promise(r => setTimeout(r, ms));
+let stream = null, serial = 0, target = null, open = false, busy = false, deadline = 0;
+
+const you = () => S.fight && Engine.bySide(S.fight.you);
+const foes = () => { const y = you(); return y ? Engine.fighters.filter(f => f.team !== y.team && f.hp > 0) : []; };
+const inBattle = () => document.body.dataset.view === "battle";
+
+/* ---------- words ---------- */
+export function log(text, kind = "n") { const L = $("log"); L.append(el("div", kind, text)); while (L.childNodes.length > 300) L.firstChild.remove(); L.scrollTop = L.scrollHeight; }
+function say(text, kind = "") { $("prompt").className = "prompt " + kind; $("prompt").textContent = text; }
+Engine.setHooks({ hud: updateHud, log, moveName: id => tech(id).name, condition: cond, acting: (f, move) => { if (inBattle()) say(`${f.name || "You"}: ${tech(move).name}`); }, target: s => setTarget(s) });
+
+/* ---------- names, health and conditions ---------- */
+function buildHud() {
+  const team = S.fight.kind === "duel" ? S.fight.you[0] : "p"; $("hudL").replaceChildren(); $("hudR").replaceChildren();
+  for (const f of Engine.fighters) {
+    const foe = f.team !== team, box = $(foe ? "hudR" : "hudL"), b = el("div", "fbar" + (box.children.length ? " second" : "")), nm = el("span", "nm", el("b", "", f.name), el("span", "glyph"), el("span", "hpn")), hp = el("span", "track", el("i", "gh"), el("i", "hp")), en = el("span", "track en", el("i"));
+    b.dataset.side = f.side; b.append(nm, hp, en, el("span", "tags")); if (foe) b.addEventListener("click", () => setTarget(f.side)); box.append(b);
+  }
+  updateHud();
+}
+function updateHud() {
+  if (!S.fight || !inBattle()) return;
+  for (const b of document.querySelectorAll(".fbar")) {
+    const f = Engine.bySide(b.dataset.side); if (!f) continue; const k = Math.max(0, f.hp) / f.maxHp, q = s => b.querySelector(s), g = q(".glyph");
+    q(".hp").style.transform = q(".gh").style.transform = `scaleX(${k})`; q(".hp").classList.toggle("low", k < .28); q(".en i").style.transform = `scaleX(${Math.min(1, f.energy / 100)})`; q(".hpn").textContent = `${Math.max(0, f.hp)}/${f.maxHp}`;
+    g.hidden = !GLYPH[f.stance]; g.textContent = GLYPH[f.stance] || ""; g.dataset.e = f.stance || ""; g.title = f.stance ? `Nature: ${ELEMENT[f.stance]}` : "";
+    b.classList.toggle("down", f.hp <= 0); b.classList.toggle("target", open && f.side === target && foes().length > 1); b.classList.toggle("pick", open && f.hp > 0 && foes().length > 1); b.classList.toggle("active", S.fight.kind === "duel" && !S.fight.over && S.room?.duel?.active === f.side);
+    const ids = Object.keys(f.status).filter(i => f.status[i] > 0), sig = ids.map(i => i + f.status[i]).join(); if (b.dataset.sig === sig) continue; b.dataset.sig = sig;
+    q(".tags").replaceChildren(...ids.map(i => { const c = cond(i), t = btn("tag" + (c.good ? " good" : ""), c.name + (f.status[i] > 1 ? ` ${f.status[i]}` : "")); hold(t, () => el("div", "", el("h3", "", c.name), el("p", "", c.text), el("p", "dim", `${plural(f.status[i], "turn")} left`)), true); return t; }));
+  }
+  renderMoves();
+}
+function setTarget(s) { const f = Engine.bySide(s), y = you(); if (!f || !y || f.team === y.team || f.hp <= 0) return; target = s; if (open && foes().length > 1) { Engine.setTarget(s); Engine.sfx("click"); ask(); } updateHud(); }
+
+/* ---------- a card that explains what you point at or hold ---------- */
+let holdT = 0, heldAt = 0;
+function tip(at, make) { const t = $("tip"); t.replaceChildren(make()); t.hidden = false; const r = at.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight; t.style.left = Math.max(10, Math.min(innerWidth - w - 10, r.left + r.width / 2 - w / 2)) + "px"; t.style.top = (r.top > h + 14 ? r.top - h - 10 : Math.min(innerHeight - h - 8, r.bottom + 10)) + "px"; }
+const untip = () => { clearTimeout(holdT); $("tip").hidden = true; };
+function hold(e, make, tap = false) {
+  e.addEventListener("pointerenter", ev => { if (ev.pointerType === "mouse") { clearTimeout(holdT); holdT = setTimeout(() => tip(e, make), 280); } }); e.addEventListener("pointerleave", untip);
+  e.addEventListener("pointerdown", ev => { if (ev.pointerType !== "mouse") { clearTimeout(holdT); holdT = setTimeout(() => { heldAt = performance.now(); tip(e, make); }, tap ? 0 : 380); } }); for (const k of ["pointerup", "pointercancel"]) e.addEventListener(k, ev => { if (ev.pointerType !== "mouse" && !tap) untip(); }); e.addEventListener("contextmenu", ev => ev.preventDefault());
+}
+addEventListener("pointerdown", e => { if (!e.target.closest?.(".tag,.mv")) untip(); });
+
+/* ---------- moves ---------- */
+const canUse = (f, id) => !whyNot(f, id);
+function whyNot(f, id) { const cd = f.cooldowns[id], t = tech(id); if (cd > 0) return `Ready in ${plural(cd, "turn")}.`; if (f.status.seal && t.cost >= 40) return "Sealed: nothing that costs 40 energy or more."; return f.energy < t.cost ? `Needs ${t.cost} energy.` : ""; }
+const myMoves = () => [...(you() ? you().moves : []), { id: FOCUS, rank: 1 }];
+function moveTip(m) {
+  const t = tech(m.id), f = Engine.bySide(target), y = you(), ul = el("ul", "facts"), box = el("div", "guide"); for (const [k, text] of facts(t, m.rank)) ul.append(el("li", k === "dmg" ? "dmg-f" : k, text));
+  box.append(el("div", "", el("h3", "", t.name + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "dim", [ELEMENT[t.element], energyText(t), waitText(t)].filter(Boolean).join(", "))), ul); if (!ul.children.length) ul.remove();
+  const c = f && comboFor(t, f.status), k = f && t.hits ? edge(t.element, f.stance) : 0; if (c) box.append(el("p", "", el("b", "", c + ". "), COMBO_TEXT[c])); if (k) box.append(el("p", "", k > 0 ? `${ELEMENT[t.element]} beats ${f.name}'s ${ELEMENT[f.stance].toLowerCase()} nature.` : `${f.name}'s ${ELEMENT[f.stance].toLowerCase()} nature resists this.`)); const why = y && whyNot(y, m.id); if (why) box.append(el("p", "lock", why)); return box;
+}
+function buildMoves() {
+  const ms = myMoves(); $("moves").style.setProperty("--n", Math.max(5, ms.length));
+  $("moves").replaceChildren(...ms.map((m, i) => { const t = tech(m.id), b = btn("mv", null, () => { if (performance.now() - heldAt < 700) return; choose(m.id); }), g = el("span", "glyph", GLYPH[t.element]); b.dataset.id = m.id; b.dataset.e = t.element; b.append(img(`img/t/${m.id}.webp`), g, el("span", "key", String(i + 1)), el("b", "", t.name + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "en", energyText(t)), el("span", "hint"), el("span", "cd")); b.firstChild.loading = "eager"; const w = b; hold(w, () => moveTip(m)); return b; }));
+  renderMoves(); requestAnimationFrame(layout);
+}
+function renderMoves() {
+  const y = you(); if (!y) return; const f = Engine.bySide(target); $("moves").classList.toggle("off", !open);
+  for (const b of $("moves").children) { const t = tech(b.dataset.id), why = whyNot(y, t.id), h = b.querySelector(".hint"), c = f && comboFor(t, f.status), k = f && t.hits ? edge(t.element, f.stance) : 0; b.disabled = !!why; b.setAttribute("aria-disabled", !open || !!why); b.querySelector(".cd").textContent = y.cooldowns[t.id] > 0 ? y.cooldowns[t.id] : ""; h.textContent = c || (k > 0 ? "Strong" : k < 0 ? "Weak" : ""); h.hidden = !h.textContent; h.className = "hint" + (!c && k < 0 ? " weak" : ""); }
+}
+export function layout() { if (!inBattle()) return; const d = $("deck").offsetHeight, h = document.querySelector(".hud").offsetHeight; document.documentElement.style.setProperty("--deck", d + "px"); const tall = innerHeight > innerWidth; Engine.setInset({ top: tall ? h : h * .5, bottom: tall ? d : d * .72 }); }
+addEventListener("resize", () => requestAnimationFrame(layout));
+function closeTurn() { open = false; Engine.setSelectable(null); Engine.setTarget(null); untip(); if (S.fight) updateHud(); }
+function ask() {
+  const F = foes(), c = F.find(f => f.status.charging); if (c) return say(`${c.name}'s storm lands next turn. Break it, guard, or finish the fight.`, "warn");
+  say(F.length > 1 ? `Your turn, against ${Engine.bySide(target).name}` : "Your turn", "you");
+}
+function openTurn() {
+  if (!S.fight || S.fight.over) return; open = true; const F = foes(); if (!F.some(f => f.side === target)) target = F[0] && F[0].side; Engine.setSelectable(F.length > 1 ? F.map(f => f.side) : null); Engine.setTarget(F.length > 1 ? target : null); updateHud();
+  if (S.fight.kind === "duel") { Engine.sfx("turn"); navigator.vibrate?.(30); }
+  if (S.fight.kind === "mission" && $("auto").checked) { const r = runScript(true); if (r.ok) { say(`Your script picks ${tech(r.id).name}.`); setTimeout(() => choose(r.id), 450); return; } $("auto").checked = false; }
+  ask();
+}
+async function choose(id) {
+  const y = you(), f = S.fight; if (!open || busy || !y || !canUse(y, id)) return; busy = true; closeTurn(); Engine.sfx("click"); let again = false;
+  try {
+    if (f.kind === "duel") { await api("POST", "/api/arena/move", { move: id, target: target || "" }); return; }
+    const d = await api("POST", `/api/battles/${f.id}/turn`, { move: id }); await Engine.playEvents(d.events); if (f !== S.fight) return; $("turnNo").textContent = `Turn ${d.battle.state.turn}`;
+    if (d.reward) finish(d.reward); else again = true;
+  } catch (e) { if (f !== S.fight) return; if (e.status === 404) { fail(e); await enterHub("fight"); return; } again = f.kind === "mission" || S.room?.duel?.active === f.you; if (again) { busy = false; openTurn(); again = false; } say(e.message, "err"); }
+  finally { busy = false; if (again && f === S.fight) openTurn(); }
+}
+
+/* ---------- the end ---------- */
+function finish(r, error) {
+  const f = S.fight; if (!f || f.over) return; f.over = true; closeTurn(); say(""); drawers(); const ul = $("endRewards"); ul.replaceChildren(); $("endcard").classList.toggle("lost", !(r && r.won)); $("endTitle").textContent = r ? (r.won ? "Victory" : "Defeat") : "Finished";
+  const li = (k, v) => ul.append(el("li", "", el("span", "", k), typeof v === "string" ? el("b", "", v) : v));
+  if (error) ul.append(el("li", "", error));
+  else { if (r.ryo) li(r.firstClear ? `Reward, with ${r.bonus} for the first time` : "Reward", coin("ryo", r.ryo)); if (r.tokens) li("Tokens", coin("tokens", r.tokens)); if (r.xp) li("Experience", `+${r.xp}`); if (r.ranked) li("Rating", (r.rating >= 0 ? "+" : "−") + Math.abs(r.rating)); if (r.levelTo > r.levelFrom) li("New level", String(r.levelTo)); for (const g of r.goals || []) li("Achievement", g); }
+  $("endAgain").textContent = f.kind === "duel" ? "Next duel" : f.missionId.startsWith("tower:") && r?.won ? "Next floor" : "Fight again"; $("endAgain").hidden = f.kind === "duel" && f.private; $("endcard").hidden = false; $("endBack").focus({ preventScroll: true });
+}
+$("endBack").addEventListener("click", async () => { try { if (S.fight?.kind === "duel") await leaveRoom(); await enterHub("fight"); } catch (e) { fail(e); } });
+$("endAgain").addEventListener("click", async () => {
+  const f = S.fight; try { if (f.kind === "duel") { await leaveRoom(); await enterHub("fight"); await enterRoom({ mode: f.mode }); return; } await loadMe(); const id = f.missionId.startsWith("tower:") ? S.me.tower.next.id : f.missionId, m = [...S.me.missions, ...S.me.hunts.list, S.me.tower.next].find(x => x.id === id); await startMission(m); } catch (e) { fail(e); }
+});
+$("forfeitBtn").addEventListener("click", async e => {
+  const f = S.fight, b = e.currentTarget; if (!f || f.over) return; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Really give up?"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Give up"; }, 2600); return; } delete b.dataset.sure; b.textContent = "Give up";
+  try { if (f.kind === "duel") await leaveRoom(); else await api("POST", `/api/battles/${f.id}/forfeit`); } catch { /* it may have ended already */ } try { await enterHub("fight"); toast("You gave up. It counts as a loss."); } catch (x) { fail(x); }
+});
+
+/* ---------- missions, tower and hunts ---------- */
+const PLACE = { bandit: "day", acolyte: "dusk", kunoichi: "night", yuki: "day", varga: "storm", doku: "night", ikaru: "storm", onimaru: "dusk", kuro: "night" };
+const placeOf = m => { const id = m.split(":"); return id[0] === "tower" ? ["dusk", "night", "storm", "day"][Math.floor((id[1] - 1) / 5) % 4] : PLACE[id[1] || id[0]] || "dusk"; };
+function enterFight(f, list, o) { S.fight = f; $("log").replaceChildren(); $("endcard").hidden = true; drawers(); open = false; show("battle"); say("Get ready"); const p = Engine.setup(list, o); buildHud(); buildMoves(); layout(); return p; }
+function enterMission(b) {
+  Engine.preload(); const st = b.state; target = "e"; $("autoBtn").hidden = false; $("clock").textContent = ""; $("turnNo").textContent = `Turn ${st.turn}`;
+  return enterFight({ kind: "mission", you: "p", id: b.id, missionId: st.missionId, over: false }, [{ ...st.p, name: S.me.player.username, look: st.p.look || S.me.player.look }, st.e], { team: "p", theme: placeOf(st.missionId) });
+}
+export async function startMission(m, b) {
+  if (busy) return; busy = true; if (b) b.disabled = true; let mineF = null;
+  try {
+    const d = await api("POST", "/api/battles", { mission: m.id }), ready = enterMission(d.battle); mineF = S.fight; await ready; log(`${d.battle.state.e.name}, ${d.battle.state.e.title}`, "t"); Engine.sfx("gong"); Engine.banner(d.battle.state.e.name, true); await pause(1300); await Engine.playEvents(d.events || []);
+  } catch (e) { fail(e); if (b) b.disabled = false; mineF = null; } finally { busy = false; }
+  if (mineF && mineF === S.fight) openTurn();
+}
+export async function resumeMission() { try { const d = await api("GET", "/api/battles/active"); await enterMission(d.battle); openTurn(); } catch (e) { fail(e); await enterHub("fight"); } }
+
+/* ---------- rooms and live duels ---------- */
+function closeStream() { if (stream) { stream.close(); stream = null; } }
+export function openStream() {
+  closeStream(); const s = stream = new EventSource("/api/arena/stream"); s.onmessage = e => { if (s === stream) onRoom(JSON.parse(e.data)); };
+  s.onerror = () => { if (s !== stream || s.readyState !== EventSource.CLOSED) return; stream = null; S.room = null; if (S.fight?.kind === "duel" && !S.fight.over) enterHub("fight").then(() => toast("The duel ended while you were away.", true)).catch(fail); else render(); };
+}
+export async function enterRoom(body) { if (S.room || busy) return; busy = true; try { S.room = (await api("POST", "/api/arena/enter", body)).room; select("fight"); openStream(); } catch (e) { fail(e); } finally { busy = false; } }
+export async function leaveRoom() { closeStream(); S.room = null; try { await api("POST", "/api/arena/leave"); } catch (e) { if (e.status !== 409) throw e; } }
+export const leaveLobby = async () => { try { await leaveRoom(); } catch (e) { fail(e); } render(); };
+const placeFor = code => ["dusk", "night", "day", "storm"][[...code].reduce((s, c) => s + c.charCodeAt(0), 0) % 4];
+async function enterDuel(room) {
+  Engine.preload(); target = null; $("autoBtn").hidden = true; $("auto").checked = false; $("turnNo").textContent = `Turn ${room.duel.turn}`;
+  await enterFight({ kind: "duel", you: room.you, code: room.code, over: false, mode: room.mode, private: room.private }, room.duel.fighters, { team: room.you[0], theme: placeFor(room.code) });
+}
+async function onRoom(msg) {
+  if (msg.type === "reward") { await Engine.flushed(); if (S.fight?.kind === "duel") finish(msg.reward, msg.error); return; }
+  const was = S.room, room = S.room = msg.room, n = ++serial; if (room.timeLeft) deadline = performance.now() + room.timeLeft;
+  if (room.state === "lobby") { if (!inBattle()) render(); if (was && was.seats.filter(Boolean).length < room.seats.filter(Boolean).length) Engine.sfx("turn"); return; }
+  const begins = msg.type === "start", joins = msg.type === "sync" && room.state === "play";
+  if (begins || joins) { await enterDuel(room); if (begins) { Engine.sfx("gong"); Engine.banner(room.mode === "2v2" ? "Two on two" : "Duel"); await pause(1300); } }
+  else if (msg.type === "sync") { await leaveRoom().catch(() => {}); if (!inBattle()) render(); return; }
+  if (!S.fight || msg.type === "room") return; closeTurn(); const f = S.fight; await Engine.playEvents(msg.events || []);
+  if (f !== S.fight || n !== serial || S.room?.state !== "play") return; $("turnNo").textContent = `Turn ${room.duel.turn}`; updateHud();
+  if (room.duel.active === f.you) openTurn(); else { const a = Engine.bySide(room.duel.active), down = you()?.hp <= 0; say(a ? `${down ? "You are down, but your partner fights on. " : ""}${a.name} is choosing` : ""); }
+}
+setInterval(() => {
+  const c = $("clock"), r = S.room, f = S.fight; if (!f || f.kind !== "duel" || f.over || r?.state !== "play") { if (c.textContent) c.textContent = ""; return; }
+  const s = Math.max(0, Math.ceil((deadline - performance.now()) / 1000)), a = r.seats.find(x => x && x.side === r.duel.active); c.textContent = s <= 30 && a && !a.bot ? s : ""; c.className = s <= 8 ? "low" : "";
+}, 200);
+
+/* ---------- side drawers, keys ---------- */
+function drawers(which) { for (const [b, d] of [["logBtn", "logDrawer"], ["autoBtn", "autoDrawer"]]) { const on = d === which && $(d).hidden; $(d).hidden = !on; $(b).setAttribute("aria-expanded", on); } $("log").scrollTop = 1e6; }
+$("logBtn").addEventListener("click", () => drawers("logDrawer")); $("autoBtn").addEventListener("click", () => drawers("autoDrawer"));
+document.addEventListener("keydown", e => {
+  if (!S.fight || S.fight.over || !inBattle() || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("textarea,input")) return; const m = myMoves()["123456789".indexOf(e.key)];
+  if (m) { choose(m.id); e.preventDefault(); } else if (e.key === "Tab" && open && foes().length > 1) { const F = foes(); setTarget(F[(F.findIndex(f => f.side === target) + 1) % F.length].side); e.preventDefault(); }
+});
+
+/* ---------- autoplay script for missions ---------- */
+const SAMPLE = `// Runs at the start of each of your turns, in missions only.
+// Return the id of a technique you have equipped, or "focus".
+// me and foe have: hp, maxHp, energy, nature and has("burn")
+// me.can("fireball") is true when you can use it now.
+
+if (foe.has("charging")) {
+  if (me.can("shuriken")) return "shuriken"
+  if (me.can("guard")) return "guard"
+}
+if (me.hp < me.maxHp * 0.4 && me.can("meditate")) return "meditate"
+if (me.can("phoenix")) return "phoenix"
+if (me.can("fireball") && !foe.has("burn")) return "fireball"
+if (foe.has("burn") && me.can("windblade")) return "windblade"
+if (me.can("shuriken") && me.energy > 40) return "shuriken"
+return me.can("strike") ? "strike" : "focus"
+`;
+const KEY = "koda-script-4", store = { get: () => { try { return localStorage.getItem(KEY); } catch { return null; } }, set: v => { try { v == null ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, v); } catch { /* storage blocked */ } } };
+const src = $("strategy"), note = (t, bad) => { $("stratMsg").textContent = t; $("stratMsg").className = "dim" + (bad ? " error" : ""); }; src.value = store.get() || SAMPLE; src.addEventListener("input", () => store.set(src.value));
+const view = f => ({ hp: f.hp, maxHp: f.maxHp, energy: f.energy, nature: f.stance || "", has: id => f.status[id] > 0 });
+function runScript(live) {
+  const P = you(), E = Engine.bySide("e"), ids = myMoves().map(m => m.id);
+  try {
+    if (!P || !E) throw new Error("Start a mission to test the script."); const id = new Function("me", "foe", src.value)({ ...view(P), can: x => ids.includes(x) && canUse(P, x) }, view(E));
+    if (!ids.includes(id)) throw new Error(`It returned ${JSON.stringify(id)}, which you haven't equipped. You have ${ids.join(", ")}.`); const why = whyNot(P, id); if (why) throw new Error(`It returned "${id}", but you can't use that now. ${why}`); note(`The script picks "${id}".`); return { ok: true, id };
+  } catch (e) { note(e.message + (live ? "\nAutoplay is off. Fix the script and switch it on again." : ""), true); if (live && $("autoDrawer").hidden) drawers("autoDrawer"); return { ok: false }; }
+}
+$("testStrat").addEventListener("click", () => runScript(false)); $("resetStrat").addEventListener("click", () => { src.value = SAMPLE; store.set(null); note("Example restored."); });
+$("auto").addEventListener("change", () => { if ($("auto").checked && open && !busy) { const r = runScript(true); if (r.ok) choose(r.id); else $("auto").checked = false; } });

@@ -2,3 +2,5 @@
 /server
 .env
 *.log
+__pycache__/
+art/cache/
