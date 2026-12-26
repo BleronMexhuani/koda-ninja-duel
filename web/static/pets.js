@@ -6,7 +6,7 @@ const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => 
 const WHITE = new THREE.Color(1, 1, 1), T = { a: v3(), b: v3(), c: v3(), q: new THREE.Quaternion() };
 /* len: fur length in metres, cells: strands per metre, kind: how it moves, pace: metres a second it likes to run at */
 const KIND = {
-  cat: { kind: "quad", len: .060, cells: 300, pace: 5.5, stride: 1.05 }, fox: { kind: "quad", len: .085, cells: 260, pace: 7.5, stride: 1.35 }, wolf: { kind: "quad", len: .105, cells: 200, pace: 7, stride: 1.9 },
+  cat: { kind: "quad", len: .060, cells: 300, pace: 5.5, stride: 1.05 }, fox: { kind: "quad", len: .085, cells: 260, pace: 7.5, stride: 1.12 }, wolf: { kind: "quad", len: .105, cells: 200, pace: 7, stride: 1.9 },
   dragon: { kind: "quad", wings: true, pace: 5, stride: 1.1, tint: "#ff8a3a" }, toad: { kind: "toad", pace: 3.2 }, turtle: { kind: "turtle", len: .05, cells: 260, pace: .8 },
   crow: { kind: "bird", len: .030, cells: 200, pace: 6 }, owl: { kind: "bird", len: .040, cells: 190, pace: 4.6 },
 };

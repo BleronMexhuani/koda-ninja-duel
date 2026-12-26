@@ -484,6 +484,8 @@ def turned(f):
         for i, p in enumerate(m.v):
             if i not in ring:
                 m.v[i] = HC + R @ (Vector(p) - HC) * .97 + push
+            else:  # the cord runs under the hairline in front and low around the back of the head
+                d = Vector(p) - HC; c = d.dot(V(0, 1, 0)) / HR[1]; u = .27 + .30 * c; up = V(0, 0, 1); z = d.dot(up); m.v[i] = HC + (d - up * z) * (1.015 - .10 * u * u) + up * (z + HR[2] * u)
         return m
     return g
 

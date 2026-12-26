@@ -235,32 +235,38 @@ def quad(name, k=1., body=1., legs=1., girth=1., head=1., muzzle=1., snout=1., e
 
 
 def fox():
-    b = quad("fox", 1.12)
-    H = b.H
-    b.eye(H(.036, .452, .635), .0168 * 1.12, (.60, .78, .16), "#4db4d6", squash=.55, big=.6, sunk=.55, lid="S#c9d3de", frown=.35, cover=58)
+    k, legs, body, neck, hs = 1.20, .76, .92, .64, 1.10  # low on its legs, short in the neck, long in the tail
+    b = quad("fox", k, body=body, legs=legs, girth=.90, head=hs, muzzle=.80, snout=.92, neck=neck, ears=(.044, .368, .682, .064, .352, .815, .038),
+             tail=[((0, -.33, .42), .028), ((0, -.43, .425), .054), ((0, -.54, .405), .078), ((0, -.65, .385), .085), ((0, -.75, .40), .062), ((0, -.83, .435), .013)])
+    H = b.H; dl = .37 * (legs - 1); hx, hu = .20 * body + .16 * neck, .42 + dl + .20 * neck
+    b.eye(H(.036, .452, .635), .0162 * k, (.60, .78, .16), "#4db4d6", squash=.52, big=.6, sunk=.55, lid="S#c9d3de", frown=.38, cover=58)
     white, tip, inner = C("#eef2f7"), C("#8fb0cc"), C("#d79a9a")
+
+    def places(p):
+        q = [v / k for v in p]
+        return q, (abs(q[0]) / hs, (q[1] - hx) / hs + .36, (q[2] - hu) / hs + .62), q[2] - dl  # body, head and height above shorter legs
 
     def colour(p, n):
         c = mixc(white, C("#cfdbe8"), .5 + .7 * N(p, 9))
-        q = [v / 1.12 for v in p]
-        if q[1] < -.62:
-            c = mixc(c, tip, (-.62 - q[1]) / .07)
-        if q[2] > .73 and n[1] > .35:
+        q, h, up = places(p)
+        if q[1] < -.70:
+            c = mixc(c, tip, (-.70 - q[1]) / .07)
+        if h[1] > .28 and h[2] > .72 and n[1] > .35:
             c = mixc(c, inner, .8)
-        elif q[2] > .775:
-            c = mixc(c, tip, (q[2] - .775) / .03)
-        if q[2] < .09:
-            c = mixc(c, tip, .75 * (1 - q[2] / .09))
+        elif h[1] > .28 and h[2] > .775:
+            c = mixc(c, tip, (h[2] - .775) / .03)
+        if q[2] < .10 and q[1] > -.45:
+            c = mixc(c, tip, .85 * (1 - q[2] / .10))
         return c, "V"
 
     def fur(p, n):
-        q = [v / 1.12 for v in p]
-        l = .34 + .5 * smooth((-q[1] - .36) / .15) + .35 * smooth((q[1] - .16) / .1) * smooth((.58 - q[2]) / .06) * smooth((q[2] - .33) / .06)
-        if q[1] > .36 and q[2] > .54:
-            l = .13 + .32 * smooth((abs(q[0]) - .035) / .03) * smooth((.64 - q[2]) / .04) * smooth((.46 - q[1]) / .05)
-        if q[1] > .47:
+        q, h, up = places(p)
+        l = .34 + .62 * smooth((-q[1] - .38) / .15) + .42 * smooth((q[1] - .14) / .1) * smooth((.56 - up) / .06) * smooth((up - .33) / .06)
+        if h[1] > .33 and h[2] > .54:
+            l = .13 + .58 * smooth((h[0] - .035) / .03) * smooth((.645 - h[2]) / .04) * smooth((.46 - h[1]) / .05)
+        if h[1] > .47 and h[2] > .54:
             l = .05
-        if q[2] < .16 and q[1] > -.36:
+        if q[2] < .13 and q[1] > -.40:
             l = .10
         return l
     b.colour, b.fur = colour, fur
