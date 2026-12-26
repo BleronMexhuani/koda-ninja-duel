@@ -24,7 +24,7 @@ import (
 
 const (
 	turnTime     = 30 * time.Second
-	perEventTime = 2500 * time.Millisecond // room for the client to animate a move
+	perEventTime = 3200 * time.Millisecond // room for the client to animate a move
 	botDelay     = 900 * time.Millisecond
 	roomIdle     = 15 * time.Minute
 	maxMissed    = 2 // turns a player may sleep through before a bot takes over
@@ -47,13 +47,14 @@ type seat struct {
 	side     string
 	playerID int64
 	name     string
-	skin     string
+	look     game.Look
 	level    int
 	rating   int
 	moves    []game.MoveSlot
 	bot      bool // nobody behind it, or its player left or fell asleep
 	left     bool
 	missed   int
+	did      game.Counters
 	subs     map[chan []byte]bool
 }
 
@@ -124,14 +125,14 @@ func (a *arena) drop(r *room) {
 // ---------- views ----------
 
 type seatView struct {
-	Side   string `json:"side"`
-	Name   string `json:"name"`
-	Skin   string `json:"skin"`
-	Level  int    `json:"level"`
-	Rating int    `json:"rating"`
-	Bot    bool   `json:"bot"`
-	Host   bool   `json:"host"`
-	Online bool   `json:"online"`
+	Side   string    `json:"side"`
+	Name   string    `json:"name"`
+	Look   game.Look `json:"look"`
+	Level  int       `json:"level"`
+	Rating int       `json:"rating"`
+	Bot    bool      `json:"bot"`
+	Host   bool      `json:"host"`
+	Online bool      `json:"online"`
 }
 
 type roomView struct {
@@ -156,7 +157,7 @@ func (r *room) view(playerID int64) roomView {
 		if s.playerID == playerID && !s.left {
 			v.You = s.side
 		}
-		v.Seats = append(v.Seats, &seatView{Side: s.side, Name: s.name, Skin: s.skin, Level: s.level, Rating: s.rating,
+		v.Seats = append(v.Seats, &seatView{Side: s.side, Name: s.name, Look: s.look, Level: s.level, Rating: s.rating,
 			Bot: s.bot, Host: s.playerID != 0 && s.playerID == r.host, Online: len(s.subs) > 0})
 	}
 	if r.state == "play" {
@@ -308,17 +309,18 @@ func (a *arena) quick(mode string, s *seat) (*room, error) {
 
 var botNames = []string{"Ash Echo", "Reed Echo", "Pine Echo", "Rain Echo"}
 
-type botStyle struct {
-	skin string
-	kit  []string
-}
-
-var botStyles = []botStyle{
-	{"bandit", []string{"strike", "shuriken", "guard", "fireball", "windblade", "meditate"}},
-	{"acolyte", []string{"strike", "guard", "frostlance", "springrain", "stonefang", "shuriken"}},
-	{"kunoichi", []string{"strike", "smoke", "thunderpalm", "mirage", "meditate", "shuriken"}},
-	{"varga", []string{"bolt", "orbs", "guard", "tidewyrm", "strike", "meditate"}},
-	{"koda", []string{"strike", "shuriken", "fireball", "thunderpalm", "guard", "meditate"}},
+// botStyles are borrowed from the opponents of the missions.
+var botStyles = []struct {
+	who string
+	kit []string
+}{
+	{"bandit", []string{"strike", "shuriken", "guard", "mountainfist", "windblade", "meditate", "bloodoath", "stonefang"}},
+	{"acolyte", []string{"strike", "guard", "frostlance", "springrain", "stonefang", "shuriken", "purify", "glaciertomb"}},
+	{"kunoichi", []string{"strike", "smoke", "moonslash", "mirage", "meditate", "shuriken", "viperkiss", "fireball"}},
+	{"yuki", []string{"strike", "frostlance", "glaciertomb", "tidewyrm", "bolt", "guard", "purify", "shuriken"}},
+	{"varga", []string{"bolt", "orbs", "guard", "thunderhawk", "strike", "meditate", "tidewyrm", "thunderstep"}},
+	{"doku", []string{"strike", "viperkiss", "fireball", "quagmire", "shadowbind", "inkseal", "meditate", "smoke"}},
+	{"kuro", []string{"strike", "crowveil", "foxlantern", "crowstorm", "puppetstrings", "fireball", "emberheart", "meditate"}},
 }
 
 // botSeat makes a bot for seat i that looks like nobody already sitting there.
@@ -326,11 +328,17 @@ func botSeat(i int, taken []*seat, rng *rand.Rand) *seat {
 	free := slices.Clone(botStyles)
 	for _, t := range taken {
 		if t != nil {
-			free = slices.DeleteFunc(free, func(b botStyle) bool { return b.skin == t.skin })
+			look := t.look
+			free = slices.DeleteFunc(free, func(b struct {
+				who string
+				kit []string
+			}) bool {
+				return game.Enemies[b.who].Look == look
+			})
 		}
 	}
-	style := free[rng.IntN(len(free))] // five styles, at most three others seated
-	s := &seat{name: botNames[i%len(botNames)], skin: style.skin, level: 1, rating: 1000, bot: true}
+	style := free[rng.IntN(len(free))] // more styles than seats
+	s := &seat{name: botNames[i%len(botNames)], look: game.Enemies[style.who].Look, level: 1, rating: 1000, bot: true}
 	for _, id := range style.kit {
 		s.moves = append(s.moves, game.MoveSlot{ID: id, Rank: 1})
 	}
@@ -350,7 +358,7 @@ func (a *arena) start(r *room) error {
 			r.withBots = true
 		}
 		s := r.seats[i]
-		entries[i] = game.DuelEntry{Name: s.name, Skin: s.skin, Moves: s.moves}
+		entries[i] = game.DuelEntry{Name: s.name, Look: s.look, Moves: s.moves}
 	}
 	d, events, err := game.NewDuel(r.mode, entries, rng)
 	if err != nil {
@@ -408,10 +416,18 @@ func (a *arena) arm(r *room, animated int) {
 // after broadcasts events and either arms the next turn or closes the duel.
 // The returned func does the database work and must run without the lock.
 func (a *arena) after(r *room, events []game.Event) func() {
+	for _, s := range r.seats {
+		if s.playerID != 0 && !s.bot {
+			if s.did == nil {
+				s.did = game.Counters{}
+			}
+			s.did.Add(game.Tally(events, s.side))
+		}
+	}
 	if r.duel.Phase != "over" {
 		moves := 0
 		for _, e := range events {
-			if e.Kind != "turnStart" || e.BurnTick > 0 {
+			if e.Kind != "turnStart" || len(e.Ticks) > 0 {
 				moves++
 			}
 		}
@@ -441,7 +457,7 @@ func (a *arena) after(r *room, events []game.Event) func() {
 				s.tell("reward", map[string]any{"error": "The result could not be saved, so nothing was paid out."})
 			} else {
 				p := seats[i]
-				s.tell("reward", map[string]any{"reward": map[string]any{"won": p.Won, "ryo": p.Ryo, "xp": p.XP, "rating": p.Rating, "ranked": ranked}})
+				s.tell("reward", map[string]any{"reward": map[string]any{"won": p.Won, "ryo": p.Ryo, "tokens": p.Tokens, "xp": p.XP, "rating": p.Rating, "ranked": ranked}})
 			}
 		}
 	}
@@ -459,10 +475,12 @@ func settlement(r *room, ranked bool) []store.DuelSeat {
 	out := make([]store.DuelSeat, len(r.seats))
 	for i, s := range r.seats {
 		won := s.side[:1] == r.duel.Winner
-		p := store.DuelSeat{PlayerID: s.playerID, Name: s.name, Skin: s.skin, Side: s.side, Won: won}
+		p := store.DuelSeat{PlayerID: s.playerID, Name: s.name, Side: s.side, Won: won, Did: game.Counters{}}
+		p.Did.Add(s.did)
+		p.Did.Add(game.DuelCounters(r.mode, won && !s.left, ranked, r.duel.Turn))
 		switch {
 		case won && ranked:
-			p.Ryo, p.XP = 140, 90
+			p.Ryo, p.XP, p.Tokens = 140, 90, 1
 		case won:
 			p.Ryo, p.XP = 40, 30
 		case ranked && !s.left:
@@ -479,7 +497,7 @@ func settlement(r *room, ranked bool) []store.DuelSeat {
 			p.Rating = int(math.Round(32 * (score - expect)))
 		}
 		if s.left { // walking out forfeits the payout, even if the partner wins
-			p.Ryo, p.XP, p.Rating = 0, 0, min(p.Rating, 0)
+			p.Ryo, p.XP, p.Tokens, p.Rating = 0, 0, 0, min(p.Rating, 0)
 		}
 		out[i] = p
 	}
@@ -560,7 +578,7 @@ func (s *Server) seatFor(ctx context.Context, p *store.Player) (*seat, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &seat{playerID: p.ID, name: p.Username, skin: p.Skin, level: p.Level, rating: p.Rating, moves: moves}, nil
+	return &seat{playerID: p.ID, name: p.Username, look: p.Look, level: p.Level, rating: p.Rating, moves: moves}, nil
 }
 
 // arenaEnter handles the three ways into a room.
@@ -738,34 +756,5 @@ func (s *Server) arenaStream(w http.ResponseWriter, r *http.Request, p *store.Pl
 				return
 			}
 		}
-	}
-}
-
-// ---------- characters ----------
-
-func (s *Server) buySkin(w http.ResponseWriter, r *http.Request, p *store.Player) {
-	k, ok := game.SkinByID(r.PathValue("id"))
-	if !ok || k.ID == game.DefaultSkin {
-		writeErr(w, http.StatusNotFound, "that character is not for sale")
-		return
-	}
-	switch err := s.st.BuySkin(r.Context(), p.ID, k); {
-	case errors.Is(err, store.ErrNoFunds), errors.Is(err, store.ErrSkinOwned):
-		writeErr(w, http.StatusConflict, err.Error())
-	case err != nil:
-		s.internal(w, err)
-	default:
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-	}
-}
-
-func (s *Server) wearSkin(w http.ResponseWriter, r *http.Request, p *store.Player) {
-	switch err := s.st.WearSkin(r.Context(), p.ID, r.PathValue("id")); {
-	case errors.Is(err, store.ErrSkinLock):
-		writeErr(w, http.StatusForbidden, err.Error())
-	case err != nil:
-		s.internal(w, err)
-	default:
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	}
 }

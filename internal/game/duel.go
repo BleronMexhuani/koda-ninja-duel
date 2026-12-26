@@ -15,8 +15,8 @@ type Duel struct {
 	Winner   string     `json:"winner,omitempty"`
 	Fighters []*Fighter `json:"fighters"` // in turn order: a1, b1, a2, b2
 
-	rng    *rand.Rand
 	events []Event
+	core
 }
 
 // DuelHP is every fighter's health in a duel, so levels don't decide fights.
@@ -25,7 +25,7 @@ const DuelHP = 160
 // DuelEntry is one participant.
 type DuelEntry struct {
 	Name  string
-	Skin  string
+	Look  Look
 	Moves []MoveSlot
 }
 
@@ -48,12 +48,9 @@ func NewDuel(mode string, entries []DuelEntry, rng *rand.Rand) (*Duel, []Event, 
 	if len(entries) != len(sides) {
 		return nil, nil, errors.New("wrong number of fighters")
 	}
-	d := &Duel{Mode: mode, Turn: 1, Phase: "play", rng: rng}
+	d := &Duel{Mode: mode, Turn: 1, Phase: "play"}
+	d.core = core{rng: rng, turn: 1, push: d.record}
 	for i, e := range entries {
-		skin, ok := SkinByID(e.Skin)
-		if !ok {
-			skin = Skins[0]
-		}
 		if len(e.Moves) == 0 {
 			return nil, nil, errors.New("equip at least one technique")
 		}
@@ -61,9 +58,9 @@ func NewDuel(mode string, entries []DuelEntry, rng *rand.Rand) (*Duel, []Event, 
 		if i > 0 { // going second is worth a little head start
 			energy = 28
 		}
-		d.Fighters = append(d.Fighters, &Fighter{Side: sides[i], Team: sides[i][:1], Kind: skin.ID, Name: e.Name, Title: skin.Title,
-			Style: skin.Style, Palette: skin.ID, MaxHP: DuelHP, HP: DuelHP, Energy: energy, Power: 1, Counter: 4,
-			Cooldowns: map[string]int{}, Moves: e.Moves})
+		f := &Fighter{Side: sides[i], Team: sides[i][:1], Kind: "player", Name: e.Name, Look: e.Look, MaxHP: DuelHP, HP: DuelHP, Energy: energy, Power: 1, Moves: e.Moves}
+		f.ready()
+		d.Fighters = append(d.Fighters, f)
 	}
 	d.Active = d.Fighters[0].Side
 	d.begin(d.Fighters[0])
@@ -82,22 +79,13 @@ func (d *Duel) Fighter(side string) *Fighter {
 
 func (d *Duel) take() []Event { ev := d.events; d.events = nil; return ev }
 
-func (d *Duel) push(e Event) {
-	e.Turn, e.Snap = d.Turn, nil
+func (d *Duel) record(e Event) {
+	e.Turn = d.Turn
 	e.Snaps = map[string]FighterSnap{}
 	for _, f := range d.Fighters {
 		e.Snaps[f.Side] = snapOf(f)
 	}
 	d.events = append(d.events, e)
-}
-
-// run lets the mission engine resolve something and adopts its events.
-func (d *Duel) run(fn func(b *Battle)) {
-	b := &Battle{S: &State{}, rng: d.rng}
-	fn(b)
-	for _, e := range b.Events {
-		d.push(e)
-	}
 }
 
 func (d *Duel) team(team string, alive bool) []*Fighter {
@@ -156,7 +144,7 @@ func (d *Duel) Move(side, id, target string) ([]Event, error) {
 		}
 	}
 	before := d.standing()
-	d.run(func(b *Battle) { b.resolve(a, targets, d.team(a.Team, true), id) })
+	d.act(a, targets, foes, d.team(a.Team, true), id)
 	d.fallen(before)
 	if !d.checkOver() {
 		d.next()
@@ -191,7 +179,7 @@ func (d *Duel) fallen(before map[string]bool) {
 	for _, f := range d.Fighters {
 		if before[f.Side] && f.HP <= 0 {
 			f.Status = Status{}
-			d.push(Event{Kind: "ko", Actor: f.Side})
+			d.record(Event{Kind: "ko", Actor: f.Side})
 		}
 	}
 }
@@ -212,15 +200,11 @@ func (d *Duel) checkOver() bool {
 			d.Winner = "a"
 		}
 	}
-	d.push(Event{Kind: "end", Winner: d.Winner})
+	d.record(Event{Kind: "end", Winner: d.Winner})
 	return true
 }
 
-func (d *Duel) begin(f *Fighter) {
-	d.run(func(b *Battle) { b.turnStart(f) })
-}
-
-// next hands the turn to the following fighter, skipping the fallen and the stunned.
+// next hands the turn to the following fighter, skipping the fallen and those who lose their turn.
 func (d *Duel) next() {
 	i := 0
 	for j, f := range d.Fighters {
@@ -228,11 +212,12 @@ func (d *Duel) next() {
 			i = j
 		}
 	}
-	for guard := 0; guard < 32; guard++ {
+	for {
 		i++
 		if i == len(d.Fighters) {
 			i = 0
 			d.Turn++
+			d.turn = d.Turn
 		}
 		f := d.Fighters[i]
 		if f.HP <= 0 {
@@ -248,12 +233,9 @@ func (d *Duel) next() {
 		if f.HP <= 0 {
 			continue
 		}
-		if f.Status.Stun {
-			f.Status.Stun = false
-			d.push(Event{Kind: "skip", Actor: f.Side})
-			continue
+		if !d.lost(f) {
+			return
 		}
-		return
 	}
 }
 
@@ -262,65 +244,8 @@ func (d *Duel) next() {
 func (d *Duel) BotMove(side string) (id, target string) {
 	a := d.Fighter(side)
 	foes := d.team(otherTeam(a.Team), true)
-	mates := d.team(a.Team, true)
 	if len(foes) == 0 {
 		return Focus, ""
 	}
-	t := foes[0]
-	for _, f := range foes {
-		if f.HP < t.HP {
-			t = f
-		}
-	}
-	if len(foes) > 1 && d.rng.Float64() < .25 {
-		t = foes[d.rng.IntN(len(foes))]
-	}
-	hurt := float64(a.HP) / float64(a.MaxHP)
-	need := 0.0
-	for _, m := range mates {
-		need += 1 - float64(m.HP)/float64(m.MaxHP)
-	}
-	type opt struct {
-		id string
-		w  float64
-	}
-	opts := []opt{{Focus, .15}}
-	for _, m := range a.Moves {
-		if !CanUse(a, m.ID) {
-			continue
-		}
-		tech, w := Techniques[m.ID], 1.0
-		switch m.ID {
-		case "guard":
-			w = .5 + (1-hurt)*1.2
-		case "smoke":
-			w = .6
-		case "meditate":
-			w = (1 - hurt) * 4
-		case "springrain":
-			w = need * 3
-		case "strike":
-			w = 1.6
-		default:
-			w = 1 + float64(tech.Cost)/22
-		}
-		if tech.Attack && t.Status.Guard && m.ID != "windblade" && m.ID != "stonefang" && m.ID != "phoenix" && m.ID != "voidlotus" {
-			w *= .4
-		}
-		if tech.Area == "enemies" && len(foes) > 1 {
-			w *= 1.6
-		}
-		opts = append(opts, opt{m.ID, w})
-	}
-	total := 0.0
-	for _, o := range opts {
-		total += o.w
-	}
-	r := d.rng.Float64() * total
-	for _, o := range opts {
-		if r -= o.w; r <= 0 {
-			return o.id, t.Side
-		}
-	}
-	return Focus, t.Side
+	return d.think(a, foes, d.team(a.Team, true), 6)
 }

@@ -1,5 +1,5 @@
 """The storm-shrine arena and technique props.
-blender -b -P art/world.py -- <out dir> [preview.png]"""
+blender -b -P art/world.py -- <out dir> [props]"""
 import math
 import os
 import random
@@ -8,7 +8,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 from mathutils import Matrix, Vector, noise
-from mathutils.bvhtree import BVHTree
 from rig import *
 
 # In this file f points AWAY from the camera, so scenery sits at positive f.
@@ -17,9 +16,15 @@ def W(s, f, u):
 
 
 def mix(a, b, t):
-    a = srgb(a) if isinstance(a, str) else a
-    b = srgb(b) if isinstance(b, str) else b
-    return tuple(lerp(x, y, t) for x, y in zip(a, b))
+    """Blends two colours and keeps the first one's material."""
+    slot = "C"
+    for c in (b, a):
+        if isinstance(c, str) and c[0] != "#":
+            slot = c[0]
+        elif not isinstance(c, str) and len(c) > 3 and isinstance(c[3], str):
+            slot = c[3]
+    a, b = (paint(c)[0] for c in (a, b))
+    return tuple(lerp(x, y, t) for x, y in zip(a, b)) + (slot,)
 
 
 class Set(Mesh):
@@ -48,100 +53,48 @@ class Set(Mesh):
     def rock(self, c, r, col, seed=0, squash=.8, n=10, m=7):
         rnd = Vector((seed * 7.3, seed * 1.7, seed * 3.1))
         def shape(x, y, z):
-            k = 1 + .45 * noise.noise(Vector((x, y, z)) * 1.3 + rnd)
+            v = Vector((x, y, z)); k = 1 + .45 * noise.noise(v * 1.3 + rnd) + .16 * noise.noise(v * 3.4 + rnd) + .06 * noise.noise(v * 8 + rnd)
             return x * k, y * k, z * k * squash
-        self.ball(c, (r, r, r), "x", lambda j, k: mix(col, "#ffffff", .10 if j < 2 else 0), n=n, m=m, shape=shape)
-
-    def finish(self, name, mat, flat=False, ao=None):
-        me = bpy.data.meshes.new(name)
-        me.from_pydata(self.v, [], self.f)
-        ob = bpy.data.objects.new(name, me)
-        bpy.context.scene.collection.objects.link(ob)
-        ca = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
-        shade = ao or [1] * len(self.v)
-        for poly, c in zip(me.polygons, self.c):
-            poly.use_smooth = not flat
-            rgba = srgb(c) if isinstance(c, str) else c
-            for li, vi in zip(poly.loop_indices, poly.vertices):
-                k = shade[vi]
-                ca.data[li].color = (rgba[0] * k, rgba[1] * k, rgba[2] * lerp(k, 1, .12), 1)
-        me.materials.append(mat)
-        bpy.context.view_layer.objects.active = ob
-        for o in bpy.context.selected_objects:
-            o.select_set(False)
-        ob.select_set(True)
-        bpy.ops.object.mode_set(mode="EDIT")
-        bpy.ops.mesh.select_all(action="SELECT")
-        bpy.ops.mesh.normals_make_consistent(inside=False)
-        bpy.ops.object.mode_set(mode="OBJECT")
-        for poly in me.polygons:  # loose paving slabs have no inside: point them up
-            c = poly.center
-            if -.05 < c.z < .012 and poly.normal.z < -.9 and c.xy.length < 8.44:
-                poly.flip()
-        return ob
+        self.ball(c, (r, r, r), "x", lambda j, k: mix(col, "N#5f6238", .45 * max(0, .5 - j / m)), n=n, m=m, shape=shape)
 
 
-def occlusion(mesh, extra=(), rays=28, dist=2.6):
-    """Bakes ambient occlusion into one value per vertex by casting rays."""
-    vs, fs = list(mesh.v), list(mesh.f)
-    for o in extra:
-        base = len(vs)
-        vs += o.v
-        fs += [tuple(i + base for i in f) for f in o.f]
-    tree = BVHTree.FromPolygons(vs, fs)
-    nrm = [Vector() for _ in mesh.v]
-    for f in mesh.f:
-        a, b, c = (mesh.v[i] for i in f[:3])
-        n = (b - a).cross(c - a)
-        for i in f:
-            nrm[i] += n
-    rnd = random.Random(1)
-    dirs = []
-    while len(dirs) < rays:
-        d = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-.15, 1)))
-        if .1 < d.length < 1:
-            dirs.append(d.normalized())
-    out = []
-    for p, n in zip(mesh.v, nrm):
-        n = n.normalized() if n.length > 1e-9 else Vector((0, 0, 1))
-        best = 0
-        for sgn in (1, -1):  # winding is not reliable yet, so take the more open side
-            hit = tot = 0
-            o = p + n * sgn * .012
-            for d in dirs:
-                if d.dot(n * sgn) < .05:
-                    continue
-                tot += 1
-                h = tree.ray_cast(o, d, dist)
-                if h[0]:
-                    hit += 1 - .6 * h[3] / dist
-            best = max(best, 1 - hit / tot if tot else 0)
-        out.append(lerp(.42, 1.0, best ** 1.1))
-    return out
-
-
-STONE, STONE2, DARK, RED, RED2, GOLD, WOOD = "#8f8a94", "#a7a1a6", "#5b5665", "#c23b2c", "#8a261f", "#dca63c", "#5a3d2c"
+STONE, STONE2, DARK, RED, RED2, GOLD, WOOD = "K#77736f", "K#96918a", "K#3f3c3c", "X#8e2418", "X#5a1a14", "M#c99a48", "D#4a3224"
 
 
 def platform(m):
     rnd = random.Random(7)
-    # Paving in rings of slightly different stones
-    rings = [0, 1.5, 1.72, 3.1, 4.4, 5.7, 5.95, 7.2, 8.4]
+    # Bevelled paving slabs in rings
+    rings = [0, .92, 1.62, 1.80, 2.7, 3.6, 4.5, 5.4, 5.62, 6.5, 7.45, 8.42]
     for i in range(len(rings) - 1):
         r0, r1 = rings[i], rings[i + 1]
         thin = r1 - r0 < .3
-        n = 48 if thin else max(12, int(r1 * 6))
+        n = 40 if thin else max(6, int(r1 * 5.2))
         for k in range(n):
-            g = 0 if thin else .018 / max(r1, .6)
-            a0, a1 = math.tau * k / n + g + i * .13, math.tau * (k + 1) / n - g + i * .13
-            col = GOLD if thin else mix(mix(STONE, STONE2, rnd.random()), "#6f7f8f", rnd.random() * .25)
-            z = -.004 if thin else rnd.uniform(-.012, 0)
-            ro, ri = r1 - (0 if thin else .018), r0 + (0 if thin else .018)
-            seg = 3
+            tone = rnd.random()
+            col = mix(GOLD, "#6a5230", rnd.random() * .5) if thin else mix(mix(STONE, STONE2, tone), "#5c6660", rnd.random() * .35)
+            a0, a1 = math.tau * k / n + i * .13, math.tau * (k + 1) / n + i * .13
+            z, tx, ty = rnd.uniform(-.014, 0), rnd.uniform(-.004, .004), rnd.uniform(-.004, .004)
+            seg, prev = 4, None
+
+            def edge(inset, dz):
+                g = inset / max(r1 * .8, .4)
+                row = []
+                for r in (r0 + inset, r1 - inset):
+                    for j in range(seg + 1):
+                        b = lerp(a0 + g, a1 - g, j / seg)
+                        row.append(m.vert(W(math.cos(b) * max(r, .001), math.sin(b) * max(r, .001), z + dz + (tx * j if dz == 0 else 0)), "x"))
+                return row
+            low, top = edge(.008, -.035), edge(.030 if not thin else .012, 0)
+            for q in top:
+                m.nrm[q] = (tx * 12, ty * 12, 1)
+            L = seg + 1
+            loop = lambda e: [e[L + j] for j in range(L)] + [e[L - 1 - j] for j in range(L)]
             for j in range(seg):
-                b0, b1 = lerp(a0, a1, j / seg), lerp(a0, a1, (j + 1) / seg)
-                q = [m.vert(W(math.cos(b) * r, math.sin(b) * r, z), "x") for b, r in ((b0, ri), (b0, ro), (b1, ro), (b1, ri))]
-                m.face(q if ri > .02 else (q[0], q[1], q[2]), col)
+                m.face((top[j], top[L + j], top[L + j + 1], top[j + 1]), col)
+            a, b = loop(low), loop(top)
+            for q in range(len(a)):
+                q2 = (q + 1) % len(a)
+                m.face((a[q], a[q2], b[q2], b[q]), col)
     m.loft([(W(0, 0, -.14), 8.46, 8.46, "x"), (W(0, 0, -.07), 8.46, 8.46, "x")], DARK, n=72)
     # Storm emblem: three commas
     for t in range(3):
@@ -154,10 +107,10 @@ def platform(m):
             pts.append((W(math.cos(a) * r, math.sin(a) * r, .010), w))
         for (p, w0), (q, w1) in zip(pts, pts[1:]):
             n0, n1 = Vector((p.x, p.y, 0)).normalized(), Vector((q.x, q.y, 0)).normalized()
-            m.face([m.vert(v, "x") for v in (p - n0 * w0, p + n0 * w0, q + n1 * w1, q - n1 * w1)], "#3c4a63")
+            m.face([m.vert(v, "x") for v in (p - n0 * w0, p + n0 * w0, q + n1 * w1, q - n1 * w1)], "M#6e5a34")
     # Kerb and steps
-    m.lathe([(9.1, -.5), (9.1, .05), (9.0, .16), (8.55, .16), (8.45, .06), (8.45, -.09)], [DARK, "#77727f", "#8b8692", "#77727f", DARK])
-    m.lathe([(10.1, -.9), (10.1, -.42), (10.0, -.36), (9.05, -.36)], ["#625d6c", "#77727f", "#77727f"])
+    m.lathe([(9.1, -.5), (9.1, .05), (9.0, .16), (8.55, .16), (8.45, .06), (8.45, -.09)], [DARK, STONE, STONE2, STONE, DARK])
+    m.lathe([(10.1, -.9), (10.1, -.42), (10.0, -.36), (9.05, -.36)], [DARK, STONE, STONE])
 
 
 def torii(m, c, s=1.0):
@@ -167,10 +120,10 @@ def torii(m, c, s=1.0):
         m.loft([(c + W(x * 1.08, 0, -.4), .30 * s, .30 * s, "x"), (c + W(x * 1.07, 0, .35 * s), .30 * s, .30 * s, "x"), (c + W(x * 1.065, 0, .36 * s), .235 * s, .235 * s, "x"), (c + W(x * .96, 0, 4.9 * s), .20 * s, .20 * s, "x")], [DARK, DARK, RED], n=16)
         m.box(c + W(x * .985, 0, 3.72 * s), (.62 * s, .56 * s, .16 * s), GOLD)
     m.box(c + W(0, 0, 3.72 * s), (6.3 * s, .24 * s, .36 * s), RED)
-    m.box(c + W(0, -.02, 4.32 * s), (.62 * s, .18 * s, .86 * s), "#2b2b38")
+    m.box(c + W(0, -.02, 4.32 * s), (.62 * s, .18 * s, .86 * s), "X#17161b")
     m.box(c + W(0, -.12, 4.32 * s), (.48 * s, .04 * s, .70 * s), GOLD)
     # Curved top beams
-    for z, wd, h, d, col in ((4.95, 3.55, .30, .40, RED), (5.25, 3.95, .24, .62, "#2b2b38")):
+    for z, wd, h, d, col in ((4.95, 3.55, .30, .40, RED), (5.25, 3.95, .24, .62, "X#17161b")):
         n = 14
         rows = []
         for i in range(n + 1):
@@ -187,67 +140,100 @@ def rope(m, c, s):
     """Sacred rope with paper streamers under the gate."""
     c = Vector(c)
     pts = [c + W(t * 2.3 * s, -.18, 3.45 * s - .42 * s * (1 - t * t)) for t in [i / 12 * 2 - 1 for i in range(13)]]
-    m.loft([(p, .075 * s * (1 + .3 * (i % 2)), .075 * s * (1 + .3 * (i % 2)), "x") for i, p in enumerate(pts)], "#e6d3a0", n=8, hint=W(0, 1, 0))
+    m.loft([(p, .075 * s * (1 + .3 * (i % 2)), .075 * s * (1 + .3 * (i % 2)), "x") for i, p in enumerate(pts)], "C#c9b27c", n=8, hint=W(0, 1, 0))
     for i in (2, 5, 7, 10):
         p = pts[i] - W(0, 0, .06)
         for j in range(4):
             o = p + W((-.05, .06, -.03, .05)[j] * s, -.01 * j, -(.10 + j * .17) * s)
-            m.box(o, (.17 * s, .012, .17 * s), "#fbf7ec")
+            m.box(o, (.17 * s, .012, .17 * s), "C#efe9da")
 
 
 def lantern(m, g, c, s=1.0):
     c = Vector(c)
-    m.cyl(c + W(0, 0, -.45), .36 * s, .55, "#6f6a78", n=6)
-    m.cyl(c + W(0, 0, .1 * s), .15 * s, .85 * s, "#8b8693", n=10, top=.13 * s)
-    m.cyl(c + W(0, 0, .93 * s), .20 * s, .10 * s, "#8b8693", n=6, top=.34 * s)
+    m.cyl(c + W(0, 0, -.45), .36 * s, .55, "K#5d5955", n=6)
+    m.cyl(c + W(0, 0, .1 * s), .15 * s, .85 * s, "K#7d7872", n=10, top=.13 * s)
+    m.cyl(c + W(0, 0, .93 * s), .20 * s, .10 * s, "K#7d7872", n=6, top=.34 * s)
     for k in range(6):
         a = math.tau * (k + .5) / 6
-        m.box(c + W(math.cos(a) * .25 * s, math.sin(a) * .25 * s, 1.21 * s), (.07 * s, .07 * s, .38 * s), "#77727f", yaw=a)
-    g.cyl(c + W(0, 0, 1.03 * s), .19 * s, .36 * s, "#ffc36a", n=10)
-    m.loft([(c + W(0, 0, 1.40 * s), .54 * s, .54 * s, "x"), (c + W(0, 0, 1.46 * s), .52 * s, .52 * s, "x"), (c + W(0, 0, 1.70 * s), .16 * s, .16 * s, "x"), (c + W(0, 0, 1.76 * s), .10 * s, .10 * s, "x"), (c + W(0, 0, 1.90 * s), .02 * s, .02 * s, "x")], ["#6f6a78", "#8b8693", "#8b8693", GOLD], n=6)
+        m.box(c + W(math.cos(a) * .25 * s, math.sin(a) * .25 * s, 1.21 * s), (.07 * s, .07 * s, .38 * s), "K#6d6964", yaw=a)
+    g.cyl(c + W(0, 0, 1.03 * s), .19 * s, .36 * s, "G#ffb45a", n=10)
+    m.loft([(c + W(0, 0, 1.40 * s), .54 * s, .54 * s, "x"), (c + W(0, 0, 1.46 * s), .52 * s, .52 * s, "x"), (c + W(0, 0, 1.70 * s), .16 * s, .16 * s, "x"), (c + W(0, 0, 1.76 * s), .10 * s, .10 * s, "x"), (c + W(0, 0, 1.90 * s), .02 * s, .02 * s, "x")], ["K#5d5955", "K#7d7872", "K#7d7872", GOLD], n=6)
 
 
-def tree(m, c, h, seed, leaf, leaf2, lean=0.2):
+def leaf(m, p, d, n, size, col, shade, wide=.42):
+    """One leaf: a small pointed card. n is the shading normal, taken from the crown's shape."""
+    d = d.normalized()
+    side = d.cross(n)
+    side = (side if side.length > 1e-4 else d.orthogonal()).normalized()
+    ids = [m.vert(q, "x") for q in (p, p + d * size * .45 + side * size * wide, p + d * size, p + d * size * .45 - side * size * wide)]
+    for i in ids:
+        m.nrm[i], m.tint[i] = tuple(n), (shade,) * 3
+    m.face(ids, col)
+
+
+def crown(m, c, r, rnd, cols, count, size=.185, flat=.72):
+    c = Vector(c)
+    sd = Vector((rnd.random() * 50, 0, 0))
+    for _ in range(count):
+        d = Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1) + .25)).normalized()
+        k = rnd.random() ** .38
+        q = d * r * k * (1 + .45 * noise.noise(d * 2.1 + sd))
+        q.z *= flat
+        n = (d + W(0, 0, .55)).normalized()
+        grow = (d + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1.2, .5))) * .9).normalized()
+        shade = lerp(.30, 1, k ** 2) * lerp(.62, 1.05, smooth(d.z * .5 + .5))
+        leaf(m, c + q, grow, n, size * rnd.uniform(.7, 1.25), mix(rnd.choice(cols), rnd.choice(cols), rnd.random()), shade)
+
+
+def tree(m, L, c, h, seed, cols, lean=.2, count=440):
     rnd = random.Random(seed)
     c = Vector(c)
-    pts = [c + W(0, 0, -.5)]
-    for i in range(1, 7):
-        pts.append(c + W(lean * h * (i / 6) ** 1.6 + rnd.uniform(-.12, .12), rnd.uniform(-.12, .12), h * i / 6))
-    m.loft([(p, .26 * h / 4 * (1 - i / 8.5), .26 * h / 4 * (1 - i / 8.5), "x") for i, p in enumerate(pts)], "#4b3428", n=9, hint=W(0, 1, 0))
-    for b in range(5):
-        st = pts[3 + b % 4]
-        a = rnd.uniform(0, math.tau)
-        en = st + W(math.cos(a) * h * .34, math.sin(a) * h * .26, h * rnd.uniform(.12, .30))
-        m.spike(st, en, .09 * h / 4, "x", "#4b3428", bend=W(0, 0, -.15), thick=1, n=6)
-        clump(m, en, h * rnd.uniform(.17, .24), rnd, leaf, leaf2)
-    clump(m, pts[-1] + W(0, 0, .1), h * .30, rnd, leaf, leaf2)
+    pts = [c + W(0, 0, -.6), c + W(0, 0, -.1)]
+    for i in range(1, 9):
+        t = i / 8
+        pts.append(c + W(lean * h * t ** 1.6 + .16 * math.sin(i * 1.9 + seed), .14 * math.cos(i * 1.7 + seed), h * .86 * t))
+    m.loft([(p, (.060 * h) * (1.55 if i == 0 else 1.15 if i == 1 else 1) * (1 - i / 11), (.056 * h) * (1.45 if i == 0 else 1.1 if i == 1 else 1) * (1 - i / 11), "x") for i, p in enumerate(pts)], "D#3b2b22", n=14, hint=W(0, 1, 0))
+    for b in range(5):  # roots
+        a = math.tau * b / 5 + seed
+        m.spike(c + W(math.cos(a) * .04 * h, math.sin(a) * .04 * h, .16), c + W(math.cos(a) * .19 * h, math.sin(a) * .19 * h, -.22), .024 * h, "x", "D#3b2b22", bend=W(0, 0, .10), thick=1, n=7, segs=5)
+    for b in range(8):
+        st = pts[4 + b % 6]
+        a = b * 2.4 + rnd.uniform(-.3, .3)
+        en = st + W(math.cos(a) * h * rnd.uniform(.26, .40), math.sin(a) * h * rnd.uniform(.20, .32), h * rnd.uniform(.06, .22))
+        m.spike(st, en, .020 * h, "x", "D#3b2b22", bend=W(0, 0, -.12), thick=1, n=7, segs=6)
+        crown(L, en, h * rnd.uniform(.15, .22), rnd, cols, count)
+    crown(L, pts[-1] + W(0, 0, .15), h * .25, rnd, cols, int(count * 1.5))
 
 
-def clump(m, c, r, rnd, leaf, leaf2):
-    for _ in range(4):
-        o = Vector(c) + W(rnd.uniform(-1, 1) * r, rnd.uniform(-1, 1) * r * .8, rnd.uniform(-.25, .4) * r)
-        rr = r * rnd.uniform(.55, .85)
-        sd = Vector((rnd.random() * 50, 0, 0))
-        def shape(x, y, z):
-            k = 1 + .35 * noise.noise(Vector((x, y, z)) * 2.2 + sd)
-            return x * k, y * k, z * k * .68
-        m.ball(o, (rr, rr, rr), "x", lambda j, k: mix(leaf2, leaf, min(1, j / 4 + rnd.random() * .25)), n=9, m=6, shape=shape)
-
-
-def pine(m, c, h, seed):
+def pine(m, L, c, h, seed):
     rnd = random.Random(seed)
     c = Vector(c)
-    m.cyl(c + W(0, 0, -.6), .10 * h / 4, h * .6, "#43302a", n=7, top=.05 * h / 4)
-    for i in range(5):
-        t = i / 5
-        r = h * .27 * (1 - t * .78)
-        z = h * (.22 + t * .70)
-        n = 9
-        off = rnd.random()
-        top = m.vert(c + W(0, 0, z + h * .24), "x")
-        rim = [m.vert(c + W(math.cos(math.tau * (k + off) / n) * r * (1 if k % 2 else .78), math.sin(math.tau * (k + off) / n) * r * (1 if k % 2 else .78), z - (.05 if k % 2 else 0) * h), "x") for k in range(n - 1)]
-        for k in range(len(rim)):
-            m.face((rim[k], rim[(k + 1) % len(rim)], top), mix("#24483f", "#5e8a63", t * .8 + rnd.random() * .15))
+    m.cyl(c + W(0, 0, -.7), .034 * h, h * .98, "D#352821", n=8, top=.004 * h)
+    for i in range(10):
+        t = i / 10
+        z, r = h * (.14 + .84 * t), h * .235 * (1 - t) ** .85 + .05
+        for k in range(8):
+            a = math.tau * (k + rnd.random() * .7) / 8 + i
+            d = W(math.cos(a), math.sin(a), 0)
+            for q in range(4):
+                u = (q + 1) / 4
+                p = c + d * r * u + W(0, 0, z - .30 * r * u * u)
+                for s in (-1, 1):
+                    side = W(-d.y, d.x, 0) * s
+                    leaf(L, p, d * .7 + side * .7 + W(0, 0, -.22), (d * .6 + W(0, 0, 1)).normalized(), r * .52 * (1.15 - u * .6), mix("F#1c3127", "F#41593a", u * .7 + rnd.random() * .3), lerp(.34, 1, u) * lerp(.7, 1.1, t), wide=.16)
+
+
+def grass(L, n=4400):
+    rnd = random.Random(21)
+    for _ in range(n):
+        a, r = rnd.uniform(0, math.tau), 10.15 + 6.2 * rnd.random() ** 1.6
+        v = noise.noise(Vector((math.cos(a) * r * .35, math.sin(a) * r * .35, 4)))
+        if v < -.12:
+            continue
+        p = W(math.cos(a) * r, math.sin(a) * r, ground(a, r) - .02)
+        if abs(p.x) < 2.3 and p.y > 0:
+            continue
+        leaf(L, p, W(rnd.uniform(-.5, .5), rnd.uniform(-.5, .5), 1), W(0, 0, 1), rnd.uniform(.12, .30) * (1 + v), mix("F#56592f", "F#8a8146", rnd.random()), rnd.uniform(.55, 1), wide=.075)
 
 
 def roof(m, c, w, d, h, col, lift=.35):
@@ -274,18 +260,18 @@ def roof(m, c, w, d, h, col, lift=.35):
 
 def pagoda(m, g, c, s, floors=4):
     c = Vector(c)
-    m.box(c + W(0, 0, -.6 * s), (4.6 * s, 4.6 * s, 1.6 * s), "#6a6573")
+    m.box(c + W(0, 0, -.6 * s), (4.6 * s, 4.6 * s, 1.6 * s), "K#5a5652")
     z = .2 * s
     for i in range(floors):
         k = 1 - i * .15
         w = 3.2 * s * k
-        m.box(c + W(0, 0, z + .7 * s), (w, w, 1.4 * s), "#e2d3b5")
+        m.box(c + W(0, 0, z + .7 * s), (w, w, 1.4 * s), "C#cfc0a2")
         for sx in (-1, -.33, .33, 1):
             m.box(c + W(sx * w * .48, -w / 2 - .02, z + .7 * s), (.14 * s, .10 * s, 1.4 * s), RED)
         for sx in (-.65, 0, .65):
-            g.box(c + W(sx * w * .48, -w / 2 - .03, z + .72 * s), (w * .19, .05 * s, .62 * s), "#ffbe62")
+            g.box(c + W(sx * w * .48, -w / 2 - .03, z + .72 * s), (w * .19, .05 * s, .62 * s), "G#ffb050")
         m.box(c + W(0, 0, z + 1.38 * s), (w * 1.12, w * 1.12, .12 * s), RED2)
-        roof(m, c + W(0, 0, z + 1.42 * s), w * 1.75, w * 1.75, .85 * s, "#34485a", lift=.42 * s)
+        roof(m, c + W(0, 0, z + 1.42 * s), w * 1.75, w * 1.75, .85 * s, "X#27323a", lift=.42 * s)
         z += 1.95 * s * (1 - i * .03)
     m.loft([(c + W(0, 0, z), .10 * s, .10 * s, "x"), (c + W(0, 0, z + 1.9 * s), .03 * s, .03 * s, "x")], GOLD, n=8)
     for j in range(5):
@@ -311,83 +297,79 @@ def banner(m, c, h, col, sign):
         m.loft([(c + W(.45 + math.cos(a) * r * .5, -.16, h * .72 + math.sin(a) * r * .5), .085, .085, "x"), (c + W(.45 + math.cos(a) * r * .5, -.175, h * .72 + math.sin(a) * r * .5), .085, .085, "x")], sign, n=12)
 
 
+def ground(a, r):
+    """Height of the mountain top at angle a and distance r."""
+    back = max(0, math.sin(a))
+    t = (r - 9.9) / (5.6 + 8 * back)
+    if t < 0:
+        return -.62
+    p = Vector((math.cos(a) * r, math.sin(a) * r, 0))
+    return -.62 + .30 * noise.noise(p * .22) * min(1, t * 3) + .07 * noise.noise(p * .9) + (.3 * back * t if t < .7 else .21 * back) - max(0, t - .66) ** 1.5 * 38
+
+
 def cliffs(m):
     """The mountain top the platform stands on."""
-    N, J = 72, 9
-    grid = []
+    N, J, grid = 200, 34, []
     for j in range(J):
         t = j / (J - 1)
         row = []
         for k in range(N):
             a = math.tau * k / N
-            nz = noise.noise(Vector((math.cos(a) * 1.7, math.sin(a) * 1.7, t * 2.4)))
             back = max(0, math.sin(a))
-            r = lerp(9.9, 15.5 + 7 * back, t ** .8) + nz * 2.2 * t
-            z = -.62 + .28 * nz * min(1, t * 3) - max(0, t - .62) ** 1.5 * 34 + (.25 * back * t if t < .7 else 0)
-            row.append(m.vert(W(math.cos(a) * r, math.sin(a) * r, z), "x"))
+            r = 9.9 + (5.6 + 8 * back) * t ** .9
+            z = ground(a, r)
+            p = Vector((math.cos(a) * r, math.sin(a) * r, z))
+            if t > .6:  # broken rock face
+                d = 1.4 * noise.noise(p * .55) + .55 * noise.noise(p * 1.7) + .2 * noise.noise(p * 4)
+                p += Vector((math.cos(a), math.sin(a), .15)) * d * smooth((t - .6) / .2)
+            row.append(m.vert(p, "x"))
         grid.append(row)
     for j in range(J - 1):
         for k in range(N):
             t = j / (J - 2)
-            col = mix("#6e7a58", "#8a8a62", noise.noise(Vector((k * .5, j * .8, 3))) * .5 + .5) if t < .62 else mix("#5e5868", "#4a4557", t)
+            v = noise.noise(Vector((k * .21, j * .5, 3))) * .5 + .5
+            col = mix("N#4c4632", "N#6d6440", v) if t < .60 else mix("K#55504b", "K#37332f", min(1, t * 1.1 - .2 + v * .3))
             m.face((grid[j][k], grid[j][(k + 1) % N], grid[j + 1][(k + 1) % N], grid[j + 1][k]), col)
 
 
-def mountains(m):
-    rnd = random.Random(3)
-    for layer, (dist, h, col, snow) in enumerate(((46, 11, "#5a6684", .72), (74, 22, "#6f7da0", .60), (112, 40, "#8c9abd", .55))):
-        n = 90
-        base, top, mid = [], [], []
-        for i in range(n + 1):
-            a = lerp(-.55, math.pi + .55, i / n)
-            v = Vector((i * .16 + layer * 9, layer * 3.3, 0))
-            k = .50 + .75 * abs(noise.noise(v)) * 1.7 + .22 * noise.noise(v * 3.1) + .07 * noise.noise(v * 9)
-            k *= .45 + .55 * abs(math.cos(a)) ** .6 + (.25 if layer == 2 else 0)
-            z = h * max(.18, k)
-            p = W(math.cos(a) * dist, math.sin(a) * dist, 0)
-            base.append(m.vert(p + W(0, 0, -26), "x"))
-            mid.append(m.vert(p * .985 + W(0, 0, z * (snow + .10 * noise.noise(v * 6))), "x"))
-            top.append(m.vert(p + W(0, 0, z), "x"))
-        for i in range(n):
-            m.face((base[i], base[i + 1], mid[i + 1], mid[i]), mix(col, "#cdd6e8", .10 * layer))
-            m.face((mid[i], mid[i + 1], top[i + 1], top[i]), mix(col, "#f4f6ff", .30 + .12 * layer))
+MAPLE = (["F#a33a17", "F#c9641f", "F#7c2413"], ["F#b8481a", "F#d98a2b", "F#8f2c14"], ["F#c9641f", "F#e0a63a", "F#a33a17"])
 
 
 def arena():
-    m, g, far = Set(), Set(), Set()
+    m, L = Set(), Set()
     platform(m)
     torii(m, W(0, 11.6, -.45), 1.25)
     rope(m, W(0, 11.6, -.45), 1.25)
     for a in (28, 62, 118, 152, 200, 340):
         r = math.radians(a)
-        lantern(m, g, W(math.cos(r) * 9.55, math.sin(r) * 9.55, -.36), 1.15)
+        lantern(m, m, W(math.cos(r) * 9.55, math.sin(r) * 9.55, -.36), 1.15)
     for i in range(7):  # stair up to the gate
         m.box(W(0, 9.6 + i * .38, -.55 + i * .012), (4.4, .40, .5), mix(STONE, DARK, .2 + .1 * (i % 2)))
-    pagoda(m, g, W(15.5, 21, 0), 1.35)
-    pagoda(m, g, W(-20, 27, -.4), 1.0, 3)
-    tree(m, W(-8.6, 9.2, -.5), 5.4, 1, "#e0632f", "#f7b34a", .24)
-    tree(m, W(9.4, 9.0, -.5), 4.6, 2, "#d3492f", "#f09a3e", -.22)
-    tree(m, W(-13.4, 4.6, -.7), 5.0, 5, "#d9552c", "#f4a642", .15)
-    tree(m, W(13.6, 4.0, -.7), 5.6, 8, "#e87a33", "#fbc65c", -.12)
+    pagoda(m, m, W(15.5, 21, 0), 1.35)
+    pagoda(m, m, W(-20, 27, -.4), 1.0, 3)
+    for i, (x, f, h, lean) in enumerate(((-8.6, 9.6, 5.6, .24), (9.6, 9.4, 4.8, -.22), (-13.4, 4.6, 5.2, .15), (13.6, 4.0, 5.8, -.12))):
+        tree(m, L, W(x, f, -.55), h, i * 3 + 1, MAPLE[i % 3], lean)
     rnd = random.Random(11)
-    for i in range(22):
-        a = rnd.uniform(.15, math.pi - .15)
-        r = rnd.uniform(14.5, 21)
-        p = W(math.cos(a) * r, math.sin(a) * r, -.7)
+    for i in range(24):
+        a, r = rnd.uniform(.12, math.pi - .12), rnd.uniform(14.5, 20.5)
+        p = W(math.cos(a) * r, math.sin(a) * r, 0)
         if abs(p.x) < 3.4 or (p - W(15.5, 21, 0)).length < 6 or (p - W(-20, 27, 0)).length < 5:
             continue
-        pine(m, p, rnd.uniform(3.2, 6.2), i)
-    for i in range(30):
-        a = rnd.uniform(0, math.tau)
-        r = rnd.uniform(10.6, 15)
-        m.rock(W(math.cos(a) * r, math.sin(a) * r, -.62), rnd.uniform(.18, .85), mix("#767083", "#8d8794", rnd.random()), i)
-    for x, col, sg in ((-6.1, "#2f5f78", "#f0e4cb"), (5.2, "#a8322d", "#f3d58c")):
-        banner(m, W(x, 9.9, -.36), 4.4, col, sg)
-    for x, col, sg in ((-10.3, "#a8322d", "#f3d58c"), (9.4, "#2f5f78", "#f0e4cb")):
-        banner(m, W(x, 3.6, -.5), 4.0, col, sg)
+        p.z = ground(a, r)
+        pine(m, L, p, rnd.uniform(3.4, 6.8), i)
+    for i in range(46):
+        a, r = rnd.uniform(0, math.tau), rnd.uniform(10.5, 15)
+        if abs(math.cos(a) * r) < 2.6 and math.sin(a) > 0:
+            continue
+        m.rock(W(math.cos(a) * r, math.sin(a) * r, ground(a, r) + .02), rnd.uniform(.14, .80), mix("K#5f5a55", "K#7c766f", rnd.random()), i, n=18, m=12)
+    for x, f, h, col, sg in ((-6.1, 9.9, 4.4, "C#23404f", "C#d9ccb0"), (5.2, 9.9, 4.4, "C#7a221c", "C#d8b878"), (-10.3, 3.6, 4.0, "C#7a221c", "C#d8b878"), (9.4, 3.6, 4.0, "C#23404f", "C#d9ccb0")):
+        banner(m, W(x, f, -.45), h, col, sg)
     cliffs(m)
-    mountains(far)
-    return m, g, far
+    grass(L)
+    order = list(range(len(L.f)))  # shuffled, so that phones can draw only the first part
+    rnd.shuffle(order)
+    L.f, L.c = [L.f[i] for i in order], [L.c[i] for i in order]
+    return m, L
 
 
 def props():
@@ -402,8 +384,8 @@ def props():
         c = m.vert(W(0, q * .012, 0), "x")
         ring = [m.vert(W(x, q * .0015, z), "x") for x, z in pts]
         for i in range(16):
-            m.face((c, ring[i], ring[(i + 1) % 16]), "#dfe6ee" if (i // 2) % 2 else "#8c97a6")
-    m.loft([(W(0, -.015, 0), .024, .024, "x"), (W(0, .015, 0), .024, .024, "x")], "#39404c", n=10)
+            m.face((c, ring[i], ring[(i + 1) % 16]), "M#dfe6ee" if (i // 2) % 2 else "M#8c97a6")
+    m.loft([(W(0, -.015, 0), .024, .024, "x"), (W(0, .015, 0), .024, .024, "x")], "M#39404c", n=10)
     out["Shuriken"] = m
     m = Set()  # ice lance pointing up
     m.loft([(W(0, 0, -.62), .004, .004, "x"), (W(0, 0, -.35), .055, .055, "x"), (W(0, 0, .25), .090, .090, "x"), (W(0, 0, .82), .003, .003, "x")], ["#7fc4ee", "#b8ecff", "#f2fdff"], n=6)
@@ -420,11 +402,11 @@ def props():
     for i in range(7):
         t = i / 6
         rings.append((W(.10 * math.sin(t * 2.2), .16 * t * t, -.35 + 2.1 * t), .34 * (1 - t) ** .8 + .006, .28 * (1 - t) ** .8 + .006, "x"))
-    m.loft(rings, ["#5d4a3c", "#6d5747", "#7c6450", "#8c725c", "#a08569", "#c0a585"], n=7)
+    m.loft(rings, ["K#5d4a3c", "K#6d5747", "K#7c6450", "K#8c725c", "K#a08569", "K#c0a585"], n=7)
     for i in range(5):
         a = math.tau * i / 5 + .3
         b = W(math.cos(a) * .27, math.sin(a) * .23, -.25)
-        m.spike(b, b * 1.75 + W(0, 0, 1.0 + rnd.uniform(-.25, .3)), .13, "x", mix("#5d4a3c", "#8c725c", rnd.random()), thick=.9, n=5, segs=3)
+        m.spike(b, b * 1.75 + W(0, 0, 1.0 + rnd.uniform(-.25, .3)), .13, "x", mix("K#5d4a3c", "K#8c725c", rnd.random()), thick=.9, n=5, segs=3)
     out["StoneFang"] = m
     m = Set()  # wyrm head, looking along -Y
     A, B, C2 = "#1f86c9", "#5cc3ee", "#e9fbff"
@@ -466,40 +448,62 @@ def props():
                 f = (ids[i][k], ids[i][k + 1], ids[i + 1][k + 1], ids[i + 1][k])
                 m.face(f if not off else tuple(reversed(f)), mix("#2a0f3d", "#c24fd6", (i / 8) ** 1.5) if not off else mix("#150722", "#5a1c78", i / 8))
     out["Petal"] = m
+    m = Set()  # sword pointing up, grip at the origin
+    m.loft([(W(0, .10 * (i / 8) ** 2, .03 + 1.0 * i / 8), .010 if i < 8 else .002, (.042 - .008 * i / 8) if i < 8 else .003, "x") for i in range(9)], ["M#c9d4e2"] * 6 + ["M#f4f8ff"] * 2, n=6)
+    m.loft([(W(0, 0, 0), .075, .085, "x"), (W(0, 0, .03), .075, .085, "x")], GOLD, n=12)
+    m.loft([(W(0, 0, -.30), .024, .030, "x"), (W(0, 0, 0), .022, .028, "x")], "L#5a1a14", n=8)
+    m.loft([(W(0, 0, -.33), .028, .034, "x"), (W(0, 0, -.30), .028, .034, "x")], GOLD, n=8)
+    out["Blade"] = m
+    m = Set()
+    m.rock(W(0, 0, 0), .5, "K#4a332a", 4, squash=.95, n=14, m=10)
+    out["Meteor"] = m
+    m = Set()  # stone fist on a forearm that stands on the origin, fingers toward +X
+    R1, R2 = "K#6f6a64", "K#918a82"
+    for i in range(6):
+        m.rock(W(.05 * math.sin(i * 2.1), .05 * math.cos(i * 1.7), -.3 + i * .55), .62 + .05 * math.sin(i * 3), mix(R1, "K#4b4744", .2 * (i % 3)), 20 + i, squash=.75, n=9, m=6)
+    m.lathe([(.80, 2.55), (.86, 2.66), (.86, 2.84), (.80, 2.95)], [GOLD, GOLD, GOLD], n=20)
+    m.box(W(-.05, 0, 3.55), (1.05, 1.50, 1.20), R1, taper=.92)
+    for i in range(4):
+        f = -.555 + i * .37
+        h = (.04, .10, .08, .0)[i]
+        m.box(W(.36, f, 4.20 + h), (.95, .33, .40), R2, taper=.86)
+        m.box(W(.78, f, 3.68 + h), (.42, .33, .92), mix(R1, R2, .6), taper=.95)
+        m.box(W(.45, f, 3.18), (.62, .31, .26), R1)
+    m.box(W(1.02, -.10, 3.22), (.30, 1.15, .36), R2, yaw=.14, taper=.9)
+    out["Fist"] = m
+    m = Set()  # hawk body, looking along -Y; the wing is separate so it can flap
+    H1, H2, H3 = "#4f86ff", "#a9cbff", "#ffffff"
+    m.ball(W(0, 0, 0), (.24, .62, .22), "x", lambda j, k: H2 if j < 5 else H1, n=14, m=10)
+    m.ball(W(0, -.62, .12), (.17, .22, .165), "x", H3, n=12, m=8)
+    m.spike(W(0, -.78, .13), W(0, -1.10, -.02), .085, "x", "#ffd25e", bend=W(0, -.02, .08), thick=1, n=7, segs=5)
+    for q in (1, -1):
+        m.ball(W(q * .115, -.72, .175), (.03, .04, .03), "x", "#10204a", n=7, m=5)
+        m.spike(W(q * .06, -.55, .26), W(q * .16, -.05, .40), .06, "x", H2, thick=.4, n=5)
+        m.spike(W(q * .10, .05, -.16), W(q * .14, .10, -.52), .045, "x", "#ffd25e", thick=1, n=5, segs=3)
+    for i in range(7):
+        a = (i - 3) * .17
+        m.spike(W(a * .25, .45, .02), W(math.sin(a) * 1.25, .55 + math.cos(a) * 1.05, .02 - abs(a) * .1), .10, "x", H3 if i % 2 else H2, thick=.18, n=5, segs=4)
+    out["Hawk"] = m
+    m = Set()
+    m.loft([(W(.08, -.10, .06), .12, .10, "x"), (W(.80, -.34, .16), .10, .08, "x"), (W(1.70, -.22, .12), .06, .05, "x"), (W(2.05, -.05, .08), .02, .02, "x")], H3, n=8, hint=W(0, 0, 1))
+    for r, n, ln, col, w in ((0, 15, 1.25, H1, .115), (1, 12, .78, H2, .11), (2, 10, .42, H3, .10)):
+        for i in range(n):
+            t = i / (n - 1)
+            b = W(lerp(.12, 1.95, t), -.10 - .22 * math.sin(t * math.pi * .8) , .06 + .10 * math.sin(t * 2.6) + r * .025)
+            m.spike(b, b + W(lerp(.02, 1.05, t ** 2) * ln, lerp(.80, .62, t) * ln * (1 + .25 * math.sin(t * 3)), -.04), w, "x", col, thick=.14, n=5, segs=4)
+    out["HawkWing"] = m
     return out
-
-
-def export(path):
-    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_animations=False, export_yup=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False)
-    print("WROTE", os.path.basename(path), os.path.getsize(path) // 1024, "KB")
 
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]
     out = os.path.abspath(args[0])
     os.makedirs(out, exist_ok=True)
+    if "props" not in args:
+        clear()
+        m, L = arena()
+        parts = [bake(m, "Set", rays=26, reach=2.4, skinned=False), bake(L, "Leaves", skinned=False, ao=False)]
+        print("ARENA", [len(p["idx"]) // 3 for p in parts], write(os.path.join(out, "arena.bin"), parts) // 1024, "KB")
     clear()
-    m, g, far = arena()
-    m.finish("Set", material("Paint"), ao=occlusion(m))
-    g.finish("Glow", material("Glow"))
-    far.finish("Far", material("Far"))
-    print("ARENA", len(m.f), "faces")
-    export(os.path.join(out, "arena.glb"))
-    if len(args) > 1:
-        sc = bpy.context.scene
-        sc.render.engine = "BLENDER_WORKBENCH"
-        sh = sc.display.shading
-        sh.light, sh.color_type = "STUDIO", "VERTEX"
-        sc.view_settings.view_transform = "Standard"
-        w = bpy.data.worlds.new("w"); w.color = (.55, .62, .75); sc.world = w
-        cam = bpy.data.cameras.new("c"); cam.lens = 32; cam.clip_end = 400
-        co = bpy.data.objects.new("c", cam); sc.collection.objects.link(co); sc.camera = co
-        co.location = (0, -10.5, 2.5)
-        co.rotation_euler = (Vector((0, 6, 2.4)) - co.location).to_track_quat("-Z", "Y").to_euler()
-        sc.render.resolution_x, sc.render.resolution_y = 1280, 620
-        sc.render.filepath = os.path.abspath(args[1])
-        bpy.ops.render.render(write_still=True)
-    clear()
-    for name, p in props().items():
-        p.finish(name, material("Paint"), flat=name in ("IceLance", "StoneFang", "Shuriken"))
-    export(os.path.join(out, "props.glb"))
+    parts = [bake(p, name, skinned=False, ao=False) for name, p in props().items()]
+    print("PROPS", write(os.path.join(out, "props.bin"), parts) // 1024, "KB")

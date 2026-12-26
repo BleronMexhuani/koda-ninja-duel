@@ -61,8 +61,9 @@ func New(st *store.Store, cfg Config, static fs.FS, log *slog.Logger) *Server {
 	m.HandleFunc("GET /api/battles/active", s.auth(s.activeBattle))
 	m.HandleFunc("POST /api/battles/{id}/turn", s.auth(s.turn))
 	m.HandleFunc("POST /api/battles/{id}/forfeit", s.auth(s.forfeit))
-	m.HandleFunc("POST /api/skins/{id}/buy", s.auth(s.buySkin))
-	m.HandleFunc("POST /api/skins/{id}/wear", s.auth(s.wearSkin))
+	m.HandleFunc("POST /api/wardrobe/{id}/buy", s.auth(s.buyItem))
+	m.HandleFunc("PUT /api/look", s.auth(s.setLook))
+	m.HandleFunc("POST /api/claim", s.auth(s.claim))
 	m.HandleFunc("POST /api/arena/enter", s.auth(s.arenaEnter))
 	m.HandleFunc("POST /api/arena/start", s.auth(s.arenaStart))
 	m.HandleFunc("POST /api/arena/switch", s.auth(s.arenaSwitch))
@@ -72,11 +73,7 @@ func New(st *store.Store, cfg Config, static fs.FS, log *slog.Logger) *Server {
 	m.HandleFunc("GET /api/leaderboard", s.auth(s.leaderboard))
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeErr(w, http.StatusNotFound, "no such endpoint") })
 
-	files := http.FileServerFS(static)
-	m.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-cache")
-		files.ServeHTTP(w, r)
-	}))
+	m.Handle("/", newFiles(static))
 	return s
 }
 

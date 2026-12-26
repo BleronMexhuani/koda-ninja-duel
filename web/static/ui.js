@@ -1,0 +1,59 @@
+// Small helpers shared by the hub and the battle screen.
+export const $ = id => document.getElementById(id);
+export const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids) if (k != null) e.append(k); return e; };
+export const btn = (cls, label, fn) => { const b = el("button", cls, label); b.type = "button"; if (fn) b.addEventListener("click", fn); return b; };
+export const img = (src, cls = "") => { const i = el("img", cls); i.src = src; i.alt = ""; i.loading = "lazy"; i.decoding = "async"; i.draggable = false; return i; };
+export const roman = n => ["", "I", "II", "III"][n] || String(n);
+export const num = n => n.toLocaleString("en-US");
+export const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+export const coin = (kind, n) => el("span", "cash " + kind, el("i"), el("b", "", num(n)), el("span", "sr", kind === "ryo" ? " ryo" : " tokens"));
+export const price = t => (t.tokens ? coin("tokens", t.tokens) : coin("ryo", t.price));
+
+export async function api(method, path, body) {
+  const opts = { method, credentials: "same-origin", headers: {} };
+  if (method !== "GET") { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body ?? {}); }
+  let res;
+  try { res = await fetch(path, opts); } catch { throw new Error("Can't reach the server. Check your connection and try again."); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(data.error || `Request failed (${res.status})`); e.status = res.status; throw e; }
+  return data;
+}
+
+let toastT = 0;
+export function toast(text, bad = false) { const t = $("toast"); t.textContent = text; t.className = "toast show" + (bad ? " bad" : ""); clearTimeout(toastT); toastT = setTimeout(() => { t.className = "toast"; }, bad ? 5200 : 3200); }
+export const fail = e => toast(e.message, true);
+export const show = view => { document.body.dataset.view = view; };
+export const phone = () => innerWidth < 760 || innerHeight > innerWidth * 1.05;
+
+/* ---------- what everything is called ---------- */
+export const S = { me: null, fight: null, room: null };
+export const NATURES = ["fire", "wind", "storm", "earth", "water"]; // each beats the next
+export const ELEMENT = { fire: "Fire", wind: "Wind", storm: "Storm", earth: "Earth", water: "Water", steel: "Steel", spirit: "Spirit", void: "Void", illusion: "Illusion" };
+export const GLYPH = { steel: "鋼", fire: "火", wind: "風", storm: "雷", water: "水", earth: "土", spirit: "心", void: "虚", illusion: "幻" };
+export const edge = (attack, stance) => { const a = NATURES.indexOf(attack), d = NATURES.indexOf(stance); return a < 0 || d < 0 ? 0 : (a + 1) % 5 === d ? 1 : (d + 1) % 5 === a ? -1 : 0; };
+export const tech = id => (S.me && S.me.allTechniques[id]) || { id, name: id, cost: 0, gain: 0, element: "steel", effects: [] };
+export const cond = id => (S.me && S.me.conditions[id]) || { name: id, good: false, text: "" };
+export function comboFor(t, status) {
+  if (!t.hits || !status) return "";
+  if (status.freeze && (t.element === "steel" || t.element === "earth")) return "Shatter";
+  if (status.wet && t.element === "storm") return "Conduct"; if (status.poison && t.element === "fire") return "Blast";
+  if (status.burn && t.element === "wind") return "Wildfire"; if (status.burn && t.element === "water") return "Steam"; return "";
+}
+export const COMBO_TEXT = { Shatter: "Half as much damage again.", Conduct: "25% more damage, and it may stun.", Blast: "The poison explodes.", Wildfire: "10% more damage, and the fire spreads.", Steam: "Puts the fire out and blinds." };
+
+// What a technique does, as short facts
+export function facts(t, rank = 1) {
+  const k = 1 + .12 * (rank - 1), n = x => Math.round(x * k), out = [];
+  if (t.lo) out.push(["dmg", t.hits > 1 ? `${t.hits} × ${n(t.lo)}–${n(t.hi)} damage` : `${n(t.lo)}–${n(t.hi)} damage`]);
+  if (t.heal) out.push(["good", `Heals ${n(t.heal)}`]);
+  for (const e of t.effects || []) { const c = cond(e.id); out.push([e.self ? "good" : "bad", `${c.name}${e.turns > 1 ? ` ${e.turns} turns` : ""}${e.chance ? `, ${Math.round(e.chance * 100)}%` : ""}`, c.text]); }
+  if (t.leech) out.push(["good", `Heals you for ${Math.round(t.leech * 100)}% of the damage`]);
+  if (t.drain) out.push(["", `Drains ${t.drain} energy`]); if (t.cleanse) out.push(["good", "Clears conditions"]);
+  if (t.area === "enemies") out.push(["", "Hits every opponent"]); if (t.area === "team") out.push(["", "Reaches your whole team"]);
+  if (t.shatter) out.push(["", "Breaks a guard"]); if (t.pierce === "full") out.push(["", "Ignores guard"]); if (t.pierce === "half") out.push(["", "Slips past most of a guard"]);
+  if (t.sure) out.push(["", "Can't be dodged"]); if (t.interrupt) out.push(["", "Breaks a gathering storm"]); if (t.blood) out.push(["bad", `Costs ${t.blood} of your health`]);
+  if (t.id === "strike" && S.me) { const w = S.me.wardrobe.find(i => i.kind === "weapon" && i.part === S.me.player.look.weapon); if (w) out.push(["", w.text.replace(/^Strike /, "With your weapon it ")]); }
+  return out;
+}
+export const energyText = t => (t.cost ? `${t.cost} energy` : t.gain ? `+${t.gain} energy` : "Free");
+export const waitText = t => (t.cooldown ? `Rests ${plural(t.cooldown, "turn")}` : "");

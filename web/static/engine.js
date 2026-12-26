@@ -1,117 +1,45 @@
 // Koda's 3D battle renderer. The server decides every outcome and sends events;
-// this file stages them with the Blender-made cast in art/.
+// this file stages them with the people, clothes and places made in Blender (art/).
 import * as THREE from "./vendor/three.module.js";
 import { GLTFLoader } from "./vendor/GLTFLoader.js";
 import { clone as cloneSkinned } from "./vendor/SkeletonUtils.js";
 import { EffectComposer } from "./vendor/EffectComposer.js";
 import { RenderPass } from "./vendor/RenderPass.js";
+import { ShaderPass } from "./vendor/ShaderPass.js";
 import { UnrealBloomPass } from "./vendor/UnrealBloomPass.js";
 import { OutputPass } from "./vendor/OutputPass.js";
-import { Effects, NOISE, rnd, pick, clamp, smooth, easeOut, easeIn, v3, col, TAU } from "./fx.js";
+import { Effects, rnd, pick, clamp, smooth, easeOut, easeIn, v3, col, TAU } from "./fx.js";
+import { fullLook, FEMALE, STAVES, dress, loadLook, part, quality as parts, surfaceMaterial } from "./look.js";
+import * as World from "./world.js";
 import { MOVES } from "./moves.js";
 import { sfx, isMuted, setMuted } from "./sfx.js";
 
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ABORT = Symbol("abort");
-const LOOK = { // glow colours per character
-  koda: ["#ffcf6b", "#ff8a3a"], bandit: ["#ff9a5c", "#b4392b"], kunoichi: ["#8fe3dc", "#3d9a96"],
-  acolyte: ["#a8d8ff", "#4f7fc0"], varga: ["#c79bff", "#7a4fd1"], ikaru: ["#ffe08a", "#58b8ff"],
-};
-const SCALE = { koda: 1, bandit: 1.07, kunoichi: .96, acolyte: 1.02, varga: 1.09, ikaru: 1.12 };
+const SCALE = { onimaru: 1.1, varga: 1.04, ikaru: 1.05, bandit: 1.05, kuro: 1.03 };
+// The colour of a fighter's chakra follows the eyes
+const glowOf = eyes => { const h = {}, c = new THREE.Color(eyes); c.getHSL(h); const s = clamp(h.s * 1.5, .35, .95); return ["#" + new THREE.Color().setHSL(h.h, s, .70).getHexString(), "#" + new THREE.Color().setHSL((h.h + .97) % 1, s, .50).getHexString()]; };
 
 /* ---------- global state ---------- */
 const G = { time: 0, scale: 1, hold: 0, slow: 0, shake: 0, epoch: 0, timers: [], dim: 0, dimT: 0, active: null };
-let renderer, scene, camera, composer, bloom, fx, sun, hemi, sky, clouds, stormLight, canvas, wrap, overlay, bars, titleEl, flashEl, bannerEl;
-let assets = null, loading = null, running = false, last = 0, theme = null, myTeam = "p", mode = "none";
-let fighters = [], selectable = null, hovered = null, target = null, targetRing = null, quality = 2, slowFrames = 0, frames = 0;
-let hooks = { hud() {}, log() {}, moveName: x => x, acting() {}, target() {} };
+let renderer, scene, camera, composer, bloom, warp, ink, fx, canvas, wrap, overlay, bars, titleEl, flashEl, bannerEl;
+let assets = null, loading = null, running = false, last = 0, myTeam = "p", mode = "none";
+let fighters = [], selectable = null, hovered = null, target = null, targetRing = null, quality = 3, slowFrames = 0, frames = 0, inset = { top: 0, bottom: 0, left: 0, right: 0, now: 0, side: 0 }, home = "dusk";
+let hooks = { hud() {}, log() {}, moveName: x => x, condition: x => ({ name: x, good: false }), acting() {}, target() {} };
 
 /* ---------- loading ---------- */
-const CAST = Object.keys(LOOK);
 function load(onProgress = () => {}) {
   if (loading) return loading;
-  const L = new GLTFLoader(), names = [...CAST, "anims", "arena", "props"]; let done = 0;
-  loading = Promise.all(names.map(n => L.loadAsync(`models/${n}.glb`).then(g => { onProgress(++done / names.length); return [n, g]; }))).then(list => {
-    const m = Object.fromEntries(list);
-    assets = { cast: {}, clips: {}, props: {} };
-    for (const n of CAST) assets.cast[n] = m[n].scene;
-    for (const c of m.anims.animations) assets.clips[c.name] = c;
-    m.props.scene.traverse(o => { if (o.isMesh) assets.props[o.name] = o; });
-    buildWorld(m.arena.scene);
+  let done = 0; const step = p => p.then(x => { onProgress(++done / 4); return x; });
+  loading = Promise.all([step(new GLTFLoader().loadAsync("models/anims.glb")), step(part("props")), step(World.build()), step(World.setTheme(home))]).then(([anims, props]) => {
+    assets = { rig: anims.scene, clips: {}, props: {} };
+    for (const c of anims.animations) { c.tracks = c.tracks.filter(t => !t.name.endsWith(".position") || t.name.startsWith("hips")); assets.clips[c.name] = c; }
+    for (const g of props.userData.all) assets.props[g.name] = g;
+    targetRing = new THREE.Mesh(new THREE.RingGeometry(.60, .68, 64), new THREE.MeshBasicMaterial({ color: "#ff5a4a", transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    targetRing.rotation.x = -Math.PI / 2; targetRing.position.y = .04; targetRing.visible = false; scene.add(targetRing); World.detail(quality);
   });
   loading.catch(() => { loading = null; });
   return loading;
-}
-
-/* ---------- materials ---------- */
-const ramp = (() => { const d = new Uint8Array([92, 92, 150, 226, 255, 255].flatMap(v => [v, v, v, 255])); const t = new THREE.DataTexture(d, 6, 1); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
-function toon(rim = "#ffffff") {
-  const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: ramp });
-  m.userData.rim = { value: col(rim).clone() }; m.userData.rimK = { value: .55 }; m.userData.flash = { value: new THREE.Color(0, 0, 0) };
-  m.onBeforeCompile = s => {
-    s.uniforms.uRim = m.userData.rim; s.uniforms.uRimK = m.userData.rimK; s.uniforms.uFlash = m.userData.flash;
-    s.fragmentShader = "uniform vec3 uRim; uniform float uRimK; uniform vec3 uFlash;\n" + s.fragmentShader.replace("#include <opaque_fragment>",
-      `float rimF = 1.0 - max(dot(normalize(vViewPosition), normalize(normal)), 0.0);
-       outgoingLight += uRim * smoothstep(.62, .78, rimF) * uRimK * (.35 + .65 * smoothstep(-.2, .8, normal.y));
-       outgoingLight += uFlash; 
-       #include <opaque_fragment>`);
-  };
-  return m;
-}
-function ink(width = .011) {
-  const m = new THREE.MeshBasicMaterial({ color: "#120b14", side: THREE.BackSide });
-  m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace("#include <begin_vertex>", `vec3 transformed = position + normal * ${width.toFixed(4)};`); };
-  return m;
-}
-const inkMat = ink();
-
-/* ---------- world ---------- */
-const THEMES = {
-  dusk: { top: "#26345f", mid: "#d9785a", low: "#ffcf8f", fog: "#b98a86", sun: "#ffd0a0", sunI: 3.0, hemiA: "#a9b4e6", hemiB: "#6b4a4a", hemiI: 1.5, sunPos: [-9, 9, 9], disc: "#ffe0ae", discPos: [-.35, .13, -1], cloud: "#f3b79c", leaves: ["#e0632f", "#f7b34a", "#d3492f"] },
-  day: { top: "#3f78c4", mid: "#9ccbef", low: "#e9f4fb", fog: "#b5cfe2", sun: "#fff3da", sunI: 3.3, hemiA: "#cfe4ff", hemiB: "#7a7466", hemiI: 1.6, sunPos: [-7, 13, 8], disc: "#fffbe8", discPos: [.4, .42, -1], cloud: "#ffffff", leaves: ["#e0632f", "#f7b34a", "#f4cf6a"] },
-  night: { top: "#070b20", mid: "#1c2a58", low: "#4a5f96", fog: "#2a3863", sun: "#a9c4ff", sunI: 2.5, hemiA: "#6f86c8", hemiB: "#2a2640", hemiI: 1.45, sunPos: [8, 11, 7], disc: "#eef3ff", discPos: [.38, .30, -1], cloud: "#7f93c9", leaves: ["#c2532f", "#d99a4a"], stars: 1 },
-  storm: { top: "#141624", mid: "#3a3c5a", low: "#77708f", fog: "#474861", sun: "#c4c6ff", sunI: 2.5, hemiA: "#8f93c4", hemiB: "#3a3448", hemiI: 1.6, sunPos: [6, 12, 8], disc: "#000000", discPos: [0, -1, 0], cloud: "#8b88a8", leaves: ["#a8452c"], rain: 1 },
-};
-const SKY_FRAG = NOISE + `uniform vec3 uTop, uMid, uLow, uDisc, uDir, uCloud; uniform float uT, uStars, uDim, uBolt; varying vec3 vD;
-void main(){ vec3 d = normalize(vD); float h = d.y; vec3 c = mix(uLow, uMid, smoothstep(-.02, .16, h)); c = mix(c, uTop, smoothstep(.12, .62, h));
- float a = dot(d, normalize(uDir)); c += uDisc * (smoothstep(.9965, .9972, a) * 1.6 + pow(max(a, 0.), 60.) * .45 + pow(max(a, 0.), 8.) * .16);
- vec2 q = d.xz / max(.08, h + .10); float n = sn(vec3(q * .55 + vec2(uT * .012, 0.), 1.)) + .5 * sn(vec3(q * 1.4 + vec2(uT * .02, 3.), 2.)); 
- float cl = smoothstep(.02, .55, n) * smoothstep(.03, .22, h); c = mix(c, mix(uCloud, uMid, .25), cl * .55); c += uCloud * uBolt * cl;
- if (uStars > .5) { vec3 g = floor(d * 170.); float s = fract(sin(dot(g, vec3(12.9, 78.2, 37.7))) * 43758.5); c += vec3(.9, .95, 1.) * step(.994, s) * smoothstep(.30, .06, length(fract(d * 170.) - .5)) * smoothstep(.1, .4, h) * (1. - cl) * (.6 + .4 * sin(uT * 2. + s * 900.)); }
- gl_FragColor = vec4(c * (1. - uDim * .72), 1.); }`;
-const SEA_FRAG = NOISE + `uniform vec3 uCloud, uFog; uniform float uT, uDim; varying vec2 vP;
-void main(){ float r = length(vP); float n = sn(vec3(vP * .06 + vec2(uT * .02, 0.), uT * .03)) + .55 * sn(vec3(vP * .15 - vec2(uT * .03, 0.), 4.)); float a = smoothstep(-.35, .45, n) * smoothstep(12., 24., r) * smoothstep(150., 80., r);
- vec3 c = mix(uFog, uCloud, smoothstep(-.2, .7, n)); gl_FragColor = vec4(c * (1. - uDim * .6), a * .92); }`;
-const shared = { uT: { value: 0 }, uDim: { value: 0 }, uBolt: { value: 0 } };
-
-function buildWorld(arena) {
-  const C = () => ({ value: new THREE.Color() });
-  sky = new THREE.Mesh(new THREE.SphereGeometry(320, 40, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: "varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: SKY_FRAG,
-    uniforms: { ...shared, uTop: C(), uMid: C(), uLow: C(), uDisc: C(), uCloud: C(), uDir: { value: v3(0, 1, 0) }, uStars: { value: 0 } } }));
-  sky.renderOrder = -10; scene.add(sky);
-  clouds = [-7.5, -11].map((y, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: "varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: SEA_FRAG, uniforms: { ...shared, uCloud: C(), uFog: C() } }));
-    m.rotation.x = -Math.PI / 2; m.rotation.z = i * 1.3; m.position.y = y; m.renderOrder = -5 + i; scene.add(m); return m; });
-  arena.traverse(o => {
-    if (!o.isMesh) return;
-    if (o.name.startsWith("Glow")) o.material = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(2.1, 1.7, 1.3) });
-    else if (o.name.startsWith("Far")) o.material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    else { o.material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); o.receiveShadow = true; o.castShadow = true; }
-    if (o.name.startsWith("Far")) o.userData.far = true;
-  });
-  scene.add(arena); arena.name = "arena";
-  for (const [x, z] of [[8.4, -4.5], [-8.4, -4.5], [4.5, -8.4], [-4.5, -8.4]]) { const l = new THREE.PointLight("#ffb45e", 9, 8, 1.7); l.position.set(x, 1.3, z); l.name = "lamp"; scene.add(l); }
-  targetRing = new THREE.Mesh(new THREE.RingGeometry(.62, .74, 48), new THREE.MeshBasicMaterial({ color: "#ff6a4a", transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-  targetRing.rotation.x = -Math.PI / 2; targetRing.position.y = .04; targetRing.visible = false; scene.add(targetRing);
-  setTheme("dusk");
-}
-function setTheme(name) {
-  if (!sky) { theme = name; return; }
-  const T = THEMES[name] || THEMES.dusk; theme = T; const u = sky.material.uniforms;
-  u.uTop.value.set(T.top); u.uMid.value.set(T.mid); u.uLow.value.set(T.low); u.uDisc.value.set(T.disc); u.uCloud.value.set(T.cloud); u.uDir.value.set(...T.discPos).normalize(); u.uStars.value = T.stars || 0;
-  for (const c of clouds) { c.material.uniforms.uCloud.value.set(T.cloud); c.material.uniforms.uFog.value.set(T.fog); }
-  scene.fog = new THREE.Fog(T.fog, 16, 135);
-  sun.color.set(T.sun); sun.userData.i = T.sunI; sun.position.set(...T.sunPos); hemi.color.set(T.hemiA); hemi.groundColor.set(T.hemiB); hemi.userData.i = T.hemiI;
-  scene.traverse(o => { if (o.name === "lamp") o.userData.i = name === "day" ? 3 : 10; });
 }
 
 /* ---------- time ---------- */
@@ -120,98 +48,137 @@ const gate = async p => { const ep = G.epoch, r = await p; if (ep !== G.epoch) t
 const shake = v => { if (!REDUCED) G.shake = Math.max(G.shake, v); };
 const hitstop = s => { G.hold = Math.max(G.hold, REDUCED ? 0 : s); };
 const slowmo = s => { G.slow = Math.max(G.slow, s); };
+// Speed lines around a point, and at most one stark drawn frame a second on the hardest hits
+function lines(at, k = 1) { if (REDUCED) k *= .35; G.aim = at.clone(); G.lines = Math.max(G.lines || 0, k); }
+function impact(at, k = 1) { lines(at, k); if (!REDUCED && G.time - (G.inkAt ?? -9) > 1.1) { G.inkAt = G.time; G.ink = .085; } }
 function flash(c, a = .5) { if (REDUCED) a *= .3; flashEl.style.transition = "none"; flashEl.style.background = c; flashEl.style.opacity = a; void flashEl.offsetWidth; flashEl.style.transition = "opacity .35s ease-out"; flashEl.style.opacity = 0; }
 
 /* ---------- fighters ---------- */
 const TAILS = [["tailA", 5], ["tailB", 4]];
+const STAFF = { idle: "m_idle", run: "m_glide", seal: "m_raise", cast: "m_cast", summon: "m_raise", crush: "m_cast", throw: "m_cast", slash: "m_swing", slam: "m_swing", punch: "m_swing", guard: "m_guard", block: "m_guard", backflip: "m_glide" };
+const LOOPS = new Set(["seal", "m_raise", "m_cast", "m_glide", "run", "guard", "m_guard", "idle", "m_idle"]);
 const tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion(), tmpV = v3(), tmpV2 = v3();
 class Fighter {
   constructor(d, home, dir) {
-    Object.assign(this, { side: d.side, team: d.team || d.side, name: d.name, title: d.title || "", palette: assets.cast[d.palette] ? d.palette : "koda" });
+    Object.assign(this, { side: d.side, team: d.team || d.side, kind: d.kind, name: d.name, title: d.title || "", wears: fullLook(d.look) });
     this.sync(d); this.moves = d.moves || []; this.maxHp = d.maxHp;
-    this.look = { glow: LOOK[this.palette][0], glow2: LOOK[this.palette][1] };
-    this.home = home; this.dir = dir; this.scale = SCALE[this.palette];
-    this.root = new THREE.Group(); this.root.position.copy(home); this.yaw = this.yawT = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-    this.model = cloneSkinned(assets.cast[this.palette]); this.model.scale.setScalar(this.scale); this.root.add(this.model);
-    this.mat = toon(this.look.glow); this.bones = {}; this.staff = null; this.outlines = [];
-    const meshes = []; this.model.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); if (o.isBone) this.bones[o.name] = o; });
-    for (const m of meshes) {
-      m.material = this.mat; m.castShadow = true; m.frustumCulled = false;
-      const o = new THREE.SkinnedMesh(m.geometry, inkMat); o.bind(m.skeleton, m.bindMatrix); o.frustumCulled = false; m.parent.add(o); this.outlines.push(o);
-      if (m.name.startsWith("Staff")) this.staff = [m, o];
-    }
-    this.rest = {}; for (const n in this.bones) this.rest[n] = this.bones[n].quaternion.clone();
-    this.mixer = new THREE.AnimationMixer(this.model); this.acts = {}; this.cur = null; this.once = null; this.flash = 0; this.flashC = new THREE.Color("#ffffff"); this.alpha = 1; this.auraT = 0; this.air = 0;
-    this.chains = TAILS.map(([n, k]) => ({ n, k, pts: null }));
-    scene.add(this.root); this.idle(0);
+    const g = glowOf(this.wears.eyes); this.look = { glow: g[0], glow2: g[1] };
+    this.home = home; this.dir = dir; this.scale = (SCALE[d.kind] || 1) * (FEMALE.has(this.wears.face) ? .965 : 1);
+    this.root = new THREE.Group(); this.root.position.copy(home); this.yaw = this.yawT = dir > 0 ? Math.PI / 2 : -Math.PI / 2; this.root.visible = false;
+    this.flash = 0; this.flashC = new THREE.Color("#ffffff"); this.auraT = 0; this.once = null; this.cur = null; this.fear = 0; this.gone = 0; this.frost = 0; this.stone = 0; this.burnt = 0;
+    this.chains = TAILS.map(([n, k]) => ({ n, k, pts: null })); this.acts = {}; scene.add(this.root);
+    const ep = G.epoch; this.ready = this.build().then(() => { if (ep !== G.epoch) this.dispose(); });
   }
-  sync(s) { this.hp = s.hp; this.energy = s.energy; this.status = { burn: 0, ...s.status }; this.cooldowns = { ...(s.cooldowns || {}) }; }
-  get monk() { return !!this.staff; }
+  async build() {
+    this.mat = surfaceMaterial({ scale: 13 }); const d = this.doll = await dress(assets.rig, this.wears, cloneSkinned, this.mat);
+    this.model = d.root; this.model.scale.setScalar(this.scale); this.root.add(this.model); this.bones = d.bones; this.u = this.mat.userData.u; this.u.uRim.value.set(this.look.glow); this.arm(this.monk);
+    this.rest = {}; for (const [n, k] of TAILS) for (let i = 1; i <= k; i++) if (this.bones[n + i]) this.rest[n + i] = this.bones[n + i].quaternion.clone();
+    this.mixer = new THREE.AnimationMixer(this.model); this.idle(0); this.root.visible = true; if (this.status.guard) this.raiseWard();
+  }
+  sync(s) { this.hp = s.hp; this.energy = s.energy; this.stance = s.stance || ""; this.status = { ...s.status }; this.cooldowns = { ...(s.cooldowns || {}) }; }
+  get monk() { return STAVES.has(this.wears.weapon); }
   get pos() { return this.root.position; }
-  bone(n, out = v3()) { return this.bones[n].getWorldPosition(out); }
+  arm(v) { this.armed = v; if (!this.doll) return; const on = v || this.monk; for (const m of this.doll.held) m.visible = on; for (const m of this.doll.worn) m.visible = !on; }
+  bone(n, out = v3()) { return this.doll ? this.bones[n].getWorldPosition(out) : out.copy(this.pos).setY(1.1); }
   chest() { return this.bone("chest").add(tmpV.set(0, .16 * this.scale, 0)); }
-  head() { return this.bone("head").add(tmpV.set(0, .22 * this.scale, 0)); }
+  head() { return this.bone("head").add(tmpV.set(0, .20 * this.scale, 0)); }
   hand(s = "R") { return this.bone("fing" + s); }
-  staffTip() { const b = this.bones.staff; return b.localToWorld(v3(0, .95, 0)); }
+  staffTip() { return this.monk && this.doll ? this.bones.staff.localToWorld(v3(0, .92, 0)) : this.hand(); }
+  still() { return this.status.freeze || this.status.stun || this.status.sleep; }
   baseClip() {
     if (this.hp <= 0) return "ko";
-    if (this.status.stun) return "stun";
+    if (this.still()) return "stun";
     if (this.status.charging) return "m_raise";
     if (this.status.guard) return this.monk ? "m_guard" : "guard";
     return this.monk ? "m_idle" : "idle";
   }
-  showStaff(v) { if (this.staff) for (const m of this.staff) m.visible = v; }
   play(name, { fade = .1, rate = 1, loop = false, from = 0, hold = false } = {}) {
-    const clip = assets.clips[name]; if (!clip) return Promise.resolve();
+    if (this.monk && STAFF[name]) name = STAFF[name];
+    const clip = assets.clips[name]; if (!clip || !this.mixer) return Promise.resolve();
+    if (LOOPS.has(name) && !loop) { loop = true; }
     const a = this.acts[name] || (this.acts[name] = this.mixer.clipAction(clip));
     if (this.once) { const o = this.once; this.once = null; o.res(); }
-    a.reset(); a.time = from; a.timeScale = rate; a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true; a.enabled = true; a.setEffectiveWeight(1); a.play();
+    a.reset(); a.time = Math.min(from, clip.duration * .9); a.timeScale = rate; a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true; a.enabled = true; a.setEffectiveWeight(1); a.play();
     if (this.cur && this.cur !== a) this.cur.crossFadeTo(a, fade, false);
     this.cur = a; this.clip = name;
-    this.showStaff(name.startsWith("m_") || ["ko", "hurt", "hurt2", "stagger", "stun", "victory"].includes(name));
     if (loop) return Promise.resolve();
     return new Promise((res, rej) => { this.once = { res, rej, end: G.time + (clip.duration - from) / rate, hold }; });
   }
-  idle(fade = .18) { const n = this.baseClip(); if (n === "ko") { if (this.clip !== "ko") this.play("ko", { fade, hold: true }); return; } if (this.clip !== n || this.cur.loop !== THREE.LoopRepeat) this.play(n, { fade, loop: true, from: Math.random() * .5 }); }
+  idle(fade = .18) { if (!this.mixer) return; const n = this.baseClip(); if (n === "ko") { if (this.clip !== "ko") this.play("ko", { fade, hold: true }); return; } if (this.clip !== n || this.cur.loop !== THREE.LoopRepeat) this.play(n, { fade, loop: true, from: Math.random() * .5 }); }
   face(p) { const d = tmpV.subVectors(p, this.pos); if (d.x * d.x + d.z * d.z > .001) this.yawT = Math.atan2(d.x, d.z); }
-  faceHome() { const foe = nearestFoe(this); this.yawT = foe ? Math.atan2(foe.home.x - this.home.x, foe.home.z - this.home.z) : this.dir > 0 ? Math.PI / 2 : -Math.PI / 2; }
+  // Ready stance: toward the opponent, opened a little toward the audience
+  faceHome() { const foe = nearestFoe(this), y = foe ? Math.atan2(foe.home.x - this.home.x, foe.home.z - this.home.z) : this.dir * Math.PI / 2; this.yawT = y - Math.sign(Math.sin(y)) * (this.dir > 0 ? .22 : .70); }
   // Glide the root somewhere. arc lifts the path into a jump.
   move(to, d, ease = smooth, arc = 0) { const a = this.pos.clone(), b = to.clone(); const it = this.tween = { t: 0 }; return new Promise((res, rej) => { G.timers.push({ at: G.time + d, res, rej, tick: () => { if (this.tween !== it) return; const u = clamp(1 - (it.end - G.time) / d, 0, 1), e = ease(u); this.pos.lerpVectors(a, b, e); this.pos.y += arc * 4 * u * (1 - u); } }); it.end = G.time + d; }); }
   async dash(to, { speed = 13, trail = true } = {}) {
     this.face(to); const d = Math.max(.12, tmpV.subVectors(to, this.pos).length() / speed); sfx("dash");
-    this.play(this.monk ? "m_glide" : "run", { loop: true, fade: .07, rate: 1.5 }); if (trail) this.streaks(d); fx.puff(v3(this.pos.x, .1, this.pos.z), 5, ["#c9c1b8"], .5);
+    this.play("run", { loop: true, fade: .07, rate: 1.5 }); if (trail) this.streaks(d); fx.puff(v3(this.pos.x, .1, this.pos.z), 5, ["#a59c92"], .5);
     await this.move(to, d, u => u);
   }
-  streaks(d, c = this.look.glow) { fx.item({ dur: d, step: () => { for (let i = 0; i < 2; i++) { const p = this.chest(); fx.emit({ x: p.x + rnd(-.2, .2), y: rnd(.2, 1.7), z: p.z + rnd(-.2, .2), vx: 0, vy: .01, vz: 0, life: .28, size: rnd(.12, .3), kind: 0, c, alpha: .5 }); } } }); }
+  streaks(d, c = this.look.glow) { fx.item({ dur: d, step: () => { for (let i = 0; i < 2; i++) { const p = this.chest(); fx.emit({ x: p.x + rnd(-.2, .2), y: rnd(.2, 1.7), z: p.z + rnd(-.2, .2), vx: 0, vy: .01, vz: 0, life: .28, size: rnd(.08, .22), kind: 0, c, alpha: .35 }); } } }); }
   near(t, dist = 1.0) { const d = v3().subVectors(this.home, t.home).setY(0).normalize(); return t.pos.clone().setY(0).addScaledVector(d, dist * (t.scale + this.scale) / 2); }
-  async goHome() { if (this.hp <= 0) return; this.play(this.monk ? "m_glide" : "backflip", { fade: .06, loop: this.monk }); if (this.monk) await this.move(this.home, .45); else { sfx("whoosh"); await this.move(this.home, .82, smooth, .25); } this.faceHome(); this.idle(); }
-  hit(kind = "hurt", c = "#ffffff") { this.flash = 1; this.flashC.set(c); if (this.hp <= 0) return; this.play(this.status.guard && kind !== "stagger" ? (this.monk ? "m_guard" : "block") : kind, { fade: .04 }).then(() => this.idle()).catch(() => {}); }
+  async goHome() { if (this.hp <= 0) return; if (this.pos.distanceTo(this.home) < .1) { this.faceHome(); return; } this.play("backflip", { fade: .06 }); if (this.monk) await this.move(this.home, .45); else { sfx("whoosh"); await this.move(this.home, .82, smooth, .25); } this.faceHome(); this.idle(); }
+  hit(kind = "hurt", c = "#ffffff") { this.flash = 1; this.flashC.set(c); if (this.hp <= 0) return; if (this.status.freeze) { this.jolt = .12; return; } this.play(this.status.guard && kind !== "stagger" ? "block" : kind, { fade: .04 }).then(() => this.idle()).catch(() => {}); }
+  /* Take the body apart (1) or put it back together (0), edges burning in colour c. */
+  fade(to, d = .4, c = "#0a0810") { if (this.u) this.u.uGoneC.value.set(c); const from = this.gone; return new Promise((res, rej) => { const end = G.time + d; G.timers.push({ at: end, res: () => { this.gone = to; res(); }, rej, tick: () => { this.gone = from + (to - from) * smooth(1 - (end - G.time) / d); } }); }); }
+  scatter(n = 26) { // the body was only crows
+    const c = this.chest(), vs = Array.from({ length: n }, () => v3(rnd(-1, 1), rnd(-.1, 1.1), rnd(-1, .8)).normalize().multiplyScalar(rnd(3, 6.5))); sfx("crow"); fx.feathers(c, 18, 1.2);
+    fx.crows(n, 1.5, (i, t, p, v, dt) => { if (!t || t <= dt) p.set(c.x + rnd(-.3, .3), rnd(.3, 1.7), c.z + rnd(-.2, .2)); v.copy(vs[i]); v.x += Math.sin(t * 5 + i) * 1.4; v.y += Math.cos(t * 6 + i * 2) * .9; p.addScaledVector(v, dt); });
+  }
   update(dt) {
+    if (!this.doll) return;
     if (this.once && G.time >= this.once.end) { const o = this.once; this.once = null; o.res(); if (!this.once && !o.hold && this.cur && this.cur.loop === THREE.LoopOnce && !this.busy) this.idle(); }
     let d = this.yawT - this.yaw; d = ((d + Math.PI) % TAU + TAU) % TAU - Math.PI; this.yaw += d * (1 - Math.exp(-dt * 14)); this.root.rotation.y = this.yaw;
-    this.mixer.update(dt); this.root.updateMatrixWorld(true); this.cloth(dt);
-    this.flash *= Math.exp(-dt * 9); this.mat.userData.flash.value.copy(this.flashC).multiplyScalar(this.flash * .9);
-    const act = G.active === this ? 1 : 0; this.mat.userData.rimK.value += ((act ? 1.0 : .5) - this.mat.userData.rimK.value) * Math.min(1, dt * 5);
-    if (this.hp <= 0) return;
-    if (this.status.burn > 0 && Math.random() < dt * 34) { const p = this.bone(pick(["chest", "spine", "foreL", "foreR", "shinL", "shinR", "head"])); fx.emit({ x: p.x + rnd(-.12, .12), y: p.y + rnd(-.1, .15), z: p.z + rnd(-.12, .12), vy: rnd(.8, 1.9), vx: rnd(-.2, .2), life: rnd(.3, .6), size: rnd(.18, .34), c: pick(["#ff9a3c", "#ff6a1f", "#ffd27a"]), c1: "#ff2a00", gain: 2 }); }
-    if (this.status.smoke && Math.random() < dt * 12) { const p = this.chest(); fx.emit({ kind: 2, x: p.x + rnd(-.5, .5), y: rnd(.1, 1.7), z: p.z + rnd(-.4, .4), vy: rnd(.1, .4), life: 1.3, size: .5, size1: 1.1, alpha: .4, gain: 1, c: "#c4c9d2" }); }
-    if (this.status.stun && Math.random() < dt * 12) { const p = this.head(), a = G.time * 6 + (Math.random() < .5 ? Math.PI : 0); fx.emit({ x: p.x + Math.cos(a) * .3, y: p.y + .28, z: p.z + Math.sin(a) * .3, life: .35, size: .2, c: "#fff0a8", gain: 2.4 }); }
-    if (this.status.charging && (this.auraT -= dt) <= 0) { this.auraT = .09; const p = this.chest(), q = p.clone().add(v3(rnd(-.7, .7), rnd(-.9, .9), rnd(-.5, .5))); fx.bolt(p, q, { c: this.look.glow, w: .025, d: .12, amp: .15, branches: 0, seg: 3 }); fx.spray(p, 2, { kind: 0, c: this.look.glow, s0: .2, s1: 1, r: .5, size: .25, grav: -2 }); }
-    this.ward && (this.ward.visible = !!this.status.guard);
-    if (this.status.guard && !this.ward) this.raiseWard();
+    const S = this.status, alive = this.hp > 0; this.doll.undo(); this.mixer.update(S.freeze && alive ? 0 : S.sleep && alive ? dt * .35 : dt);
+    this.model.position.x = this.jolt > 0 ? Math.sin(G.time * 90) * .02 : S.fear && alive ? Math.sin(G.time * 47) * .0045 : 0; this.jolt = Math.max(0, (this.jolt || 0) - dt);
+    this.doll.live(G.time, { clip: this.clip, grip: this.armed || this.monk, dt: S.freeze ? 0 : dt, shout: this.shout || 0, asleep: !alive || !!S.sleep }); this.root.updateMatrixWorld(true); this.cloth(dt);
+    const u = this.u, ease = (k, v) => { this[k] += (v - this[k]) * Math.min(1, dt * 5); return this[k]; };
+    this.flash *= Math.exp(-dt * 9); u.uFlash.value.copy(this.flashC).multiplyScalar(this.flash * .55); u.uFrost.value = ease("frost", !alive ? 0 : S.freeze ? .92 : S.chill ? .17 : 0); u.uStone.value = this.stone; u.uBurnt.value = ease("burnt", S.blackfire ? .8 : 0); u.uGone.value = this.gone > .001 ? .12 + this.gone * .95 : 0;
+    u.uRimK.value += ((G.active === this ? .55 : .12) + (S.fury ? .5 : 0) - u.uRimK.value) * Math.min(1, dt * 5);
+    if (this.ward) this.ward.visible = !!S.guard && alive; if (S.guard && alive && !this.ward) this.raiseWard();
+    if (alive && this.gone < .5 && dt > 0) this.aura(dt);
   }
+  // What each condition looks like while it lasts
+  aura(dt) {
+    const S = this.status, on = r => Math.random() < dt * r, at = (...n) => this.bone(pick(n)), limbs = ["chest", "spine", "foreL", "foreR", "shinL", "shinR", "head"];
+    if (S.burn && on(20)) { const p = at(...limbs); fx.fire(p, 1, { r: .12, s: .42, up: 1.3, life: .5 }); if (Math.random() < .3) fx.emit({ x: p.x, y: p.y, z: p.z, vy: rnd(1, 2.2), vx: rnd(-.4, .4), life: .7, size: .05, c: "#ffb35a", gain: 2 }); }
+    if (S.blackfire && on(46)) fx.blackfire(at(...limbs, "thighL", "thighR"), 1, .14, .85);
+    if (S.poison && on(9)) { const p = at("chest", "spine", "head", "foreL"); fx.emit({ x: p.x + rnd(-.2, .2), y: p.y, z: p.z + rnd(-.1, .2), vy: rnd(.3, .8), life: rnd(.7, 1.2), size: rnd(.05, .12), size1: .09, c: pick(["#8fe03a", "#5a9a1f"]), gain: 1.3 }); if (on(20)) fx.emit({ kind: 2, x: p.x, y: p.y, z: p.z, vy: .25, life: 1.2, size: .2, size1: .6, alpha: .22, gain: 1, c: "#6d8f2a" }); }
+    if (S.bleed && on(4)) { const p = at("foreL", "foreR", "spine", "shinL"); fx.emit({ x: p.x, y: p.y, z: p.z + .08, vy: -.2, grav: 7, solid: true, life: .7, size: .055, size1: .04, c: "#8f0d12", gain: 1, floor: true }); }
+    if (S.stun && on(14)) { const p = this.head(), a = G.time * 6 + (Math.random() < .5 ? Math.PI : 0); fx.emit({ x: p.x + Math.cos(a) * .26, y: p.y + .20, z: p.z + Math.sin(a) * .26, life: .35, size: .14, c: "#ffe9a8", gain: 2.2 }); }
+    if (S.freeze && on(10)) { const p = at(...limbs); fx.emit({ kind: 2, x: p.x, y: p.y - .1, z: p.z + .15, vy: -.25, life: 1.2, size: .2, size1: .7, alpha: .25, gain: 1, c: "#dff4ff" }); }
+    if (S.chill && !S.freeze && on(5)) { const p = at("shinL", "shinR", "head"); fx.emit({ kind: 2, x: p.x, y: p.y, z: p.z + .1, vy: .1, life: 1.1, size: .15, size1: .5, alpha: .2, gain: 1, c: "#dff4ff" }); }
+    if (S.sleep && on(5)) { const p = this.head(); fx.emit({ x: p.x + rnd(-.3, .3), y: p.y + rnd(0, .2), z: p.z + rnd(-.1, .3), vy: rnd(.15, .4), vx: .12, life: 1.6, size: rnd(.06, .13), c: "#7fb8ff", gain: 1.8 }); }
+    if (S.fear && on(13)) { const a = rnd(0, TAU); fx.emit({ kind: 2, x: this.pos.x + Math.cos(a) * .5, y: rnd(0, 1.6), z: this.pos.z + Math.sin(a) * .4, vy: rnd(.3, .8), life: rnd(.8, 1.3), size: .22, size1: .75, alpha: .5, gain: 1, c: pick(["#1c0508", "#0d0608", "#3a080c"]) }); }
+    if (S.confuse && on(16)) { const p = this.head(), a = G.time * 4 + rnd(0, .5); fx.emit({ x: p.x + Math.cos(a) * .34, y: p.y + .05 + Math.sin(G.time * 2) * .1, z: p.z + Math.sin(a) * .34, life: .5, size: .07, c: pick(["#ff7ad0", "#b07aff"]), gain: 2 }); }
+    if (S.blind && on(20)) { const p = this.head(); fx.emit({ kind: 2, x: p.x + rnd(-.13, .13), y: p.y - .08 + rnd(-.03, .03), z: p.z + rnd(-.06, .16), life: .5, size: .13, size1: .2, alpha: .6, gain: 1, c: "#08070b" }); }
+    if (S.weak && on(6)) { const p = at("chest", "spine", "armL", "armR"); fx.emit({ x: p.x + rnd(-.25, .25), y: p.y, z: p.z + rnd(-.1, .2), vy: rnd(-1, -.5), life: .8, size: .08, c: "#a86ad8", gain: 1.4 }); }
+    if (S.wet && on(10)) { const p = at("foreL", "foreR", "chest", "head"); fx.emit({ x: p.x + rnd(-.1, .1), y: p.y, z: p.z + .08, grav: 8, life: .5, size: .05, size1: .03, c: "#8fd8ff", gain: 1.2, floor: true }); }
+    if (S.regen && on(7)) { const a = rnd(0, TAU); fx.emit({ x: this.pos.x + Math.cos(a) * .45, y: rnd(0, .5), z: this.pos.z + Math.sin(a) * .4, vy: rnd(.5, 1), life: 1.1, size: .09, c: "#9ff0b8", gain: 1.6 }); }
+    if (S.haste && (this.auraT -= dt) <= 0) { this.auraT = rnd(.12, .4); const p = at("shinL", "shinR", "footL", "footR"); fx.bolt(p, p.clone().add(v3(rnd(-.35, .35), rnd(-.2, .4), rnd(-.3, .3))), { c: "#9fc4ff", w: .012, d: .1, amp: .09, branches: 0, seg: 3 }); }
+    if (S.fury && on(22)) { const a = rnd(0, TAU); fx.emit({ x: this.pos.x + Math.cos(a) * .4, y: rnd(0, 1.1), z: this.pos.z + Math.sin(a) * .35, vy: rnd(1.5, 3), life: rnd(.25, .5), size: rnd(.07, .17), c: pick(["#ff5a2a", "#ffb04a"]), c1: "#c01000", gain: 1.2, alpha: .7 }); }
+    if (S.steady && on(5)) { const a = rnd(0, TAU); fx.emit({ x: this.pos.x + Math.cos(a) * .6, y: .06, z: this.pos.z + Math.sin(a) * .6, vy: .2, life: .8, size: .08, c: "#ffe7a8", gain: 1.5 }); }
+    if (S.smoke && on(12)) { const p = this.chest(); fx.emit({ kind: 2, x: p.x + rnd(-.5, .5), y: rnd(.1, 1.7), z: p.z + rnd(-.4, .4), vy: rnd(.1, .4), life: 1.3, size: .5, size1: 1.1, alpha: .4, gain: 1, c: "#a9aeb8" }); }
+    if (S.charging && (this.auraT -= dt) <= 0) { this.auraT = .09; const p = this.staffTip(), q = p.clone().add(v3(rnd(-.7, .7), rnd(-.9, .9), rnd(-.5, .5))); fx.bolt(p, q, { c: "#a9c4ff", w: .025, d: .12, amp: .15, branches: 0, seg: 3 }); }
+    this.halo("expose", S.expose, () => this.mark("#ff4a3a", 3)); this.halo("seal", S.seal, () => this.glyph()); this.halo("mirror", S.mirror, () => this.pane()); this.halo("veil", S.veil, () => this.circle());
+  }
+  halo(k, on, make) { this.halos ||= {}; if (on && !this.halos[k]) this.halos[k] = make(); else if (!on && this.halos[k]) { this.halos[k].dead = true; this.halos[k] = null; } }
+  mark(c, n) { const g = new THREE.Group(), mat = fx.basic(c, { gain: 1.3 }); for (let i = 0; i < n; i++) { const m = new THREE.Mesh(new THREE.RingGeometry(.52, .57, 24, 1, i * TAU / n, TAU / n * .62), mat); g.add(m); } g.rotation.x = -Math.PI / 2; return fx.mesh(g, 0, () => { g.position.set(this.pos.x, .04, this.pos.z); g.rotation.z = G.time * .8; mat.opacity = .5 + .3 * Math.sin(G.time * 5); }); }
+  glyph() { const m = new THREE.Mesh(new THREE.PlaneGeometry(.62, .62), new THREE.MeshBasicMaterial({ map: fx.sigil_, color: "#050308", transparent: true, depthWrite: false, side: THREE.DoubleSide })), e = m.clone(); e.material = fx.basic("#8a3ad0", { gain: 1.1, mat: { map: fx.sigil_ } }); e.scale.setScalar(1.06); const g = new THREE.Group(); g.add(e, m); g.renderOrder = 9; return fx.mesh(g, 0, (it, dt) => { const p = this.bone("chest"), f = tmpV2.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); g.position.copy(p).addScaledVector(f, .24); g.position.y += .06; g.lookAt(p.addScaledVector(f, 3).setY(g.position.y)); g.children.forEach(x => { x.rotation.z += dt * .7; x.material.opacity = .85 * easeOut(it.t * 3); }); }); }
+  pane() { const m = new THREE.Mesh(new THREE.CircleGeometry(.95, 48), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uT: World.state.uT }, vertexShader: "varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "uniform float uT; varying vec2 vP; void main(){ float r = length(vP) / .95, s = smoothstep(.12, .0, abs(fract((vP.x + vP.y * .6) * .55 - uT * .25) - .5) - .06); gl_FragColor = vec4(mix(vec3(.55, .7, .9), vec3(1.5, .4, .4), smoothstep(.86, .97, r)), (s * .22 + smoothstep(.84, 1., r) * .9 + .06)); }" })); return fx.mesh(m, 0, it => { const f = tmpV2.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); m.position.copy(this.pos).addScaledVector(f, .75).setY(1.05); m.rotation.y = this.yaw; m.scale.setScalar(easeOut(it.t * 3)); }); }
+  circle() { return fx.crows(7, 0, (i, t, p, v) => { const a = t * (1.6 + i * .09) + i * TAU / 7, r = .8 + .16 * Math.sin(t * 1.3 + i); p.set(this.pos.x + Math.cos(a) * r, .5 + (i % 4) * .38 + Math.sin(t * 2 + i) * .12, this.pos.z + Math.sin(a) * r); v.set(-Math.sin(a), .1, Math.cos(a)); }, { size: .20 }); }
   raiseWard() {
-    const m = this.ward = new THREE.Mesh(new THREE.IcosahedronGeometry(1.12 * this.scale, 3), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uC: { value: col(this.look.glow).clone() }, uT: shared.uT, uHit: this.wardHit = { value: 1 } },
+    const m = this.ward = new THREE.Mesh(new THREE.IcosahedronGeometry(1.12 * this.scale, 3), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uC: { value: col(this.look.glow).clone() }, uT: World.state.uT, uHit: this.wardHit = { value: 1 } },
       vertexShader: "varying vec3 vN, vV, vP; void main(){ vP = position; vec4 mv = modelViewMatrix * vec4(position,1.); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }",
       fragmentShader: `uniform vec3 uC; uniform float uT, uHit; varying vec3 vN, vV, vP; float hex(vec2 p){ p.x *= 1.1547; p.y += mod(floor(p.x), 2.) * .5; p = abs(mod(p, 1.) - .5); return abs(max(p.x * 1.5 + p.y, p.y * 2.) - 1.); }
-        void main(){ float f = pow(1. - abs(dot(vN, vV)), 2.2); float h = smoothstep(.10, .02, hex(vec2(atan(vP.x, vP.z) * 3.2, vP.y * 4.2))); float s = .5 + .5 * sin(vP.y * 5. - uT * 5.); gl_FragColor = vec4(uC * (1.2 + uHit * 1.5), f * .60 + h * (.05 + .10 * s + uHit * .7)); }` }));
+        void main(){ float f = pow(max(0., 1. - abs(dot(vN, vV))), 2.6); float h = 1. - smoothstep(.02, .10, hex(vec2(atan(vP.x, vP.z) * 3.2, vP.y * 4.2))); float s = .5 + .5 * sin(vP.y * 5. - uT * 5.); gl_FragColor = vec4(uC * (.9 + uHit * 1.5), f * .42 + h * (.02 + .05 * s + uHit * .6)); }` }));
     m.position.y = .95 * this.scale; m.renderOrder = 8; this.root.add(m);
   }
   // Verlet cloth for the scarf or cape and the sash ends
   cloth(dt) {
     if (dt > 0) dt = Math.min(dt, 1 / 30);
     for (const ch of this.chains) {
-      const b0 = this.bones[ch.n + 1]; if (!b0) continue;
+      const b0 = this.bones[ch.n + 1]; if (!b0 || !this.rest[ch.n + 1]) continue;
       const len = (ch.n === "tailA" ? .138 : .12) * this.scale, back = tmpV2.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).clone();
       const root = b0.getWorldPosition(v3());
       if (!ch.pts || ch.pts[0].p.distanceToSquared(root) > 2.2) ch.pts = Array.from({ length: ch.k + 1 }, (_, i) => { const p = root.clone().add(v3(0, -i * len, 0)).addScaledVector(back, i * .02); return { p, q: p.clone() }; });
@@ -234,12 +201,13 @@ class Fighter {
     this.root.updateMatrixWorld(true);
   }
   // A translucent double, for Mirage Rush
-  ghost(c) {
-    const m = cloneSkinned(this.model), mat = new THREE.MeshBasicMaterial({ color: col(c).clone().multiplyScalar(1.1), transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false }); m.traverse(o => { if (o.isSkinnedMesh) { o.material = mat; o.castShadow = false; o.userData.shared = true; o.visible = o.material === mat && !o.name.startsWith("Staff"); o.frustumCulled = false; } });
+  ghost(c, mat = null) {
+    mat ||= new THREE.MeshBasicMaterial({ color: col(c).clone().multiplyScalar(.8), transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false });
+    const m = cloneSkinned(this.model); m.traverse(o => { if (o.isSkinnedMesh) { o.material = mat; o.customDepthMaterial = undefined; o.castShadow = false; o.userData.shared = true; o.frustumCulled = false; if (o.name.startsWith("hair") || o.name.startsWith("worn")) o.visible = false; } });
     const g = new THREE.Group(); g.add(m); scene.add(g); const mixer = new THREE.AnimationMixer(m);
-    return { g, mat, mixer, play(n, loop, rate = 1) { mixer.stopAllAction(); const a = mixer.clipAction(assets.clips[n]); a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce); a.clampWhenFinished = true; a.timeScale = rate; a.play(); mixer.update(0); } };
+    return { g, mat, mixer, play: (n, loop, rate = 1) => { if (this.monk && STAFF[n]) n = STAFF[n]; mixer.stopAllAction(); const a = mixer.clipAction(assets.clips[n]); a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce); a.clampWhenFinished = true; a.timeScale = rate; a.play(); mixer.update(0); } };
   }
-  dispose() { this.root.removeFromParent(); this.mat.dispose(); if (this.ward) { this.ward.geometry.dispose(); this.ward.material.dispose(); } this.mixer.stopAllAction(); if (this.once) { this.once.rej(ABORT); this.once = null; } }
+  dispose() { this.root.removeFromParent(); for (const m of this.doll?.mats || []) m.dispose(); if (this.ward) { this.ward.geometry.dispose(); this.ward.material.dispose(); } this.mixer?.stopAllAction(); if (this.once) { this.once.rej(ABORT); this.once = null; } }
 }
 const bySide = s => fighters.find(f => f.side === s);
 const foesOf = f => fighters.filter(x => x.team !== f.team);
@@ -248,18 +216,20 @@ const nearestFoe = f => foesOf(f).find(x => x.hp > 0) || foesOf(f)[0];
 /* ---------- camera ---------- */
 const cam = { pos: v3(0, 2.4, 9), look: v3(0, 1.2, 0), fov: 34, posT: v3(0, 2.4, 9), lookT: v3(0, 1.2, 0), fovT: 34, k: 3.2, follow: null };
 // On narrow screens the lens widens so fighters stay in frame
-const lens = fov => { const w = clamp(1.25 / camera.aspect, 1, 1.7); return 2 * Math.atan(Math.tan(fov * Math.PI / 360) * w) * 180 / Math.PI; };
-const spread = () => camera.aspect < 1 ? .62 : 1;
+const lens = fov => { const w = clamp(1.25 / camera.aspect, 1, 1.9); return 2 * Math.atan(Math.tan(fov * Math.PI / 360) * w) * 180 / Math.PI; };
+// Close shots also have to fit between the panels
+const closeLens = fov => { const W = wrap?.clientWidth || 1, H = wrap?.clientHeight || 1, w = clamp(Math.max(1.25 / (camera.aspect * clamp(1 - (inset.left + inset.right) / W, .3, 1)), .86 / clamp(1 - (inset.top + inset.bottom) / H, .3, 1)), 1, 2.2); return 2 * Math.atan(Math.tan(fov * Math.PI / 360) * w) * 180 / Math.PI; };
+const spread = () => camera.aspect < 1 ? .60 : 1;
 function wide(k = 3.2) {
   cam.follow = null; cam.k = k; cam.fovT = lens(34);
-  const duo = fighters.length > 2, solo = mode === "show", span = solo ? 1.25 : (duo ? 5.0 : 3.95) * (spread() < 1 ? .66 : 1), a = camera.aspect, hf = Math.atan(Math.tan(cam.fovT * Math.PI / 360) * a), dist = clamp(span / Math.tan(hf), solo ? 4.4 : duo ? 9.4 : 8.0, 19);
-  if (solo) { const f = fighters[0]; cam.posT.set(f.pos.x + .9 + cam.shift, 1.35, dist); cam.lookT.set(f.pos.x + cam.shift, .98, 0); return; }
-  cam.posT.set(0, duo ? 3.1 : 2.25, dist); cam.lookT.set(0, duo ? 1.0 : 1.18, 0);
+  const duo = fighters.length > 2, solo = mode === "show", span = solo ? .95 : (duo ? 4.0 : 2.95) * (spread() < 1 ? .64 : 1), a = camera.aspect, W = wrap?.clientWidth || 1, H = wrap?.clientHeight || 1, tv = Math.tan(cam.fovT * Math.PI / 360), seeW = clamp(1 - (inset.left + inset.right) / W, .3, 1), seeH = clamp(1 - (inset.top + inset.bottom) / H, .3, 1), dist = clamp(Math.max(span / (tv * a * seeW), (solo ? 1.16 : 1.5) / (tv * seeH)), solo ? 3.9 : duo ? 6.9 : 5.6, 19);
+  if (solo) { const f = fighters[0], z = cam.zoom || 0; if (!f) return; cam.posT.set(f.pos.x + cam.shift * (1 - z) + .25, 1.25 + z * .34, dist * (1 - z * .72)); cam.lookT.set(f.pos.x + cam.shift * (1 - z), .93 + z * .62, 0); return; }
+  cam.posT.set(0, duo ? 2.35 : 1.5, dist); cam.lookT.set(0, duo ? .95 : 1.08, 0);
 }
-function shot(pos, look, { k = 6, fov = 34, cut = false } = {}) { cam.follow = null; cam.posT.copy(pos); cam.lookT.copy(look); cam.fovT = fov = lens(fov); cam.k = k; if (cut && !REDUCED) { cam.pos.copy(pos); cam.look.copy(look); cam.fov = fov; } }
+function shot(pos, look, { k = 6, fov = 34, cut = false } = {}) { cam.follow = null; cam.posT.copy(pos); cam.lookT.copy(look); cam.fovT = fov = closeLens(fov); cam.k = k; if (cut && !REDUCED) { cam.pos.copy(pos); cam.look.copy(look); cam.fov = fov; } }
 // Low hero shot of a caster, from the front and slightly to the side
 function closeup(f, { cut = true, side = 1, dist = 2.5, h = 1.05, fov = 36 } = {}) { const d = f.dir; shot(v3(f.pos.x + d * dist * .78, h, f.pos.z + dist * .74 * side), v3(f.pos.x - d * .05, 1.30 * f.scale, f.pos.z), { cut, fov, k: 2.2 }); }
-function over(a, d, { cut = false, k = 5 } = {}) { shot(v3(a.pos.x - a.dir * 1.9, 1.65, a.pos.z + 2.5), v3(a.pos.x + (d.pos.x - a.pos.x) * .74, 1.08, d.pos.z), { cut, k, fov: 35 }); }
+function over(a, d, { cut = false, k = 5 } = {}) { const far = Math.abs(d.pos.x - a.pos.x); shot(v3(a.pos.x - a.dir * 1.55, 1.55, a.pos.z + 2.9), v3(a.pos.x + a.dir * far * .52, 1.08, (a.pos.z + d.pos.z) / 2), { cut, k, fov: 38 }); }
 function on(d, { cut = false, k = 6, dist = 4.6, h = 1.7, fov = 36 } = {}) { shot(v3(d.pos.x - d.dir * -1 * dist * .45, h, d.pos.z + dist), v3(d.pos.x, 1.1, d.pos.z), { cut, k, fov }); }
 function updateCamera(dt) {
   if (cam.follow) cam.follow();
@@ -267,12 +237,14 @@ function updateCamera(dt) {
   const t = G.time, s = G.shake; G.shake *= Math.exp(-dt * 7);
   camera.position.copy(cam.pos); camera.position.x += Math.sin(t * .35) * .16 + rnd(-s, s); camera.position.y += Math.sin(t * .5) * .06 + rnd(-s, s); camera.position.z += rnd(-s, s) * .5;
   if (camera.position.y < .25) camera.position.y = .25;
-  camera.lookAt(cam.look); if (Math.abs(camera.fov - cam.fov) > .01) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
+  camera.lookAt(cam.look); if (G.warpK > .01) camera.rotateZ(Math.sin(t * .9) * .05 * G.warpK);
+  const off = Math.round((inset.bottom - inset.top) / 2 * (mode === "show" || inset.firm || !G.active?.busy ? 1 : .55)); inset.now += (off - inset.now) * k; inset.side += (Math.round((inset.right - inset.left) / 2) - inset.side) * k; // keep the fight clear of the panels
+  camera.fov = cam.fov; if (wrap) { const w = wrap.clientWidth, h = wrap.clientHeight; camera.setViewOffset(w, h, inset.side, inset.now, w, h); } camera.updateProjectionMatrix();
 }
 
 /* ---------- text over the stage ---------- */
 function floater(f, text, cls = "", sub = "") {
-  const p = f.head(); p.y += .25; p.project(camera); if (p.z > 1) return;
+  const p = f.head(); p.y += .22; p.project(camera); if (p.z > 1) return;
   const e = document.createElement("div"); e.className = "dmg " + cls; e.textContent = text; if (sub) { const s = document.createElement("small"); s.textContent = sub; e.append(s); }
   const n = overlay.querySelectorAll(`[data-f="${f.side}"]`).length; e.dataset.f = f.side;
   e.style.left = clamp((p.x * .5 + .5) * 100 + rnd(-2, 2), 6, 94) + "%"; e.style.top = clamp((-p.y * .5 + .5) * 100 - (n % 4) * 7, 8, 88) + "%";
@@ -283,59 +255,89 @@ const letterbox = v => bars.classList.toggle("show", v);
 function banner(text, foe) { bannerEl.textContent = text; bannerEl.className = "banner" + (foe ? " foe" : ""); void bannerEl.offsetWidth; bannerEl.classList.add("show"); }
 
 /* ---------- applying results ---------- */
+const COMBO = { Shatter: "#bfefff", Conduct: "#9fc4ff", Blast: "#b8e04a", Wildfire: "#ff9a3c", Steam: "#dfe9f2" };
+const label = id => hooks.condition(id);
+function afflict(f, list = []) { for (const e of list) { f.status[e.id] = Math.max(f.status[e.id] || 0, e.turns); const c = label(e.id); floater(f, c.name, "note " + (c.good ? "good" : "bad")); hooks.log(`${f.name}: ${c.name}.`, "w"); if (e.id === "freeze") { sfx("ice"); fx.burst(f.chest(), "ice", .9); } } if (list.length && !f.busy && !f.once) f.idle(); }
 function applyHit(m, h, opt = {}) {
   if (!h || h.done) return; h.done = true;
   const a = m.a, d = bySide(h.target); if (!d) return;
-  if (h.miss) { if (d.hp > 0) { floater(d, "Miss", "miss"); fx.puff(d.chest().setY(.5), 14); sfx("whoosh"); d.play("dodge", { fade: .04 }).then(() => d.idle()).catch(() => {}); } return h; }
-  d.hp = Math.max(0, d.hp - h.amount);
-  floater(d, h.amount, h.crit ? "crit" : h.guarded ? "guarded" : "", h.crit ? "Critical" : h.guarded ? "Guarded" : "");
-  if (h.shieldBreak) { d.status.guard = false; sfx("ice"); fx.spray(d.chest(), 30, { kind: 4, solid: true, c: d.look.glow, s0: 2, s1: 6, size: .22, life: .9, grav: 10, spin: 8, gain: 1.6 }); floater(d, "Guard shattered", "note"); hooks.log(`${d.name}'s guard shatters.`, "w"); }
-  if (h.guarded) { sfx("block"); if (d.wardHit) { d.wardHit.value = 1.6; } } else sfx("hit", clamp(h.amount / 22, .45, 1.3));
+  if (h.miss) {
+    if (d.hp <= 0 || h.miss === "down") return h;
+    if (h.miss === "veil") { d.status.veil = 0; d.scatter(30); d.gone = 1; d.fade(0, .7).catch(() => {}); floater(d, "Only crows", "note"); hooks.log(`${m.a.name} strikes a flock of crows.`, "w"); if (h.back) afflict(a, h.back); hooks.hud(); return h; }
+    if (!m.missed) { m.missed = 1; floater(d, "Miss", "miss", h.miss === "blind" ? "Blind" : h.miss === "smoke" ? "Smoke" : ""); sfx("whoosh"); if (h.miss === "smoke") fx.puff(d.chest().setY(.5), 14); d.play("dodge", { fade: .04 }).then(() => d.idle()).catch(() => {}); }
+    return h;
+  }
+  const strong = h.edge > 0 ? "Strong" : h.edge < 0 ? "Weak" : "";
+  if (h.amount > 0 || !h.effects) { d.hp = Math.max(0, d.hp - h.amount); floater(d, h.amount, h.crit ? "crit" : h.guarded ? "guarded" : h.edge > 0 ? "strong" : "", h.crit ? "Critical" : h.guarded ? "Guarded" : strong); }
+  if (h.combo) { floater(d, h.combo, "combo"); fx.ring(d.chest(), COMBO[h.combo] || "#ffffff", 2.8, .5); fx.flare(d.chest(), COMBO[h.combo] || "#ffffff", 3, .25); if (h.combo === "Shatter") { sfx("ice"); d.status.freeze = 0; fx.spray(d.chest(), 40, { kind: 4, c: ["#e6faff", "#9bd8f7"], s0: 2, s1: 8, size: .22, life: 1.1, grav: 12, spin: 9, floor: true, gain: 1.1 }); } if (h.combo === "Steam") { d.status.burn = 0; fx.puff(d.chest(), 26, ["#e8eef2", "#c9d3da"], 1.2); } if (h.combo === "Blast") { d.status.poison = 0; fx.burst(d.chest(), "fire", 1.6); fx.puff(d.chest(), 10, ["#6d8f2a", "#4a6a1a"], 1); sfx("boom", .7); } hooks.log(`${h.combo}.`, "w"); }
+  if (h.woke) { d.status.sleep = 0; floater(d, "Awake", "note"); }
+  if (h.shieldBreak) { d.status.guard = 0; sfx("ice"); fx.spray(d.chest(), 30, { kind: 4, solid: true, c: d.look.glow, s0: 2, s1: 6, size: .18, life: .9, grav: 10, spin: 8, gain: 1.4 }); floater(d, "Guard broken", "note"); hooks.log(`${d.name}'s guard breaks.`, "w"); }
+  if (h.amount > 0) { if (h.guarded) { sfx("block"); if (d.wardHit) d.wardHit.value = 1.6; } else sfx("hit", clamp(h.amount / 22, .45, 1.3)); }
   const kind = h.broke ? "stagger" : opt.kind || (h.amount > 17 ? "stagger" : pick(["hurt", "hurt2"]));
-  if (h.broke) { d.status.charging = false; G.dimT = 0; floater(d, "Storm broken", "note"); hooks.log(`${a.name} breaks the storm.`, "w"); fx.ring(d.chest(), "#a9cbff", 2.6); }
-  d.hit(kind, opt.flash || "#ffffff");
-  if (h.burn) { d.status.burn = Math.max(d.status.burn, h.burn); floater(d, "Burning", "note fire"); }
-  if (h.stun) { d.status.stun = true; floater(d, m.ev.move === "frostlance" ? "Frozen" : "Stunned", "note"); hooks.log(`${d.name} ${m.ev.move === "frostlance" ? "is frozen" : "is stunned"}.`, "w"); }
+  if (h.broke) { d.status.charging = 0; G.dimT = 0; floater(d, "Storm broken", "note"); hooks.log(`${a.name} breaks the storm.`, "w"); fx.ring(d.chest(), "#a9cbff", 2.6); }
+  if (h.amount > 0) d.hit(kind, opt.flash || "#ffffff");
+  if (h.effects) afflict(d, h.effects);
+  if (h.resisted) for (const id of h.resisted) floater(d, `Resisted ${label(id).name}`, "note good");
   if (h.drain) { d.energy = Math.max(0, d.energy - h.drain); floater(d, `−${h.drain} energy`, "note blue"); }
-  const back = (n, label) => { a.hp = Math.max(0, a.hp - n); a.flash = .9; floater(a, n, "", label); fx.burst(a.chest(), "impact", .5); };
+  const back = (n, text) => { a.hp = Math.max(0, a.hp - n); a.flash = .9; floater(a, n, "", text); fx.burst(a.chest(), "impact", .5); };
   if (h.counter) back(h.counter, "Counter"); if (h.shock) back(h.shock, "Shocked");
-  shake(clamp(h.amount * .0042, .02, .2)); if (!opt.soft) hitstop(h.crit ? .13 : h.amount >= 14 ? .08 : .045);
+  if (h.reflect || h.back) { d.status.mirror = 0; const p = d.chest().lerp(a.chest(), .2); sfx("ice"); fx.spray(p, 26, { kind: 4, c: ["#dfe9ff", "#ff8a7a"], s0: 2, s1: 6, size: .2, life: .9, grav: 9, spin: 8, gain: 1.2 }); fx.bolt(d.chest(), a.chest(), { c: "#ff5a4a", w: .05, d: .3, amp: .12 }); if (h.reflect) back(h.reflect, "Reflected"); if (h.back) afflict(a, h.back); }
+  if (h.amount > 0 && !h.guarded && (h.crit || !opt.soft && h.amount >= 13)) impact(d.chest(), h.crit ? 1 : .8);
+  shake(clamp(h.amount * .0036, .0, .17)); if (!opt.soft && h.amount) hitstop(h.crit ? .13 : h.amount >= 14 ? .08 : .045);
   hooks.hud(); return h;
 }
 function applyHeal(h) { if (!h || h.done) return; h.done = true; const f = bySide(h.target); if (!f) return; f.hp = Math.min(f.maxHp, f.hp + h.amount); floater(f, "+" + h.amount, "heal"); hooks.hud(); }
 function applySnap(ev) {
-  const s = ev.snaps || (ev.snap && { p: ev.snap.p, e: ev.snap.e }); if (!s) return;
-  for (const side in s) { const f = bySide(side); if (!f) continue; f.sync(s[side]); if (!f.once && !f.busy) f.idle(); } hooks.hud();
+  if (!ev.snaps) return;
+  for (const side in ev.snaps) { const f = bySide(side); if (!f) continue; f.sync(ev.snaps[side]); if (!f.once && !f.busy) f.idle(); } hooks.hud();
 }
 
 /* ---------- event playback ---------- */
-const ctx = { get fx() { return fx; }, G, wait, shake, hitstop, slowmo, flash, title, letterbox, floater, applyHit, applyHeal, wide, shot, closeup, over, on, cam, sfx, foesOf, get scene() { return scene; }, get camera() { return camera; }, prop: n => { const m = assets.props[n].clone(); m.userData.shared = true; m.scale.setScalar(1); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.castShadow = true; m.material = n === "IceLance" ? iceMat : propMat; m.material.userData.shared = true; return m; } };
-const propMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), iceMat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: .88, emissive: "#2a7fb8", emissiveIntensity: .55 });
-propMat.userData.shared = iceMat.userData.shared = true; ctx.propMat = propMat;
+const ctx = { get fx() { return fx; }, G, wait, shake, lines, impact, hitstop, slowmo, flash, title, letterbox, floater, applyHit, applyHeal, wide, shot, closeup, over, on, cam, sfx, foesOf, teamOf: f => fighters.filter(x => x.team === f.team), world: World, clips: () => assets.clips, get scene() { return scene; }, get camera() { return camera; }, skyOrb() {},
+  prop: (n, mat) => { const m = new THREE.Mesh(assets.props[n], mat || (n === "IceLance" ? iceMat : propMat)); m.userData.shared = true; m.castShadow = true; return m; } };
+const propMat = surfaceMaterial({ scale: 3 }), iceMat = surfaceMaterial({ scale: 3 });
+Object.assign(iceMat, { transparent: true, opacity: .86, emissiveIntensity: .5 }); iceMat.opacity = .74; iceMat.emissive.set("#1c6ea8"); iceMat.userData.u.uFrost.value = .45;
+propMat.userData.shared = iceMat.userData.shared = true; ctx.propMat = propMat; ctx.iceMat = iceMat;
+const LOST = { stun: "is stunned", freeze: "is frozen solid", sleep: "is asleep", fear: "is too afraid to act" };
+const TICK = { burn: ["#ff9a4a", "fire", "Burn"], blackfire: ["#7a1020", "dark", "Black Flame"], poison: ["#9ad84a", "poison", "Poison"], dusk: ["#a08ab8", "", "Dusk"] };
+const list = a => a.map(f => f.name).join(" and ");
 
 async function playEvent(ev) {
   if (ev.kind === "turnStart") {
-    const f = bySide(ev.actor); if (!f) return; G.active = f; f.status.guard = false;
-    if (ev.burnTick) { on(f, { k: 4 }); fx.burst(f.chest(), "fire", .6); sfx("fire"); f.hp = Math.max(0, f.hp - ev.burnTick); floater(f, ev.burnTick, "fire", "Burn"); f.hit("hurt", "#ff9a4a"); hooks.log(`${f.name} takes ${ev.burnTick} from Burn.`, f.team === myTeam ? "p" : "e"); hooks.hud(); await wait(.7); wide(); }
-  } else if (ev.kind === "skip") { const f = bySide(ev.actor); floater(f, "Can't move", "note"); hooks.log(`${f.name} can't move and loses the turn.`, "w"); await wait(1.0);
-  } else if (ev.kind === "ko") { const f = bySide(ev.actor); f.hp = 0; f.status = { burn: 0 }; f.play("ko", { fade: .06, hold: true }).catch(() => {}); hooks.log(`${f.name} is down.`, "w"); hooks.hud(); sfx("boom", .6); slowmo(.5); await wait(.8);
+    const f = bySide(ev.actor); if (!f) return; G.active = f; for (const k of ["guard", "smoke", "veil", "mirror"]) f.status[k] = 0;
+    for (const t of ev.ticks || []) {
+      on(f, { k: 4 }); const side = f.team === myTeam ? "p" : "e";
+      if (t.amount < 0) { f.hp = Math.min(f.maxHp, f.hp - t.amount); floater(f, "+" + -t.amount, "heal"); fx.burst(f.chest(), "spirit", .5); sfx("heal"); hooks.log(`${f.name} heals ${-t.amount}.`, side); }
+      else { const [c, cls, name] = TICK[t.id] || TICK.dusk; f.hp = Math.max(0, f.hp - t.amount); floater(f, t.amount, cls, name); f.hit("hurt", c); sfx(t.id === "poison" ? "water" : "fire"); if (t.id === "burn") fx.burst(f.chest(), "fire", .6); else if (t.id === "blackfire") { for (let i = 0; i < 5; i++) fx.blackfire(f.chest(), 5, .35, 1.3); } else if (t.id === "poison") fx.spray(f.chest(), 16, { kind: 0, c: ["#8fe03a", "#5a9a1f"], s0: .5, s1: 2, size: .2, life: .7, grav: -1 }); hooks.log(`${f.name} takes ${t.amount} from ${name}.`, side); }
+      hooks.hud(); await wait(.62);
+    }
+    if ((ev.ticks || []).length) wide();
+  } else if (ev.kind === "skip") {
+    const f = bySide(ev.actor); floater(f, label(ev.why).name, "note bad"); hooks.log(`${f.name} ${LOST[ev.why] || "can't move"} and loses the turn.`, "w");
+    if (ev.why === "fear") { f.play("stagger", { rate: .8 }).catch(() => {}); for (let i = 0; i < 8; i++) fx.emit({ kind: 2, x: f.pos.x + rnd(-.6, .6), y: rnd(.2, 1.8), z: f.pos.z + rnd(-.4, .5), vy: .5, life: 1.2, size: .4, size1: 1.2, alpha: .6, gain: 1, c: "#14060a" }); }
+    await wait(1.0);
+  } else if (ev.kind === "confused") {
+    const f = bySide(ev.actor); f.busy = true; on(f, { k: 4 }); floater(f, "Confused", "note bad"); hooks.log(`${f.name} is confused and strikes the wrong ninja.`, "w"); f.play("punch", { rate: 1.1 }).catch(() => {}); await wait(.35);
+    f.busy = false; for (const h of ev.hits || []) { fx.burst(bySide(h.target).chest(), "impact", .8); applyHit({ a: f, ev }, { ...h }, { kind: "stagger" }); } await wait(.8); wide();
+  } else if (ev.kind === "ko") { const f = bySide(ev.actor); f.hp = 0; f.status = {}; f.gone = 0; f.play("ko", { fade: .06, hold: true }).catch(() => {}); hooks.log(`${f.name} is down.`, "w"); hooks.hud(); sfx("boom", .6); slowmo(.5); await wait(.8);
   } else if (ev.kind === "move") {
     const a = bySide(ev.actor), hits = (ev.hits || []).map(h => ({ ...h })), heals = (ev.heals || []).map(h => ({ ...h })), mine = a.team === myTeam;
-    const d = bySide(ev.target || (hits[0] && hits[0].target)) || nearestFoe(a), ds = [...new Set(hits.map(h => h.target))].map(bySide); if (!ds.length) ds.push(d);
+    const d = bySide(ev.target || (hits[0] && hits[0].target)) || nearestFoe(a), ds = [...new Set(hits.map(h => h.target))].map(bySide).filter(Boolean); if (!ds.length) ds.push(d);
     G.active = a; a.busy = true; hooks.log(`${a.name} uses ${hooks.moveName(ev.move)}.`, mine ? "p" : "e"); hooks.acting(a, ev.move);
-    if (ev.evaded) hooks.log(`${d.name} vanishes into smoke. The attack misses.`, "w");
-    const rank = (a.moves.find(x => x.id === ev.move) || {}).rank || 1, m = { ev, a, d, ds, hits, heals, rank, k: 1 + (rank - 1) * .22, hit: o => applyHit(m, hits.find(h => !h.done), o), hitOn: (f, o) => applyHit(m, hits.find(h => !h.done && h.target === f.side), o), name: () => hooks.moveName(ev.move) };
-    a.face(d.pos);
+    const slot = a.moves.find(x => (x.id || x) === ev.move) || {}, rank = slot.rank || 1, m = { ev, a, d, ds, hits, heals, rank, was: World.state.name, k: 1 + (rank - 1) * .2, hit: o => applyHit(m, hits.find(h => !h.done), o), hitOn: (f, o) => applyHit(m, hits.find(h => !h.done && h.target === f.side), o), rest: o => { for (const h of hits) if (!h.done) applyHit(m, h, o); }, heal: () => heals.forEach(applyHeal), name: () => hooks.moveName(ev.move),
+      buff: () => { for (const b of ev.buffs || []) if (!b.done) { b.done = true; const f = bySide(b.target); if (f) { f.status[b.id] = b.turns; const c = label(b.id); floater(f, c.name, "note good"); if (!f.busy && !f.once) f.idle(); } } for (const s of ev.cleansed || []) { const f = bySide(s); if (f && !m.clean?.has(s)) { (m.clean ||= new Set()).add(s); for (const k in f.status) if (k !== "blackfire" && !label(k).good) f.status[k] = 0; floater(f, "Cleansed", "note good"); } } hooks.hud(); } };
+    if (ev.blood) { a.hp = Math.max(0, a.hp - ev.blood); } if (d !== a) a.face(d.pos); const was = World.state.name;
     try { await (MOVES[ev.move] || MOVES.focus)(ctx, m); }
     catch (e) { if (e === ABORT) throw e; console.error("move", ev.move, e); }
-    a.busy = false; for (const h of hits) applyHit(m, h, { soft: true }); for (const h of heals) applyHeal(h);
-    letterbox(false); G.dimT = 0; if (a.pos.distanceTo(a.home) > .05 && a.hp > 0) a.pos.copy(a.home); a.faceHome(); wide();
+    a.busy = false; a.gone = 0; a.shout = 0; m.rest({ soft: true }); m.heal(); m.buff(); a.arm(a.monk);
+    if (ev.bleed) { a.hp = Math.max(0, a.hp - ev.bleed); floater(a, ev.bleed, "blood", "Bleed"); a.flash = .7; fx.spray(a.chest(), 14, { kind: 0, solid: true, c: "#8f0d12", s0: 1, s1: 3, size: .08, life: .6, grav: 9, floor: true, gain: 1 }); hooks.hud(); }
+    letterbox(false); G.dimT = 0; G.warp = 0; if (World.state.name !== was) World.setTheme(was); if (a.pos.distanceTo(a.home) > .05 && a.hp > 0) a.pos.copy(a.home); a.faceHome(); if (!a.once) a.idle(); wide();
   } else if (ev.kind === "end") {
     applySnap(ev); const team = ev.winner, win = fighters.filter(f => f.team === team), lose = fighters.filter(f => f.team !== team);
-    for (const f of lose) { f.hp = 0; f.status = { burn: 0 }; f.idle(.06); } G.dimT = 0; G.active = null; hooks.hud();
-    for (const f of win) if (f.hp > 0) { f.status = { burn: 0 }; f.play("victory", { fade: .25, hold: true }).catch(() => {}); }
-    const w = win.find(f => f.hp > 0) || win[0]; const mine = team === myTeam; sfx(mine ? "win" : "lose"); hooks.log(`${win.map(f => f.name).join(" and ")} win${win.length > 1 ? "" : "s"} the duel.`, "w");
-    await wait(.5); if (w) closeup(w, { cut: false, dist: 3.1, h: 1.0 }); await wait(1.0); return;
+    for (const f of lose) { f.hp = 0; f.status = {}; f.idle(.06); } G.dimT = 0; G.active = null; hooks.hud();
+    for (const f of win) if (f.hp > 0) { f.status = {}; f.play("victory", { fade: .25, hold: true }).catch(() => {}); }
+    const w = win.find(f => f.hp > 0) || win[0]; const mine = team === myTeam; sfx(mine ? "win" : "lose"); hooks.log(`${list(win)} win${win.length > 1 ? "" : "s"}.`, "w");
+    await wait(.5); if (w) closeup(w, { cut: false, dist: 3.0, h: 1.0 }); await wait(1.0); return;
   }
   applySnap(ev);
 }
@@ -343,7 +345,7 @@ let chain = Promise.resolve(), pending = 0;
 function playEvents(events) {
   const ep = G.epoch; pending++;
   chain = chain.catch(() => {}).then(async () => {
-    pending--;
+    await Promise.all(fighters.map(f => f.ready)).catch(() => {}); pending--;
     for (const ev of events) {
       if (ep !== G.epoch) return;
       if (document.hidden || !running || pending > 2) { settle(ev); continue; } // nobody is watching, or we fell behind: jump to the result
@@ -357,56 +359,57 @@ function settle(ev) { applySnap(ev); if (ev.kind === "ko") { const f = bySide(ev
 /* ---------- set-up ---------- */
 function reset() {
   G.epoch++; for (const t of G.timers.splice(0)) t.rej(ABORT); fx.clear(); for (const f of fighters) f.dispose(); fighters = [];
-  G.dim = G.dimT = G.shake = G.hold = G.slow = 0; G.active = null; selectable = null; hovered = null; target = null; if (targetRing) targetRing.visible = false; letterbox(false); overlay.replaceChildren(); titleEl.classList.remove("show"); bannerEl.className = "banner";
+  G.warp = G.warpK = 0; G.dim = G.dimT = G.shake = G.hold = G.slow = 0; G.active = null; selectable = null; hovered = null; target = null; if (targetRing) targetRing.visible = false; letterbox(false); overlay.replaceChildren(); titleEl.classList.remove("show"); bannerEl.className = "banner";
 }
-// list: fighter states. The viewer's team always stands on the left.
+// list: fighter states. The viewer's team always stands on the left. Resolves when everyone is dressed.
 function setup(list, { team = "p", theme: th = "dusk" } = {}) {
-  reset(); mode = "fight"; myTeam = team; setTheme(th);
+  reset(); mode = "fight"; myTeam = team; World.setTheme(th);
   const teams = { l: list.filter(f => (f.team || f.side) === team), r: list.filter(f => (f.team || f.side) !== team) };
-  for (const [k, dir] of [["l", 1], ["r", -1]]) teams[k].forEach((d, i, all) => { const pos = all.length > 1 ? (i ? v3(-dir * 3.55, 0, -1.2) : v3(-dir * 2.5, 0, 1.05)) : v3(-dir * 2.55, 0, 0); pos.x *= spread(); fighters.push(new Fighter(d, pos, dir)); });
+  for (const [k, dir] of [["l", 1], ["r", -1]]) teams[k].forEach((d, i, all) => { const pos = all.length > 1 ? (i ? v3(-dir * 3.15, 0, -1.25) : v3(-dir * 2.2, 0, .95)) : v3(-dir * 2.15, 0, 0); pos.x *= spread(); fighters.push(new Fighter(d, pos, dir)); });
   for (const f of fighters) { f.faceHome(); f.yaw = f.yawT; }
-  wide(); cam.pos.copy(cam.posT).add(v3(0, 1.6, 3)); cam.look.copy(cam.lookT); hooks.hud();
+  wide(); cam.pos.copy(cam.posT).add(v3(0, 1.6, 3)); cam.look.copy(cam.lookT); hooks.hud(); return Promise.all(fighters.map(f => f.ready));
 }
-// One fighter on stage, for the hub
-function showcase(palette, th = "dusk", shift = 0) {
-  reset(); mode = "show"; cam.shift = shift; myTeam = "p"; setTheme(th); const f = new Fighter({ side: "p", name: "", palette, maxHp: 1, hp: 1, energy: 0 }, v3(0, 0, 0), 1); f.yaw = f.yawT = .35; f.faceHome = () => { f.yawT = .35; }; fighters.push(f); wide(); cam.pos.copy(cam.posT); cam.look.copy(cam.lookT); return f;
+/* One fighter on stage, for the menus. Calling it again with another look changes the clothes without a blink. */
+let dressing = 0;
+async function showcase(look, { theme: th = home, shift = 0, zoom = 0, clip = null } = {}) {
+  const turn = ++dressing, fresh = mode !== "show"; if (fresh) { reset(); mode = "show"; myTeam = "p"; cam.turn = .38; }
+  if (World.state.name !== th) World.setTheme(th); await loadLook(look).catch(() => {}); if (turn !== dressing || mode !== "show") return;
+  const f = new Fighter({ side: "p", name: "", look, maxHp: 1, hp: 1, energy: 0 }, v3(0, 0, 0), 1); f.yaw = f.yawT = cam.turn; f.faceHome = () => { f.yawT = cam.turn; }; await f.ready;
+  if (turn !== dressing || mode !== "show") { f.dispose(); return; }
+  for (const o of fighters) o.dispose(); fighters = [f]; cam.shift = shift; cam.zoom = zoom; wide(); if (fresh) { cam.pos.copy(cam.posT); cam.look.copy(cam.lookT); cam.fov = cam.fovT; } if (clip) { f.arm(true); f.play(clip).then(() => { f.arm(f.monk); f.idle(); }).catch(() => {}); } return f;
 }
+function frameShow({ shift = cam.shift, zoom = cam.zoom } = {}) { cam.shift = shift; cam.zoom = zoom; if (mode === "show" && fighters[0]) wide(); }
 
 /* ---------- frame ---------- */
-let leafT = 0, boltT = 4;
-function ambient(dt) {
-  if (!theme || !theme.leaves) return;
-  if ((leafT -= dt) <= 0) { leafT = .16; fx.emit({ kind: 3, x: rnd(-10, 6), y: rnd(3, 6), z: rnd(-8, 5), vx: rnd(.5, 1.5), vy: -.55, vz: rnd(-.2, .5), life: rnd(4, 7), size: rnd(.08, .15), size1: .1, spin: rnd(-3, 3), gain: 1, fade: .3, fadeIn: .1, c: pick(theme.leaves) }); }
-  if (theme.rain) {
-    for (let i = 0; i < 5; i++) fx.emit({ kind: 1, x: rnd(-9, 9), y: rnd(6, 9), z: rnd(-7, 5), vx: -1.5, vy: -17, life: .5, size: .055, size1: .05, c: "#9fb4e6", alpha: .35, gain: 1, fade: .1 });
-    if ((boltT -= dt) <= 0) { boltT = rnd(5, 11); shared.uBolt.value = 1.3; if (G.dim < .1) sfx("thunder", .3); }
-  }
-  shared.uBolt.value *= Math.exp(-dt * 6);
-}
 function frame(now) {
   if (!running) return; requestAnimationFrame(frame);
   const raw = Math.min(.05, (now - last) / 1000); last = now; if (G.manual) return;
   let k = 1; if (G.hold > 0) { G.hold -= raw; k = .04; } else if (G.slow > 0) { G.slow -= raw; k = .35; }
   step(raw * k, raw);
   // Drop effects on slow machines rather than frames
-  if (++frames > 90) { slowFrames += (raw > .030 ? 1 : -.4); slowFrames = Math.max(0, slowFrames); if (slowFrames > 70 && quality > 0) { quality--; slowFrames = 0; applyQuality(); } }
+  if (++frames > 90) { slowFrames += (raw > .030 ? 1 : -.4); slowFrames = Math.max(0, slowFrames); if (slowFrames > 60 && quality > 0) { quality--; slowFrames = 0; frames = 0; applyQuality(); } }
 }
 function step(dt, raw = dt) {
-  G.time += dt; shared.uT.value = G.time; G.dim += (G.dimT - G.dim) * Math.min(1, raw * 6); shared.uDim.value = G.dim;
+  G.time += dt; G.dim += (G.dimT - G.dim) * Math.min(1, raw * 6); G.warpK = (G.warpK || 0) + ((G.warp || 0) - (G.warpK || 0)) * Math.min(1, raw * 3.5);
   for (let i = 0; i < G.timers.length; i++) { const t = G.timers[i]; t.tick?.(); if (G.time >= t.at) { G.timers.splice(i--, 1); t.res(); } }
-  sun.intensity = sun.userData.i * (1 - G.dim * .72); hemi.intensity = hemi.userData.i * (1 - G.dim * .55);
-  scene.getObjectByName("arena")?.children.forEach(o => { if (o.userData.far) o.material.color.setScalar(1 - G.dim * .7); });
   for (const f of fighters) { f.update(dt); if (f.wardHit) f.wardHit.value *= Math.exp(-dt * 5); }
-  ambient(dt); fx.update(dt); updateCamera(raw);
+  if (scene.fog) World.update(dt, G.time, G.dim, fx, () => { if (G.dim < .1) sfx("thunder", .3); }); fx.update(dt); updateCamera(raw);
+  if (warp) { warp.enabled = G.warpK > .01; warp.uniforms.uK.value = G.warpK; warp.uniforms.uT.value = G.time; }
+  G.lines = Math.max(0, (G.lines || 0) - raw * 2.6); G.ink = Math.max(0, (G.ink || 0) - raw);
+  if (ink) { ink.enabled = G.lines > .02 || G.ink > 0; if (ink.enabled) { const p = (G.aim ? tmpV.copy(G.aim) : tmpV.set(0, 1.2, 0)).project(camera), u = ink.uniforms; u.uAim.value.set(p.x * .5 + .5, p.y * .5 + .5); u.uK.value = Math.min(1, G.lines * 1.4); u.uInk.value = G.ink > 0 ? 1 : 0; u.uT.value = Math.floor(G.time * 24); u.uAspect.value = camera.aspect; } }
   const t = selectable ? (hovered && selectable.includes(hovered.side) ? hovered : target && bySide(target)) : null;
   if (targetRing) { targetRing.visible = !!t && t.hp > 0; if (t) { targetRing.position.set(t.pos.x, .045, t.pos.z); targetRing.scale.setScalar(1 + .06 * Math.sin(G.time * 6)); } }
-  if (composer) composer.render(); else renderer.render(scene, camera);
+  if (!G.blind) composer.render();
 }
-function applyQuality() { fx.low = quality < 2; bloom.enabled = quality > 0; renderer.shadowMap.autoUpdate = true; resize(); }
+// 3 desktop, 2 modest desktop, 1 phone, 0 whatever still runs
+function applyQuality() {
+  fx.low = quality < 2; bloom.enabled = quality > 0; World.shadows([0, 1024, 2048, 2048][quality]); World.detail(quality); resize();
+}
 function resize() {
   if (!wrap || !renderer) return; const w = wrap.clientWidth, h = wrap.clientHeight; if (!w || !h) return;
-  const pr = Math.min(window.devicePixelRatio || 1, [1, 1.25, 1.75][quality]); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); composer.setPixelRatio(pr); composer.setSize(w, h);
+  const pr = Math.min(window.devicePixelRatio || 1, [.85, 1.4, 1.25, 1.75][quality]); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); composer.setPixelRatio(pr); composer.setSize(w, h);
   camera.aspect = w / h; camera.updateProjectionMatrix(); if (mode !== "none" && !G.active?.busy) wide();
+  if (running && !G.blind) composer.render(); // a new size clears the picture
 }
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function pickAt(e) {
@@ -414,29 +417,48 @@ function pickAt(e) {
   let best = null, bd = .75; for (const f of fighters) { if (f.hp <= 0) continue; const d = ray.ray.distanceSqToSegment(f.pos, f.pos.clone().setY(1.8 * f.scale)); if (Math.sqrt(d) < bd) { bd = Math.sqrt(d); best = f; } } return best;
 }
 
+// Leaving in the middle of a technique cancels it; that is not an error
+addEventListener("unhandledrejection", e => { if (e.reason === ABORT) e.preventDefault(); });
 window.KodaEngine = {
-  load, sfx, isMuted, setMuted, setup, showcase, playEvents,
+  load, sfx, isMuted, setMuted, setup, showcase, frameShow, playEvents, loadLook,
   mount(el) {
     wrap = el; canvas = document.createElement("canvas"); canvas.setAttribute("aria-label", "Battle stage"); const mk = c => { const d = document.createElement("div"); d.className = c; return d; };
     overlay = mk("overlay"); bars = mk("bars"); titleEl = mk("techtitle"); flashEl = mk("flash"); bannerEl = mk("banner"); el.prepend(canvas, bars, flashEl, overlay, titleEl, bannerEl);
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" }); renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.06; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-    scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(34, 2, .1, 700);
-    hemi = new THREE.HemisphereLight("#ffffff", "#666666", 1.5); hemi.userData.i = 1.5; scene.add(hemi);
-    sun = new THREE.DirectionalLight("#ffffff", 3); sun.userData.i = 3; sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 45 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .03; scene.add(sun, sun.target);
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" }); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+    scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(34, 2, .1, 400); World.lights(scene, renderer);
+    const small = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 900, ask = new URLSearchParams(location.search).get("q");
+    quality = ask !== null ? clamp(+ask, 0, 3) : small ? 1 : 3; parts.lite = quality < 2;
     fx = new Effects(scene, camera, G);
-    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); composer = new EffectComposer(renderer, rt); composer.addPass(new RenderPass(scene, camera)); bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .34, .5, 1.05); composer.addPass(bloom); composer.addPass(new OutputPass());
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: quality < 2 ? 2 : 4 }); composer = new EffectComposer(renderer, rt); composer.addPass(new RenderPass(scene, camera));
+    warp = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uK: { value: 0 }, uT: { value: 0 } }, vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float uK, uT; varying vec2 vUv; void main(){ vec2 p = vUv - .5; float r = length(p); vec2 o = p * sin(r * 26. - uT * 4.) * .010 + vec2(sin(p.y * 17. + uT * 2.), cos(p.x * 14. - uT * 1.7)) * .0045; vec2 u = vUv + o * uK; vec2 s = p * .010 * uK;
+        vec3 c = vec3(texture2D(tDiffuse, u + s).r, texture2D(tDiffuse, u).g, texture2D(tDiffuse, u - s).b); float l = dot(c, vec3(.3, .55, .15)); c = mix(c, vec3(l * 1.25, l * .30, l * .32) + c * vec3(.35, .12, .12), uK * .62); c *= 1. - uK * smoothstep(.25, .75, r) * .8; gl_FragColor = vec4(c, 1.); }` }); warp.enabled = false; composer.addPass(warp);
+    bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .30, .55, 1.0); composer.addPass(bloom);
+    { const m = bloom.materialHighPassFilter, line = "vec4 texel = texture2D( tDiffuse, vUv );"; if (m?.fragmentShader.includes(line)) m.fragmentShader = m.fragmentShader.replace(line, line + " if (!(texel.r + texel.g + texel.b < 3e4)) texel = vec4(0.); texel.rgb = min(texel.rgb, vec3(40.));"); } // one invalid pixel must not black out the glow
+    composer.addPass(new OutputPass());
+    ink = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uK: { value: 0 }, uInk: { value: 0 }, uT: { value: 0 }, uAspect: { value: 1 }, uAim: { value: new THREE.Vector2(.5, .5) } }, vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float uK, uInk, uT, uAspect; uniform vec2 uAim; varying vec2 vUv; float h(float n){ return fract(sin(n * 91.17 + uT * 3.71) * 43758.5); }
+      void main(){ vec2 p = (vUv - uAim) * vec2(uAspect, 1.); float r = length(p), a = (atan(p.y, p.x) / 6.2832 + .5) * 110., id = floor(a), f = abs(fract(a) - .5) * 2., k = h(id), at = .36 + .34 * h(id + 7.);
+        float l = step(.52, k) * smoothstep(at, at + .5, r) * smoothstep(1., .55, f + (1. - smoothstep(at, at + .7, r)) * .8); vec3 c = texture2D(tDiffuse, vUv).rgb;
+        if (uInk > .5) { vec2 e = vec2(.0016, .0016 * uAspect); float g = dot(c, vec3(.3, .59, .11)), gx = dot(texture2D(tDiffuse, vUv + vec2(e.x, 0.)).rgb, vec3(.3, .59, .11)), gy = dot(texture2D(tDiffuse, vUv + vec2(0., e.y)).rgb, vec3(.3, .59, .11)); float v = smoothstep(.50, .56, g + .32 * smoothstep(.55, .0, r)); v = mix(v, 1. - v, smoothstep(.06, .13, abs(g - gx) + abs(g - gy))); c = mix(vec3(.03, .02, .04), vec3(.98, .96, .93), max(v, l)); c = mix(c, vec3(.78, .06, .07), (1. - v) * smoothstep(.20, .0, r)); }
+        else c = mix(c, vec3(1.), l * uK * .55); gl_FragColor = vec4(c, 1.); }` }); ink.enabled = false; composer.addPass(ink);
+    World.shadows([0, 1024, 2048, 2048][quality]); fx.low = quality < 2; bloom.enabled = quality > 0;
     new ResizeObserver(resize).observe(el); resize();
+    let grab = null; canvas.addEventListener("pointerdown", e => { if (mode === "show") { grab = { x: e.clientX, t: cam.turn }; canvas.setPointerCapture(e.pointerId); } });
+    canvas.addEventListener("pointermove", e => { if (grab && fighters[0]) { cam.turn = grab.t + (e.clientX - grab.x) * .011; fighters[0].yawT = cam.turn; } }); for (const k of ["pointerup", "pointercancel"]) canvas.addEventListener(k, () => { grab = null; });
     canvas.addEventListener("pointermove", e => { hovered = selectable ? pickAt(e) : null; canvas.style.cursor = hovered && selectable.includes(hovered.side) ? "pointer" : ""; });
     canvas.addEventListener("click", e => { if (!selectable) return; const f = pickAt(e); if (f && selectable.includes(f.side)) hooks.target(f.side); });
   },
   setHooks(h) { hooks = { ...hooks, ...h }; },
   setSelectable(s) { selectable = s; if (!s) { hovered = null; canvas.style.cursor = ""; } },
   setTarget(s) { target = s; },
-  banner,
+  setInset(i) { Object.assign(inset, { top: 0, bottom: 0, left: 0, right: 0, firm: false }, i); if (mode !== "none" && !G.active?.busy) wide(); },
+  get quality() { return quality; }, setQuality(q) { quality = clamp(q, 0, 3); applyQuality(); },
+  banner, preload: () => World.skyOf("crimson").catch(() => {}),
   flushed: () => chain,
   start() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } resize(); },
   stop() { running = false; },
   get fighters() { return fighters; }, bySide,
   // for screenshots and tests: advance time by hand
-  _debug: { step, G, cam, get fx() { return fx; }, render: () => composer.render(), info: () => renderer.info.render },
+  _debug: { step, G, cam, get fx() { return fx; }, get camera() { return camera; }, render: () => composer.render(), info: () => renderer.info.render, World, wide, closeup },
 };

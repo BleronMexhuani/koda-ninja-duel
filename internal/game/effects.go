@@ -1,0 +1,133 @@
+package game
+
+import "encoding/json"
+
+// Status holds the conditions on a fighter and how many of their turns are left.
+type Status map[string]int
+
+// UnmarshalJSON also reads battles stored before conditions became a list,
+// when some of them were true/false.
+func (s *Status) UnmarshalJSON(b []byte) error {
+	raw := map[string]any{}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	*s = Status{}
+	for k, v := range raw {
+		switch x := v.(type) {
+		case float64:
+			if x > 0 {
+				(*s)[k] = int(x)
+			}
+		case bool:
+			if x {
+				(*s)[k] = 1
+			}
+		}
+	}
+	return nil
+}
+
+func (s Status) copy() Status {
+	out := Status{}
+	for k, v := range s {
+		if v > 0 {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// Condition describes a status for the client.
+type Condition struct {
+	Name string `json:"name"`
+	Good bool   `json:"good"` // helps the one who has it
+	Text string `json:"text"`
+}
+
+// Conditions is the full list, keyed by id.
+var Conditions = map[string]Condition{
+	"burn":      {"Burn", false, "Loses 6 health at the start of each turn. Wind spreads it, water puts it out in a cloud of steam."},
+	"blackfire": {"Black Flame", false, "Loses 9 health at the start of each turn. Nothing can put it out."},
+	"poison":    {"Poison", false, "Loses 4 health a turn and heals only half as much. Fire makes it explode."},
+	"bleed":     {"Bleed", false, "Loses 7 health every time it attacks."},
+	"stun":      {"Stun", false, "Loses its next turn."},
+	"freeze":    {"Frozen", false, "Loses its next turn. Steel and earth shatter it for half as much damage again."},
+	"sleep":     {"Asleep", false, "Loses turns until someone hits it. That hit is 30% stronger."},
+	"fear":      {"Fear", false, "One chance in three to be too afraid to act."},
+	"confuse":   {"Confused", false, "One chance in three to strike itself instead."},
+	"blind":     {"Blind", false, "Half of its attacks miss."},
+	"seal":      {"Sealed", false, "Can't use techniques that cost 40 energy or more."},
+	"chill":     {"Chilled", false, "Recovers only half as much energy."},
+	"weak":      {"Weakened", false, "Deals 25% less damage."},
+	"expose":    {"Exposed", false, "Takes 25% more damage."},
+	"wet":       {"Soaked", false, "The next storm technique hits 25% harder and may stun."},
+	"guard":     {"Guard", true, "Takes 70% less damage and shrugs off conditions until its next turn."},
+	"smoke":     {"Smoke", true, "70% chance that the next attack misses, unless it can't be dodged."},
+	"veil":      {"Crow Veil", true, "The next attack hits nothing but crows and blinds the attacker. Attacks that can't be dodged see through it."},
+	"mirror":    {"Mirror", true, "The next attack is thrown back: its conditions and 40% of its damage."},
+	"regen":     {"Renewal", true, "Heals 8 at the start of each turn."},
+	"haste":     {"Haste", true, "Recovers 10 more energy each turn."},
+	"fury":      {"Fury", true, "Deals 25% more damage."},
+	"steady":    {"Steady", true, "Can't lose another turn for now."},
+	"charging":  {"Gathering storm", true, "Thunderfall lands next turn, unless something breaks the storm."},
+}
+
+// Effect is a condition a technique can leave behind.
+type Effect struct {
+	ID     string  `json:"id"`
+	Turns  int     `json:"turns"`
+	Chance float64 `json:"chance,omitempty"` // 0 means always
+	Self   bool    `json:"self,omitempty"`   // on the caster's side
+}
+
+// The five natures form a circle. Each beats the next.
+var natures = []string{"fire", "wind", "storm", "earth", "water"}
+
+func natureOf(e string) int {
+	for i, n := range natures {
+		if n == e {
+			return i
+		}
+	}
+	return -1
+}
+
+// natureEdge compares an attack with the nature its target used last:
+// 1 when the attack is stronger, -1 when it is weaker.
+func natureEdge(attack, stance string) int {
+	a, d := natureOf(attack), natureOf(stance)
+	switch {
+	case a < 0 || d < 0:
+		return 0
+	case (a+1)%5 == d:
+		return 1
+	case (d+1)%5 == a:
+		return -1
+	}
+	return 0
+}
+
+// losesTurn lists the conditions that cost a whole turn.
+var losesTurn = []string{"stun", "freeze", "sleep"}
+
+// Weapon changes what Strike does.
+type Weapon struct {
+	Text   string `json:"text"`
+	Power  float64
+	Effect Effect
+	Leech  float64
+	Drain  int
+	Gain   int
+}
+
+// Weapons by id.
+var Weapons = map[string]Weapon{
+	"katana":    {Text: "Strike has a 35% chance to cause Bleed.", Effect: Effect{ID: "bleed", Turns: 2, Chance: .35}},
+	"daggers":   {Text: "Strike is 10% weaker but has a 40% chance to poison.", Power: -.10, Effect: Effect{ID: "poison", Turns: 2, Chance: .40}},
+	"odachi":    {Text: "Strike hits 25% harder but gives 5 less energy.", Power: .25, Gain: -5},
+	"scythe":    {Text: "Strike heals you for 30% of its damage.", Leech: .30},
+	"fan":       {Text: "Strike has a 35% chance to weaken.", Effect: Effect{ID: "weak", Turns: 2, Chance: .35}},
+	"staff":     {Text: "Strike drains 6 energy.", Drain: 6},
+	"ringstaff": {Text: "Strike gives 5 more energy.", Gain: 5},
+}

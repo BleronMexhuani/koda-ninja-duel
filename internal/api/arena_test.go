@@ -32,7 +32,7 @@ func testArena(t *testing.T) (*arena, chan settled) {
 }
 
 func testSeat(id int64) *seat {
-	return &seat{playerID: id, name: "p", skin: "koda", rating: 1000, moves: []game.MoveSlot{{ID: "strike", Rank: 1}, {ID: "guard", Rank: 1}}}
+	return &seat{playerID: id, name: "p", look: game.DefaultLook, rating: 1000, moves: []game.MoveSlot{{ID: "strike", Rank: 1}, {ID: "guard", Rank: 1}}}
 }
 
 func (a *arena) locked(fn func()) { a.mu.Lock(); defer a.mu.Unlock(); fn() }

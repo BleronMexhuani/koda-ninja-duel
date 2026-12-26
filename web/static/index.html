@@ -3,130 +3,84 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#14121c">
+<meta name="theme-color" content="#0a0e15">
+<meta name="description" content="Ninja duels in 3D, one on one or two on two. Learn techniques, dress your ninja, climb the tower.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Koda: Path of the Storm</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icon-192.png">
+<link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=Shippori+Mincho+B1:wght@700;800&display=swap">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap">
 <link rel="stylesheet" href="styles.css">
-<script type="module" src="engine.js"></script>
 <script type="module" src="app.js"></script>
 </head>
 <body data-view="boot">
 <div id="stage" class="stage"></div>
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
 
-<div id="boot" class="boot"><span class="kanji" aria-hidden="true">嵐</span><b>Koda</b><div class="load"><i id="bootBar"></i></div><p id="bootMsg">Climbing the mountain…</p></div>
-
-<header class="topbar" id="topbar">
-  <a class="brand" href="#play"><span class="kanji" aria-hidden="true">嵐</span><span>Koda</span></a>
-  <div class="me" id="meBar">
-    <div class="lvl"><span class="lv-badge" id="meLevel">1</span><span id="meName"></span></div>
-    <div class="xp" title="Experience"><div class="xp-track"><i id="meXp"></i></div><span id="meXpText"></span></div>
-    <div class="ryo" title="Ryo"><span class="coin" aria-hidden="true"></span><b id="meRyo">0</b> ryo</div>
-    <div class="rate" title="Duel rating"><b id="meRating">1000</b> rating</div>
-    <button class="ghost small" id="mute" type="button">Sound on</button>
-    <button class="ghost small" id="logout" type="button">Log out</button>
-  </div>
-</header>
+<div id="boot" class="boot"><b>Koda</b><span>Path of the Storm</span><div class="load"><i id="bootBar"></i></div><p id="bootMsg"></p></div>
 
 <!-- Auth -->
 <section id="authView" class="auth">
-  <div class="auth-copy">
-    <h1>Path of the Storm</h1>
-    <p>Duel other ninja one on one or two on two. Win ryo, learn techniques worth showing off, and climb the mountain to face the Thunder Sage.</p>
-  </div>
-  <form class="auth-card" id="authForm" novalidate>
+  <h1>Koda<small>Path of the Storm</small></h1>
+  <form class="card" id="authForm" novalidate>
     <div class="seg" role="tablist">
       <button type="button" role="tab" id="modeLogin" aria-selected="true">Log in</button>
-      <button type="button" role="tab" id="modeRegister" aria-selected="false">Create account</button>
+      <button type="button" role="tab" id="modeRegister" aria-selected="false">New ninja</button>
     </div>
     <label for="username">Username</label>
-    <input id="username" name="username" autocomplete="username" required minlength="3" maxlength="20" placeholder="koda_fan">
+    <input id="username" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required minlength="3" maxlength="20">
     <label for="password">Password</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128">
-    <p class="hint" id="authHint"></p>
-    <p class="form-error" id="authError" role="alert"></p>
-    <button class="primary" id="authSubmit" type="submit">Log in</button>
+    <p class="dim" id="authHint"></p>
+    <p class="error" id="authError" role="alert"></p>
+    <button class="primary big" id="authSubmit" type="submit">Log in</button>
   </form>
 </section>
 
 <!-- Hub -->
 <section id="hubView" class="hub">
-  <div class="hero"><b id="heroName"></b><span id="heroTitle"></span></div>
-  <div class="deck">
-    <nav class="tabs-nav" role="tablist">
-      <button role="tab" data-tab="play" type="button">Duel</button>
-      <button role="tab" data-tab="missions" type="button">Missions</button>
-      <button role="tab" data-tab="techniques" type="button">Techniques</button>
-      <button role="tab" data-tab="loadout" type="button">Loadout</button>
-      <button role="tab" data-tab="characters" type="button">Characters</button>
-      <button role="tab" data-tab="ranking" type="button">Ranking</button>
-    </nav>
-    <p class="toast" id="toast" role="status" aria-live="polite"></p>
-    <div class="scroll">
-      <div class="resume" id="resumeBar" hidden>
-        <span>You have a mission in progress against <b id="resumeFoe"></b>.</span>
-        <div><button class="primary small" id="resumeBtn" type="button">Resume</button><button class="ghost small" id="forfeitHub" type="button">Forfeit</button></div>
-      </div>
-      <div id="tab-play">
-        <div id="playMenu">
-          <div class="modes">
-            <button class="mode" data-mode="1v1" type="button"><span class="cast" aria-hidden="true"><img src="img/koda.webp" alt=""><img src="img/varga.webp" alt=""></span><b>1 vs 1</b><span>You against one other ninja. Ranked.</span></button>
-            <button class="mode" data-mode="2v2" type="button"><span class="cast four" aria-hidden="true"><img src="img/kunoichi.webp" alt=""><img src="img/koda.webp" alt=""><img src="img/ikaru.webp" alt=""><img src="img/bandit.webp" alt=""></span><b>2 vs 2</b><span>Paired with a partner against another team. Ranked.</span></button>
-          </div>
-          <div class="friends">
-            <div><h3>Play with friends</h3><p class="hint">Open a private room and send them the code.</p>
-              <div class="btns"><button class="ghost" data-room="1v1" type="button">New 1 vs 1 room</button><button class="ghost" data-room="2v2" type="button">New 2 vs 2 room</button></div></div>
-            <form id="joinForm"><label for="joinCode">Have a code?</label><div class="btns"><input id="joinCode" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7M2Q"><button class="primary" type="submit">Join</button></div></form>
-          </div>
-        </div>
-        <div id="lobby" hidden>
-          <div class="lobby-head"><h3 id="lobbyTitle"></h3><button class="code" id="lobbyCode" type="button" title="Copy the code"></button></div>
-          <div class="seats" id="seats"></div>
-          <p class="hint" id="lobbyHint"></p>
-          <div class="btns"><button class="primary" id="lobbyStart" type="button"></button><button class="ghost" id="lobbyLeave" type="button">Leave</button></div>
-        </div>
-      </div>
-      <div id="tab-missions" hidden><div class="missions" id="missionList"></div></div>
-      <div id="tab-techniques" hidden>
-        <p class="sub">Press Preview to see any technique on the mountain before you buy it. Each upgrade adds 15% power and a bigger effect.</p>
-        <div class="techs" id="techList"></div>
-      </div>
-      <div id="tab-loadout" hidden>
-        <p class="sub">Bring up to six techniques. Their order sets keys 1 to 6. Click an equipped technique to remove it.</p>
-        <div class="slots" id="slots"></div>
-        <h3>Your techniques</h3>
-        <div class="owned" id="ownedList"></div>
-        <div class="btns"><button class="primary" id="saveLoadout" type="button">Save loadout</button><span class="hint" id="loadoutMsg"></span></div>
-      </div>
-      <div id="tab-characters" hidden>
-        <p class="sub">Characters change how you look, never how strong you are.</p>
-        <div class="skins" id="skinList"></div>
-      </div>
-      <div id="tab-ranking" hidden>
-        <div class="table-wrap"><table class="board"><thead><tr><th>#</th><th>Ninja</th><th>Rating</th><th>Duels won</th><th>Level</th></tr></thead><tbody id="board"></tbody></table></div>
-      </div>
-    </div>
-  </div>
+  <header class="top">
+    <div class="who"><span class="lv" id="meLevel" title="Level">1</span><div><b id="meName"></b><span class="bar xp"><i id="meXp"></i></span></div></div>
+    <div class="purse"><span class="cash ryo" title="Ryo"><i></i><b id="meRyo">0</b></span><span class="cash tokens" title="Tokens"><i></i><b id="meTokens">0</b></span></div>
+    <details class="menu"><summary aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary><div class="card">
+      <button type="button" id="mute">Sound on</button><button type="button" id="gfx">Graphics</button><button type="button" id="logout">Log out</button>
+    </div></details>
+  </header>
+  <nav class="rail" role="tablist">
+    <button role="tab" data-tab="fight" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11M20 4L9 15M4 20l4-4M20 20l-4-4M6 14l4 4M18 14l-4 4"/></svg><span>Fight</span></button>
+    <button role="tab" data-tab="techniques" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2.5-7 1.5 1 2.5 2 3 3.5C12.5 8.5 12.5 6 12 3z"/></svg><span>Techniques</span></button>
+    <button role="tab" data-tab="wardrobe" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4l4 4 4-4 5 3-2 5-3-1v9H8v-9l-3 1-2-5zM12 8v12"/></svg><span>Wardrobe</span></button>
+    <button role="tab" data-tab="rewards" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4zM3 6.5h18V10H3zM12 6.5V20M12 6.5C10 2 5.5 3 7 6.5M12 6.5C14 2 18.5 3 17 6.5"/></svg><span>Rewards</span></button>
+    <button role="tab" data-tab="ranking" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V12h5v8M9 20V5h6v15M15 20V9h5v11M2 20h20"/></svg><span>Ranking</span></button>
+  </nav>
+  <main class="panel" id="panel"></main>
+  <aside class="detail" id="detail" hidden></aside>
 </section>
 
 <!-- Battle -->
 <section id="battleView" class="battle">
-  <div class="hud"><div class="side" id="hudL"></div><div class="vs"><b id="turnNo"></b><span id="clock"></span></div><div class="side foe" id="hudR"></div></div>
-  <div class="bottom">
-    <div class="prompt" id="prompt" role="status" aria-live="polite"><span id="promptText"></span></div>
-    <div class="movebar" id="movebar"></div>
-  </div>
-  <div class="tools"><button class="ghost small" id="logBtn" type="button" aria-expanded="false">Battle log</button><button class="ghost small" id="autoBtn" type="button" aria-expanded="false">Autoplay</button><button class="ghost small" id="forfeitBtn" type="button">Forfeit</button></div>
-  <aside class="drawer" id="logDrawer" hidden><div class="log" id="log" aria-live="polite"></div></aside>
-  <aside class="drawer wide" id="autoDrawer" hidden>
-    <label class="toggle"><input type="checkbox" id="auto"> Play my turns with this script</label>
+  <header class="hud"><div class="side" id="hudL"></div><div class="vs"><b id="turnNo"></b><span id="clock"></span></div><div class="side foe" id="hudR"></div></header>
+  <div class="tools"><button type="button" id="logBtn" aria-expanded="false">Log</button><button type="button" id="autoBtn" aria-expanded="false">Autoplay</button><button type="button" id="muteB">Sound on</button><button type="button" id="forfeitBtn">Give up</button></div>
+  <div class="tip card" id="tip" hidden></div>
+  <footer class="deck" id="deck">
+    <p class="prompt" id="prompt" role="status" aria-live="polite"></p>
+    <div class="moves" id="moves"></div>
+  </footer>
+  <aside class="drawer card" id="logDrawer" hidden><div class="log" id="log"></div></aside>
+  <aside class="drawer card wide" id="autoDrawer" hidden>
+    <label class="check"><input type="checkbox" id="auto"> Play my turns with this script</label>
     <textarea id="strategy" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Strategy script"></textarea>
-    <div class="btns"><button class="ghost small" id="testStrat" type="button">Test on this turn</button><button class="ghost small" id="resetStrat" type="button">Restore example</button></div>
-    <p class="strat-msg" id="stratMsg">Return the id of a technique. Missions only.</p>
+    <div class="row"><button class="soft" id="testStrat" type="button">Test on this turn</button><button class="soft" id="resetStrat" type="button">Restore example</button></div>
+    <p class="dim" id="stratMsg"></p>
   </aside>
-  <div class="endcard" id="endcard" hidden><div class="box">
-    <h2 id="endTitle"></h2><ul class="rewards" id="endRewards"></ul>
-    <div class="btns"><button class="primary" id="endBack" type="button">Back</button><button class="ghost" id="endAgain" type="button">Fight again</button></div>
+  <div class="end" id="endcard" hidden><div class="card">
+    <h2 id="endTitle"></h2><ul id="endRewards"></ul>
+    <div class="row"><button class="primary big" id="endBack" type="button">Continue</button><button class="soft big" id="endAgain" type="button">Fight again</button></div>
   </div></div>
 </section>
 </body>

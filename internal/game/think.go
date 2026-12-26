@@ -1,0 +1,176 @@
+package game
+
+import "math"
+
+// worth is roughly how much health a turn of a condition is worth.
+var worth = map[string]float64{
+	"burn": 6, "blackfire": 9.5, "poison": 5, "bleed": 4.5, "stun": 20, "freeze": 24, "sleep": 15, "fear": 6, "confuse": 7,
+	"blind": 7, "seal": 6, "chill": 4, "weak": 4.5, "expose": 4.5, "wet": 3,
+	"guard": 11, "smoke": 12, "veil": 10, "mirror": 15, "regen": 7, "haste": 5, "fury": 6, "steady": 3,
+}
+
+// think chooses a technique and a target. The lower temper is, the more often
+// the best option is taken. It serves enemies, bots and players who ran out of time.
+func (c *core) think(a *Fighter, foes, team []*Fighter, temper float64) (id, target string) {
+	if a.Status["charging"] > 0 {
+		return "thunderfall", foes[0].Side
+	}
+	type option struct {
+		id, target string
+		v          float64
+	}
+	var opts []option
+	best := math.Inf(-1)
+	add := func(o option) { opts = append(opts, o); best = max(best, o.v) }
+	threat := 0.0 // how much is likely to come back
+	for _, f := range foes {
+		threat += .55 + float64(f.Energy)/110
+	}
+	price := .42 * (1 - float64(a.Energy)/170)
+	seen := map[string]bool{}
+	for _, m := range append([]MoveSlot{{Focus, 1}}, a.Moves...) {
+		if seen[m.ID] || !CanUse(a, m.ID) {
+			continue
+		}
+		seen[m.ID] = true
+		t := Techniques[m.ID]
+		base := price * (float64(min(t.Gain, 100-a.Energy+t.Cost)) - float64(t.Cost))
+		base += c.selfWorth(a, team, t, m.Rank, threat)
+		if !t.Attack {
+			add(option{m.ID, "", base})
+			continue
+		}
+		for _, f := range foes {
+			v := base + c.hitWorth(a, f, t, m.Rank)
+			if t.Area == "enemies" {
+				for _, o := range foes {
+					if o != f {
+						v += c.hitWorth(a, o, t, m.Rank)
+					}
+				}
+			}
+			add(option{m.ID, f.Side, v})
+			if t.Area == "enemies" {
+				break
+			}
+		}
+	}
+	total := 0.0
+	for i := range opts {
+		opts[i].v = math.Exp((opts[i].v - best) / temper)
+		total += opts[i].v
+	}
+	r := c.rng.Float64() * total
+	for _, o := range opts {
+		if r -= o.v; r <= 0 {
+			return o.id, o.target
+		}
+	}
+	return opts[0].id, opts[0].target
+}
+
+func (c *core) selfWorth(a *Fighter, team []*Fighter, t Technique, rank int, threat float64) float64 {
+	v := -float64(t.Blood) * 1.1
+	who := []*Fighter{a}
+	if t.Area == "team" {
+		who = team
+	}
+	for _, f := range who {
+		missing := float64(f.MaxHP - f.HP)
+		if t.Heal > 0 {
+			v += min(missing, float64(t.Heal)*RankMultiplier(rank)) * (.6 + .6*missing/float64(f.MaxHP))
+		}
+		if t.Cleanse {
+			for id, n := range f.Status {
+				if !Conditions[id].Good && id != "blackfire" {
+					v += worth[id] * float64(min(n, 3)) * .8
+				}
+			}
+		}
+		for _, e := range t.Effects {
+			if !e.Self || f.Status[e.ID] > 0 {
+				continue
+			}
+			w := worth[e.ID] * float64(e.Turns)
+			switch e.ID {
+			case "guard", "smoke", "mirror":
+				w = worth[e.ID] * threat
+			case "veil":
+				w = worth[e.ID] * threat * 1.3
+			case "regen":
+				w *= .3 + missing/float64(f.MaxHP)
+			case "charging":
+				w = 30
+			}
+			v += w
+		}
+	}
+	return v
+}
+
+func (c *core) hitWorth(a, d *Fighter, t Technique, rank int) float64 {
+	_, boost := combo(t, d)
+	dmg := float64(t.Lo+t.Hi) / 2 * float64(t.Hits) * power(a, d, t, rank) * boost
+	effects := 1.0
+	if name, _ := combo(t, d); name == "Blast" {
+		dmg += float64(6 + 5*d.Status["poison"])
+	}
+	if d.Status["guard"] > 0 && !t.Shatter && t.Pierce != "full" {
+		effects = 0
+		if t.Pierce == "half" {
+			dmg *= .6
+		} else {
+			dmg *= .3
+		}
+	}
+	v := min(dmg, float64(d.HP)) * (1 + t.Leech*.6)
+	if dmg >= float64(d.HP) {
+		v += 40
+	} else {
+		v += 8 * (1 - float64(d.HP)/float64(d.MaxHP))
+	}
+	if t.Hits > 0 && d.Status["sleep"] > 1 { // let them lie while there is something better to do
+		v -= 10
+	}
+	list := t.Effects
+	if w := Weapons[a.Look.Weapon]; t.ID == "strike" {
+		v += w.Leech*dmg*.6 + float64(w.Drain)*.3
+		if w.Effect.ID != "" {
+			list = []Effect{w.Effect}
+		}
+	}
+	for _, e := range list {
+		if e.Self || d.Status[e.ID] > 0 {
+			continue
+		}
+		w := worth[e.ID] * float64(e.Turns)
+		if e.Chance > 0 {
+			w *= e.Chance
+		}
+		for _, id := range losesTurn {
+			if e.ID == id && d.Status["steady"]+d.Status["stun"]+d.Status["freeze"]+d.Status["sleep"] > 0 {
+				w = 0
+			}
+		}
+		v += w * effects
+	}
+	v += float64(min(t.Drain, d.Energy)) * .3
+	if t.Interrupt && d.Status["charging"] > 0 {
+		v += 35
+	}
+	switch {
+	case d.Status["mirror"] > 0:
+		v = -.4 * v
+	case t.Sure:
+	case d.Status["veil"] > 0:
+		v = 1
+	case d.Status["smoke"] > 0:
+		v *= .35
+	case a.Status["blind"] > 0:
+		v *= .55
+	}
+	if a.Status["bleed"] > 0 {
+		v -= bleedLoss
+	}
+	return v
+}

@@ -1,0 +1,504 @@
+package game
+
+import (
+	"errors"
+	"fmt"
+	"hash/fnv"
+	"math/rand/v2"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Counters are named tallies, such as "dmg" or "combo".
+type Counters map[string]int
+
+// Add merges another tally into this one. "best:" entries keep the highest value.
+func (c Counters) Add(o Counters) {
+	for k, v := range o {
+		if strings.HasPrefix(k, "best:") {
+			c[k] = max(c[k], v)
+		} else {
+			c[k] += v
+		}
+	}
+}
+
+// Tally counts what a side did in a list of events.
+func Tally(events []Event, side string) Counters {
+	c := Counters{}
+	for _, e := range events {
+		if e.Actor != side || e.Kind != "move" {
+			continue
+		}
+		t := Techniques[e.Move]
+		c["cast"]++
+		c["school:"+t.School]++
+		c["element:"+t.Element]++
+		total := 0
+		for _, h := range e.Hits {
+			if h.Target == side {
+				continue
+			}
+			total += h.Amount
+			if h.Crit {
+				c["crit"]++
+			}
+			if h.Combo != "" {
+				c["combo"]++
+				c["combo:"+h.Combo]++
+			}
+			if h.Edge > 0 {
+				c["edge"]++
+			}
+			if h.ShieldBreak {
+				c["shatter"]++
+			}
+			for _, x := range h.Effects {
+				c["put:"+x.ID]++
+			}
+		}
+		c["dmg"] += total
+		c["best:move"] = max(c["best:move"], total)
+	}
+	return c
+}
+
+// Goal is an achievement or a daily task.
+type Goal struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Text   string `json:"text"`
+	Stat   string `json:"stat"`
+	Need   int    `json:"need"`
+	Ryo    int    `json:"ryo,omitempty"`
+	Tokens int    `json:"tokens,omitempty"`
+	Hard   bool   `json:"hard,omitempty"`
+}
+
+// Goals are achievements: each pays once.
+var Goals = []Goal{
+	{ID: "first", Name: "First blood", Text: "Win a fight", Stat: "win", Need: 1, Ryo: 100},
+	{ID: "road", Name: "On the road", Text: "Win 25 fights", Stat: "win", Need: 25, Ryo: 500, Tokens: 3},
+	{ID: "veteran", Name: "Veteran", Text: "Win 150 fights", Stat: "win", Need: 150, Ryo: 2000, Tokens: 12, Hard: true},
+	{ID: "duelist", Name: "Challenger", Text: "Win 5 duels against people", Stat: "win:duel", Need: 5, Ryo: 400, Tokens: 4},
+	{ID: "duelist50", Name: "Name on every tongue", Text: "Win 50 duels against people", Stat: "win:duel", Need: 50, Ryo: 3000, Tokens: 25, Hard: true},
+	{ID: "partners", Name: "Back to back", Text: "Win 10 fights two against two", Stat: "win:2v2", Need: 10, Ryo: 600, Tokens: 5},
+	{ID: "combo", Name: "Chain of thought", Text: "Trigger 10 combos", Stat: "combo", Need: 10, Ryo: 400, Tokens: 3},
+	{ID: "shatter", Name: "Icebreaker", Text: "Shatter 15 frozen opponents", Stat: "combo:Shatter", Need: 15, Ryo: 800, Tokens: 6},
+	{ID: "conductor", Name: "Conductor", Text: "Send 12 storms through soaked opponents", Stat: "combo:Conduct", Need: 12, Ryo: 800, Tokens: 6, Hard: true},
+	{ID: "edge", Name: "Student of nature", Text: "Land 60 hits with the stronger nature", Stat: "edge", Need: 60, Ryo: 700, Tokens: 5},
+	{ID: "heavy", Name: "One was enough", Text: "Deal 90 damage with a single technique", Stat: "best:move", Need: 90, Ryo: 900, Tokens: 8, Hard: true},
+	{ID: "nightmare", Name: "Lord of nightmares", Text: "Use 100 illusions", Stat: "school:illusion", Need: 100, Ryo: 1200, Tokens: 8, Hard: true},
+	{ID: "flawless", Name: "Untouched", Text: "Win 5 missions with 90% of your health left", Stat: "flawless", Need: 5, Ryo: 800, Tokens: 6},
+	{ID: "swift", Name: "Before the tea was cold", Text: "Win 10 fights in 6 turns or less", Stat: "swift", Need: 10, Ryo: 700, Tokens: 5},
+	{ID: "edgeoflife", Name: "Still standing", Text: "Win 3 fights with 10 health or less", Stat: "narrow", Need: 3, Ryo: 700, Tokens: 6, Hard: true},
+	{ID: "tower5", Name: "First landing", Text: "Reach floor 5 of the tower", Stat: "best:tower", Need: 5, Ryo: 300, Tokens: 3},
+	{ID: "tower15", Name: "Above the clouds", Text: "Reach floor 15 of the tower", Stat: "best:tower", Need: 15, Ryo: 1200, Tokens: 10, Hard: true},
+	{ID: "tower25", Name: "Where the crows nest", Text: "Reach floor 25 of the tower", Stat: "best:tower", Need: 25, Ryo: 3000, Tokens: 30, Hard: true},
+	{ID: "hunter", Name: "Hunter", Text: "Bring down 3 marks", Stat: "win:hunt", Need: 3, Ryo: 500, Tokens: 4},
+	{ID: "hunter10", Name: "Demon hunter", Text: "Bring down 10 marks", Stat: "win:hunt", Need: 10, Ryo: 1500, Tokens: 10, Hard: true},
+	{ID: "crowhunter", Name: "Crow hunter", Text: "Bring down Kuro on a hunt, 3 times", Stat: "hunt:kuro", Need: 3, Ryo: 2000, Tokens: 15, Hard: true},
+	{ID: "week", Name: "Discipline", Text: "Play 7 days in a row", Stat: "best:streak", Need: 7, Ryo: 700, Tokens: 7},
+}
+
+// dailyPool holds the tasks a day can pick from.
+var dailyPool = []Goal{
+	{ID: "d-win", Name: "Win 3 fights", Stat: "win", Need: 3, Ryo: 150, Tokens: 1},
+	{ID: "d-duel", Name: "Play a duel in the arena", Stat: "duel", Need: 1, Ryo: 150, Tokens: 1},
+	{ID: "d-dmg", Name: "Deal 600 damage", Stat: "dmg", Need: 600, Ryo: 140, Tokens: 1},
+	{ID: "d-combo", Name: "Trigger 3 combos", Stat: "combo", Need: 3, Ryo: 180, Tokens: 2},
+	{ID: "d-edge", Name: "Hit with the stronger nature 6 times", Stat: "edge", Need: 6, Ryo: 160, Tokens: 1},
+	{ID: "d-burn", Name: "Set 4 opponents on fire", Stat: "put:burn", Need: 4, Ryo: 140, Tokens: 1},
+	{ID: "d-bleed", Name: "Cause Bleed 5 times", Stat: "put:bleed", Need: 5, Ryo: 140, Tokens: 1},
+	{ID: "d-illusion", Name: "Use 5 illusions", Stat: "school:illusion", Need: 5, Ryo: 180, Tokens: 2},
+	{ID: "d-tower", Name: "Clear 3 tower floors", Stat: "floor", Need: 3, Ryo: 200, Tokens: 2},
+	{ID: "d-hunt", Name: "Bring down a mark", Stat: "win:hunt", Need: 1, Ryo: 200, Tokens: 2},
+	{ID: "d-swift", Name: "Win in 8 turns or less, twice", Stat: "swift8", Need: 2, Ryo: 160, Tokens: 1},
+	{ID: "d-shatter", Name: "Break 2 guards", Stat: "shatter", Need: 2, Ryo: 140, Tokens: 1},
+}
+
+// HuntsPerDay limits boss hunts.
+const HuntsPerDay = 3
+
+// Progress is everything a player has done, stored as JSON.
+type Progress struct {
+	Stats   Counters        `json:"stats"`
+	Claimed map[string]bool `json:"claimed"` // achievements already paid
+	Day     string          `json:"day"`     // the day the fields below belong to
+	Today   Counters        `json:"today"`
+	Done    map[string]bool `json:"done"` // daily tasks already paid
+	Hunts   int             `json:"hunts"`
+	Gift    bool            `json:"gift"` // today's login gift was taken
+	Streak  int             `json:"streak"`
+	Floor   int             `json:"floor"` // tower floors cleared in this climb
+	TowerHP int             `json:"towerHp"`
+	Paid    int             `json:"paid"` // highest floor that has paid its first-time reward
+}
+
+// Today turns a time into the key a day is stored under.
+func Today(t time.Time) string { return t.UTC().Format("2006-01-02") }
+
+// Roll moves the record on to a new day when needed.
+func (p *Progress) Roll(now time.Time) {
+	if p.Stats == nil {
+		p.Stats = Counters{}
+	}
+	if p.Claimed == nil {
+		p.Claimed = map[string]bool{}
+	}
+	day := Today(now)
+	if p.Day == day && p.Today != nil && p.Done != nil {
+		return
+	}
+	if p.Day != day {
+		if p.Day == Today(now.AddDate(0, 0, -1)) && p.Gift {
+			// the streak goes on once today's gift is taken
+		} else {
+			p.Streak = 0
+		}
+		p.Day, p.Hunts, p.Gift = day, 0, false
+	}
+	p.Today, p.Done = Counters{}, map[string]bool{}
+}
+
+// Errors a player can run into with goals, hunts and the tower.
+var (
+	ErrNothing = errors.New("there is nothing to collect there right now")
+	ErrFloor   = errors.New("climb the tower one floor at a time")
+	ErrHunts   = fmt.Errorf("you can hunt %d marks a day, come back tomorrow", HuntsPerDay)
+)
+
+// Enter checks whether a fight may start, and counts it when it is limited.
+func (p *Progress) Enter(m Mission) error {
+	switch m.Mode {
+	case "tower":
+		if m.ID != "tower:"+strconv.Itoa(p.Floor+1) {
+			return ErrFloor
+		}
+	case "hunt":
+		if p.Hunts >= HuntsPerDay {
+			return ErrHunts
+		}
+		p.Hunts++
+	}
+	return nil
+}
+
+// Abandon records that a running fight was left. Walking out of the tower is a
+// loss there too.
+func (p *Progress) Abandon(mission string) {
+	if strings.HasPrefix(mission, "tower:") {
+		p.Floor, p.TowerHP = p.Floor/5*5, 0
+	}
+}
+
+// Count records what happened in a fight.
+func (p *Progress) Count(c Counters) { p.Stats.Add(c); p.Today.Add(c) }
+
+// DailyGoals picks three tasks for a player and a day, always the same three.
+func DailyGoals(playerID int64, day string) []Goal {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(day + ":" + strconv.FormatInt(playerID, 10)))
+	r := rand.New(rand.NewPCG(h.Sum64(), 7))
+	out := make([]Goal, 0, 3)
+	for _, i := range r.Perm(len(dailyPool))[:3] {
+		out = append(out, dailyPool[i])
+	}
+	return out
+}
+
+// GiftFor is the login gift on the nth day in a row.
+func GiftFor(streak int) (ryo, tokens int) {
+	n := (streak-1)%7 + 1
+	ryo = 40 + 20*n
+	if n == 4 {
+		tokens = 2
+	}
+	if n == 7 {
+		tokens = 5
+	}
+	return ryo, tokens
+}
+
+// ---- the tower ----
+
+// TowerLevel is when the tower opens.
+const TowerLevel = 2
+
+var towerLine = []string{"bandit", "acolyte", "kunoichi", "yuki", "varga", "doku", "onimaru", "ikaru", "kuro"}
+
+// TowerFloor builds floor n, counted from 1. Opponents grow without end and
+// borrow techniques from one another.
+func TowerFloor(n int) Mission {
+	r := rand.New(rand.NewPCG(uint64(n), 99))
+	boss := n%5 == 0
+	pool := min(len(towerLine), 3+n/3)
+	e := Enemies[towerLine[r.IntN(pool)]]
+	if boss {
+		e = Enemies[towerLine[min(len(towerLine)-1, 3+n/5)]]
+	}
+	e.MaxHP = 70 + 9*n
+	e.Power = .74 + .018*float64(n)
+	if boss {
+		e.MaxHP += 40
+		e.Title = "Keeper of floor " + strconv.Itoa(n)
+	}
+	e.Rank = min(MaxRank, 1+n/9)
+	other := Enemies[towerLine[r.IntN(pool)]]
+	e.Moves = append([]string{}, e.Moves...)
+	for _, m := range other.Moves {
+		if len(e.Moves) < 8 && r.IntN(2) == 0 && !contains(e.Moves, m) && Techniques[m].Shop {
+			e.Moves = append(e.Moves, m)
+		}
+	}
+	rank := "D"
+	for i, k := range []string{"C", "B", "A", "S"} {
+		if n > (i+1)*5 {
+			rank = k
+		}
+	}
+	return Mission{ID: "tower:" + strconv.Itoa(n), Mode: "tower", Rank: rank, Name: "Tower, floor " + strconv.Itoa(n), Enemy: e.ID, foe: &e,
+		Brief: "Your wounds come with you. A third of your health returns between floors.", Ryo: 25 + 6*n, XP: 25 + 7*n, ReqLevel: TowerLevel}
+}
+
+// FloorBonus is paid the first time a floor is cleared.
+func FloorBonus(n int) (ryo, tokens int) {
+	ryo = 30 + 10*n
+	if n%5 == 0 {
+		tokens = 3 + n/5
+	}
+	return ryo, tokens
+}
+
+// ---- boss hunts ----
+
+// Hunts are stronger versions of opponents already beaten. They pay tokens.
+var Hunts = []struct {
+	Enemy, Twist, Text string
+	Tokens             int
+}{
+	{"yuki", "haste", "She has learned to breathe faster.", 3},
+	{"varga", "regen", "The storm keeps closing his wounds.", 4},
+	{"doku", "fury", "He tested the new mixture on himself.", 5},
+	{"ikaru", "haste", "The sky has not been quiet since.", 6},
+	{"onimaru", "steady", "Nothing makes him kneel any more: no stun, no ice, no sleep.", 8},
+	{"kuro", "veil", "There were more crows than last time.", 10},
+}
+
+// HuntFor builds a hunt.
+func HuntFor(enemy string) (Mission, bool) {
+	for _, h := range Hunts {
+		if h.Enemy != enemy {
+			continue
+		}
+		e := Enemies[enemy]
+		e.MaxHP = e.MaxHP * 11 / 10
+		e.Title = "Marked: " + e.Title
+		return Mission{ID: "hunt:" + enemy, Mode: "hunt", Rank: "S", Name: "Hunt: " + e.Name, Brief: h.Text, Enemy: enemy, foe: &e, Ryo: 260 + 50*h.Tokens, XP: 200 + 40*h.Tokens, Tokens: h.Tokens, ReqMission: enemy}, true
+	}
+	return Mission{}, false
+}
+
+func huntTwist(id string) string {
+	for _, h := range Hunts {
+		if "hunt:"+h.Enemy == id {
+			return h.Twist
+		}
+	}
+	return ""
+}
+
+// MissionByID looks a mission, a tower floor or a hunt up.
+func MissionByID(id string) (Mission, bool) {
+	if n, ok := strings.CutPrefix(id, "tower:"); ok {
+		f, err := strconv.Atoi(n)
+		if err != nil || f < 1 || f > 9999 {
+			return Mission{}, false
+		}
+		return TowerFloor(f), true
+	}
+	if e, ok := strings.CutPrefix(id, "hunt:"); ok {
+		return HuntFor(e)
+	}
+	for _, m := range Missions {
+		if m.ID == id {
+			return m, true
+		}
+	}
+	return Mission{}, false
+}
+
+// ---- payouts ----
+
+// Reward is what a finished battle pays out.
+type Reward struct {
+	Won        bool     `json:"won"`
+	Ryo        int      `json:"ryo"`
+	XP         int      `json:"xp"`
+	Tokens     int      `json:"tokens,omitempty"`
+	FirstClear bool     `json:"firstClear"`
+	Bonus      int      `json:"bonus"`
+	LevelFrom  int      `json:"levelFrom"`
+	LevelTo    int      `json:"levelTo"`
+	Floor      int      `json:"floor,omitempty"`
+	Goals      []string `json:"goals,omitempty"` // achievements this fight completed
+}
+
+// Settle works out the payout of a finished mission, floor or hunt and records
+// it. Losses still give a quarter of the experience.
+func (p *Progress) Settle(m Mission, s *State, firstClear bool, xpBefore int) Reward {
+	won := s.Winner == "p"
+	open := p.open()
+	r := Reward{Won: won, XP: m.XP / 4}
+	c := Counters{"fight": 1}
+	floor := 0
+	if m.Mode == "tower" {
+		floor, _ = strconv.Atoi(strings.TrimPrefix(m.ID, "tower:"))
+	}
+	if won {
+		r.Ryo, r.XP, r.Tokens = m.Ryo, m.XP, m.Tokens
+		c["win"] = 1
+		if s.Turn <= 6 {
+			c["swift"] = 1
+		}
+		if s.Turn <= 8 {
+			c["swift8"] = 1
+		}
+		if s.P.HP <= 10 {
+			c["narrow"] = 1
+		}
+		switch m.Mode {
+		case "tower":
+			r.Floor = floor
+			c["floor"], c["best:tower"] = 1, floor
+			p.Floor = floor
+			p.TowerHP = min(s.P.MaxHP, s.P.HP+s.P.MaxHP/3)
+			if floor > p.Paid {
+				p.Paid = floor
+				ryo, tokens := FloorBonus(floor)
+				r.FirstClear, r.Bonus = true, ryo
+				r.Ryo += ryo
+				r.Tokens += tokens
+			}
+		case "hunt":
+			c["win:hunt"], c["hunt:"+m.Enemy] = 1, 1
+		default:
+			if s.P.HP*10 >= s.P.MaxHP*9 {
+				c["flawless"] = 1
+			}
+			if firstClear {
+				r.FirstClear, r.Bonus = true, m.FirstBonus
+				r.Ryo += m.FirstBonus
+			}
+		}
+	} else {
+		p.Abandon(m.ID) // back to the last keeper's landing
+	}
+	p.Count(c)
+	r.Goals = p.fresh(open)
+	r.LevelFrom, _, _ = LevelFromXP(xpBefore)
+	r.LevelTo, _, _ = LevelFromXP(xpBefore + r.XP)
+	return r
+}
+
+// open lists achievements that are not reached yet.
+func (p *Progress) open() map[string]bool {
+	out := map[string]bool{}
+	for _, g := range Goals {
+		if p.Stats[g.Stat] < g.Need {
+			out[g.ID] = true
+		}
+	}
+	return out
+}
+
+func (p *Progress) fresh(before map[string]bool) []string {
+	var out []string
+	for _, g := range Goals {
+		if before[g.ID] && p.Stats[g.Stat] >= g.Need {
+			out = append(out, g.Name)
+		}
+	}
+	return out
+}
+
+// Reached reports whether an achievement is complete.
+func (p *Progress) Reached(id string) bool {
+	for _, g := range Goals {
+		if g.ID == id {
+			return p.Stats[g.Stat] >= g.Need
+		}
+	}
+	return false
+}
+
+// DuelCounters is what a finished duel adds to a player's record. Only duels
+// between people that anyone could join count as wins over people.
+func DuelCounters(mode string, won, people bool, turns int) Counters {
+	c := Counters{"fight": 1, "duel": 1}
+	if !won {
+		return c
+	}
+	c["win"] = 1
+	if mode == "2v2" {
+		c["win:2v2"] = 1
+	}
+	if people {
+		c["win:duel"] = 1
+	}
+	if turns <= 6 {
+		c["swift"] = 1
+	}
+	if turns <= 8 {
+		c["swift8"] = 1
+	}
+	return c
+}
+
+// GoalByID looks an achievement up.
+func GoalByID(id string) (Goal, bool) {
+	for _, g := range Goals {
+		if g.ID == id {
+			return g, true
+		}
+	}
+	return Goal{}, false
+}
+
+// Claim pays out a gift, a daily task or an achievement, once.
+func (p *Progress) Claim(playerID int64, kind, id string) (ryo, tokens int, err error) {
+	switch kind {
+	case "gift":
+		if p.Gift {
+			return 0, 0, ErrNothing
+		}
+		p.Gift = true
+		p.Streak++
+		p.Stats.Add(Counters{"best:streak": p.Streak})
+		ryo, tokens = GiftFor(p.Streak)
+		return ryo, tokens, nil
+	case "daily":
+		for _, g := range DailyGoals(playerID, p.Day) {
+			if g.ID == id && !p.Done[id] && p.Today[g.Stat] >= g.Need {
+				p.Done[id] = true
+				return g.Ryo, g.Tokens, nil
+			}
+		}
+	case "goal":
+		if g, ok := GoalByID(id); ok && !p.Claimed[id] && p.Reached(id) {
+			p.Claimed[id] = true
+			return g.Ryo, g.Tokens, nil
+		}
+	}
+	return 0, 0, ErrNothing
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}

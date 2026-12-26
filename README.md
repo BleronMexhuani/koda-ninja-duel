@@ -1,8 +1,8 @@
 # Koda: Path of the Storm
 
-A turn-based 3D ninja dueling game for the browser with a Go backend. Players fight each other live, 1 vs 1 or 2 vs 2, or take missions against five opponents. They earn ryo and experience, buy techniques and characters, and build a six-slot loadout. Every battle is resolved on the server, so results and rewards can't be faked from the browser.
+A turn-based 3D ninja dueling game for the browser, with a Go backend. Players fight each other live, 1 vs 1 or 2 vs 2, follow a story of 9 opponents, climb an endless tower and hunt marked bosses. They buy 41 techniques, each with its own staging and its own effect on the opponent, and dress their ninja from 46 pieces. It runs on computers and phones. Every battle is resolved on the server, so results and rewards can't be faked from the browser.
 
-The six characters, 31 animations, the mountain arena and the props are built in Blender by the Python scripts in `art/`. The browser renders them with three.js: cel shading with ink outlines, cloth physics on scarves and capes, a cinematic camera, and a staged effect for every technique.
+The people, clothes, hair, weapons, arena and landscapes are made in Blender by the Python scripts in `art/`. The browser renders them with three.js: skinned characters with separate fingers and facial expressions, cloth physics, a moving camera, and a staged performance for every technique.
 
 ## Quick start
 
@@ -25,54 +25,109 @@ The server creates its tables on startup.
 
 ## How the game works
 
-**Duels.** Pick 1 vs 1 or 2 vs 2 for a ranked match, or open a private room and share its five-letter code. In a 2 vs 2 room you can choose your side. The host can fill free seats with bots. Everyone has 160 HP whatever their level, turns alternate between the teams, and each turn lasts 30 seconds. A bot takes over for anyone who misses two turns in a row.
+**Turns.** Every technique costs or gives energy, and strong ones rest for a few turns. Both sides gain 12 energy at the start of their turn. Attacks crit 10% of the time for 1.5×. Focus (+20 energy) is always available and needs no slot. You take up to 8 techniques into a fight.
+
+**Nature.** Fire beats wind, wind beats storm, storm beats earth, earth beats water, water beats fire. A fighter takes on the nature of the last technique they used.
+
+**Combinations.** Some techniques react to a condition the target already has: steel and earth shatter a frozen target, storm runs through a soaked one, fire makes poison explode, wind spreads a fire, and water turns it to blinding steam.
+
+**Conditions.** 24 of them, from Burn and Black Flame to Sleep, Fear and Crow Veil. The game explains each one when you point at it or tap it.
+
+**Duels.** Pick 1 vs 1 or 2 vs 2 for a ranked match, or open a private room and share its five-letter code. The host can fill free seats with bots. Everyone has 160 health whatever their level, and each turn lasts 30 seconds. A bot takes over for anyone who misses two turns in a row.
 
 | Duel | Win | Loss | Rating |
 |---|---|---|---|
-| Public, all human | 140 ryo · 90 XP | 40 ryo · 30 XP | Elo, K = 32 |
-| Private, or with bots | 40 ryo · 30 XP | — | unchanged |
+| Public, all human | 140 ryo, 1 token, 90 XP | 40 ryo, 30 XP | Elo, K = 32 |
+| Private, or with bots | 40 ryo, 30 XP | nothing | unchanged |
 
-Leaving a duel counts as a loss and pays nothing.
+**Story.** Losses still pay a quarter of the XP.
 
-**Characters.** Koda is free. Gorou (400 ryo), Sen (600), Mirei (900), Varga (1800) and Ikaru (3500) can be bought. They change how you look, never how strong you are.
-
-**Missions.** Five missions in story order. Each unlocks after the previous one and at a minimum level. Wins pay ryo and XP, plus a one-time first-clear bonus. Losses still pay a quarter of the XP.
-
-| Rank | Mission | Opponent | Reward | First clear | Unlocks at |
+| Rank | Mission | Opponent | Reward | First clear | Level |
 |---|---|---|---|---|---|
-| D | Trouble on the Old Road | Gorou, road bandit | 120 ryo · 60 XP | +100 | — |
-| C | The Ash Acolyte | Sen, ash acolyte | 170 ryo · 90 XP | +150 | Clear the bandit |
-| C | Reeds at Dusk | Mirei, kunoichi | 240 ryo · 130 XP | +220 | Level 2, clear the Acolyte |
-| B | Storm over the Pass | Varga, storm-monk | 420 ryo · 220 XP | +400 | Level 3, clear the kunoichi |
-| A | The Thunder Sage | Ikaru | 750 ryo · 400 XP | +800 | Level 5, clear Varga |
+| D | Trouble on the Old Road | Gorou, Road bandit | 110 ryo, 60 XP | +100 | 1 |
+| C | The Ash Acolyte | Sen, Ash acolyte | 150 ryo, 90 XP | +150 | 1 |
+| C | Reeds at Dusk | Mirei, Reed-marsh kunoichi | 210 ryo, 130 XP | +220 | 2 |
+| B | The White Pass | Yuki, Widow of the white pass | 290 ryo, 180 XP | +300 | 3 |
+| B | Storm over the Pass | Varga, Storm-monk of the pass | 360 ryo, 220 XP | +400 | 4 |
+| A | Medicine | Doku, Apothecary of the black marsh | 440 ryo, 290 XP | +550 | 5 |
+| A | The Thunder Sage | Ikaru, The Thunder Sage | 620 ryo + 1 tokens, 400 XP | +800 | 6 |
+| S | The Red Gate | Onimaru, General of the red gate | 780 ryo + 2 tokens, 520 XP | +1000 | 7 |
+| S | What the Crows Saw | Kuro, The Crow Sage | 900 ryo + 2 tokens, 650 XP | +1500 | 8 |
 
-**Levels.** Level *n* needs 100 × *n* XP to reach level *n + 1*. Koda's health is 100 + 10 × level.
+**Tower.** Opens at level 2 and never ends. Wounds carry over between floors, and every fifth floor has a keeper who pays tokens the first time.
 
-**Techniques.** New accounts own Strike, Shuriken Volley, Guard and Meditate, and start with 150 ryo.
+**Hunts.** Stronger versions of opponents you have beaten, three times a day. They pay tokens.
 
-| Technique | Energy | Price | Requires | Effect |
+**Rewards.** A daily gift that grows for seven days, three daily tasks, and 22 achievements. Some achievements unlock clothes and techniques that can't be had any other way.
+
+**Wardrobe.** Faces, hairstyles, outfits, headgear, back pieces and weapons, plus free colours. Only the weapon matters in a fight: it changes what Strike does.
+
+**Levels.** Level *n* needs 100 × *n* XP to reach level *n + 1*. Health in the story is 100 + 10 × level.
+
+**Techniques.** The shop performs every technique on your own ninja before you buy it. Ranks II and III add 12% damage and healing each.
+
+**Body**
+
+| Technique | Nature | Energy | Price | What it does |
 |---|---|---|---|---|
-| Fireball | 35 | 250 | — | 22–27 damage, Burn for 2 turns |
-| Smoke Bomb | 20 | 350 | Level 2 | Next attack against you has a 70% chance to miss |
-| Wind Blade | 25 | 500 | Level 2, clear the Acolyte | 16–20, shatters Guard/Barrier |
-| Phoenix Dive | 80 | 1200 | Level 4 | 42–50, ignores guard, Burn for 3 turns |
-| Thunder Palm | 40 | 1800 | Level 5, clear Varga | 28–34 melee, breaks storms, 30% stun |
-| Void Orbs | 20 | 650 | Level 2, clear the Acolyte | Three orbs, heals you for half the damage |
-| Frost Lance | 30 | 700 | Level 2 | Three lances, the last can freeze |
-| Spring Rain | 40 | 900 | Level 3 | Heals your whole team and clears Burn |
-| Thunderbolt | 35 | 950 | Level 3, clear Varga | Lightning from above |
-| Stone Fang | 45 | 1000 | Level 3 | Hits every opponent |
-| Mirage Rush | 50 | 1500 | Level 4 | Five blows by afterimages |
-| Tide Wyrm | 70 | 2200 | Level 5 | Hits every opponent and drains energy |
-| Void Lotus | 100 | 4000 | Level 7 | The strongest single hit in the game |
+| Shuriken Volley | steel | 15 | starter | 3 × 5–6 damage, Bleed 2 (30%), breaks storms, slips past guard |
+| Strike | steel | +10 | starter | 2 × 5–7 damage |
+| Viper Kiss | void | 30 | 550 ryo | 3 × 5–6 damage, Poison 4 |
+| Mirage Rush | steel | 50 | 1500 ryo | 5 × 7–8 damage, Blind (50%), breaks storms |
+| Thousand Blades | steel | 55 | 1600 ryo | 6 × 6–7 damage, Bleed 3, slips past guard |
+| Moonlit Cut | spirit | 85 | 3400 ryo | 44–50 damage, Exposed 2, heals from damage, ignores guard |
 
-Every technique can be previewed in the shop before buying. Focus (+20 energy) is always available and needs no slot.
+**Nature**
 
-Upgrading a technique to rank II or III adds 15% damage or healing per rank. Upgrade cost is ¾ of the price times the current rank (starter techniques count as 150).
+| Technique | Nature | Energy | Price | What it does |
+|---|---|---|---|---|
+| Fireball | fire | 35 | 250 ryo | 21–26 damage, Burn 2 |
+| Wind Blade | wind | 25 | 450 ryo | 15–19 damage, Bleed 2, breaks guards |
+| Void Orbs | void | 25 | 650 ryo | 3 × 5–7 damage, Weakened (40%), heals from damage |
+| Frost Lance | water | 33 | 700 ryo | 3 × 7–8 damage, Chilled 2, Frozen (20%), slips past guard |
+| Thunder Step | storm | 30 | 750 ryo | 15–19 damage, Haste 2, can't be dodged, breaks storms |
+| Quagmire | earth | 35 | 850 ryo | 9–12 damage to every opponent, Chilled 3, Exposed 2, can't be dodged |
+| Lightning Strike | storm | 35 | 950 ryo | 18–23 damage, Stun (25%), drains 15 energy |
+| Stone Fang | earth | 45 | 1000 ryo | 19–24 damage to every opponent, Bleed 2, breaks guards, breaks storms |
+| Cyclone | wind | 40 | 1100 ryo | 15–19 damage to every opponent, Weakened 2, breaks guards, can't be dodged |
+| Ink Seal | void | 30 | 1200 ryo | 10–13 damage, Sealed 2 |
+| Thunder Palm | storm | 40 | 1700 ryo | 26–32 damage, Stun (35%), breaks storms |
+| Phoenix Dive | fire | 80 | 1800 ryo | 40–47 damage, Burn 3, ignores guard |
+| Shadow Bind | void | 50 | 1900 ryo | 12–16 damage, Stun (70%), Weakened 2, can't be dodged |
+| Mountain Fist | earth | 60 | 2000 ryo | 34–40 damage, Stun (35%), breaks storms |
+| Tide Wyrm | water | 70 | 2200 ryo | 30–36 damage to every opponent, Soaked 3, drains 10 energy |
+| Dune Grave | earth | 60 | 2300 ryo | 26–32 damage, Sealed 2, breaks guards |
+| Glacier Tomb | water | 65 | 2400 ryo | 20–25 damage, Frozen |
+| Thunder Hawk | storm | 75 | 2600 ryo | 40–46 damage, Exposed 2, drains 20 energy |
+| Starfall | fire | 85 | 3000 ryo | 4 × 8–10 damage to every opponent, Burn 2 |
+| Void Lotus | void | 100 | 4500 ryo | 56–64 damage, Weakened 2, breaks storms, ignores guard |
+| Black Sun | fire | 75 | 60 tokens | 24–30 damage, Black Flame 4, can't be dodged, ignores guard |
 
-**Battle rules.** Both sides gain 12 energy at the start of their turn. Guard cuts damage by 70% until your next turn. Burn deals 6 per turn. Storm-monks can spend a turn gathering a storm, then drop Thunderfall (40–48 over five bolts) unless you break it with Shuriken Volley or Thunder Palm. Direct attacks crit 10% of the time for 1.5×.
+**Genjutsu**
 
-**Strategy scripts.** In missions, the Autoplay panel runs your own JavaScript at the start of each turn and returns a technique id. Switch it on to let it fight for you.
+| Technique | Nature | Energy | Price | What it does |
+|---|---|---|---|---|
+| Crow Veil | illusion | 30 | 1400 ryo | Crow Veil 2 |
+| Fox Lantern | illusion | 40 | 1500 ryo | Asleep 2, can't be dodged |
+| Puppet Strings | illusion | 45 | 1700 ryo | 11–14 damage, Confused 3 |
+| Crow Storm | illusion | 50 | 2100 ryo | 5 × 6–7 damage, Blind 2 |
+| Mirror Eye | illusion | 35 | 2500 ryo | Mirror |
+| Nightmare Gate | illusion | 60 | 2800 ryo | 18–22 damage to every opponent, Fear 3 |
+| Thousand Nights | illusion | 95 | 90 tokens | 4 × 9–11 damage, Fear 2, Weakened 2, Asleep, can't be dodged, ignores guard |
+
+**Support**
+
+| Technique | Nature | Energy | Price | What it does |
+|---|---|---|---|---|
+| Guard | steel | +15 | starter | Guard |
+| Meditate | spirit | +14 | starter | heals 14, clears conditions |
+| Smoke Bomb | wind | 20 | 300 ryo | Smoke |
+| Purify | spirit | 25 | 600 ryo | heals 10 for the team, Steady 2, clears conditions |
+| Ember Heart | fire | 25 | 800 ryo | Fury 3, clears conditions |
+| Spring Rain | spirit | 40 | 900 ryo | heals 22 for the team, Renewal 3 |
+| Blood Oath | void | +45 | 1300 ryo | Fury 2, costs 18 health |
+
+**Strategy scripts.** In missions, the Autoplay panel runs your own JavaScript at the start of each turn and returns a technique id.
 
 ## Architecture
 
@@ -83,13 +138,16 @@ internal/store/      PostgreSQL access (players, sessions, techniques, battles, 
 internal/api/        HTTP routes, auth, rate limiting, JSON handlers
 migrations/          SQL schema, embedded and applied on startup
 web/static/          browser client (no build step)
-  engine.js          3D stage: characters, camera, lighting, playback of battle events
+  engine.js          3D stage: fighters, camera, playback of battle events
+  look.js            puts a ninja together from face, hair, clothes and colours
+  world.js           arena, light, weather and time of day
   moves.js           choreography for every technique
   fx.js, sfx.js      particles and shaders, synthesized sound effects
-  app.js             screens: login, duels, missions, shop, loadout, ranking, battle
-  models/, img/      exported from art/
+  app.js, ui.js      start-up, shared helpers
+  hub.js, battle.js  menus, fight screen
+  parts/, img/       exported from art/
   vendor/            three.js (MIT)
-art/                 Blender scripts for characters, animations, arena, props, portraits
+art/                 Blender and Python scripts for people, clothes, hair, animations, arena and skies
 scripts/smoke.sh     end-to-end API check against a running server
 ```
 
@@ -113,12 +171,14 @@ All endpoints return JSON. POST and PUT bodies must be `application/json`.
 | GET | `/api/me` | | Profile, techniques, missions, active battle |
 | POST | `/api/shop/buy` | `{technique}` | |
 | POST | `/api/techniques/{id}/upgrade` | `{}` | |
-| PUT | `/api/loadout` | `{slots: [ids…]}` | 1–6 owned techniques, in key order |
-| POST | `/api/battles` | `{mission}` | Starts a battle; forfeits any running one |
+| PUT | `/api/loadout` | `{slots: [ids…]}` | 1–8 owned techniques, in key order |
+| POST | `/api/battles` | `{mission}` | A mission id, `tower:<floor>` or `hunt:<enemy>`; forfeits any running battle |
 | GET | `/api/battles/active` | | Resume after a reload |
 | POST | `/api/battles/{id}/turn` | `{move}` | Returns events, and the reward when it ends |
 | POST | `/api/battles/{id}/forfeit` | `{}` | Counts as a loss |
-| POST | `/api/skins/{id}/buy`, `/api/skins/{id}/wear` | `{}` | Characters |
+| POST | `/api/wardrobe/{id}/buy` | `{}` | For example `hair:braid` |
+| PUT | `/api/look` | the whole look | Only pieces the player owns |
+| POST | `/api/claim` | `{kind, id}` | `gift`, `daily` or `goal` |
 | POST | `/api/arena/enter` | `{mode, private, code}` | Quick match, new private room, or join by code |
 | POST | `/api/arena/start` | `{}` | Host only; fills free seats with bots |
 | POST | `/api/arena/switch` | `{side}` | Change seat in a 2 vs 2 lobby |
@@ -148,16 +208,20 @@ The battle tests play 200 seeded fights per mission to check every battle finish
 
 ## Adding content
 
-- **A technique:** add it to `Techniques` in `internal/game/catalog.go`, resolve it in `resolve()` in `battle.go`, and stage it in `MOVES` in `web/static/moves.js`.
-- **An enemy or character:** build it in `art/characters.py`, add it to `Enemies` or `Skins` in `catalog.go`, and give it glow colours in `LOOK` in `engine.js`.
-- **A mission:** append to `Missions`.
-- **A schema change:** add `migrations/003_….sql`. It runs once on the next start.
+- **A technique:** add it to `Techniques` in `internal/game/catalog.go` with its damage and effects, stage it in `MOVES` in `web/static/moves.js`, and add a still to `web/static/img/t/`.
+- **An opponent:** add it to `Enemies` with a look made of wardrobe parts, and to `Missions`.
+- **A wardrobe piece:** build it in `art/wardrobe.py`, `art/outfits.py` or `art/hair.py`, and add it to `Wardrobe` in `internal/game/wardrobe.go`.
+- **An achievement:** append to `Goals` in `goals.go`.
+- **A schema change:** add `migrations/004_….sql`. It runs once on the next start.
 
-Rebuild the art with Blender 5.3 or newer:
+Rebuild the art with Blender 5.3 or newer. The faces start from MakeHuman bodies, so `people.py` needs the MPFB extension with the MakeHuman system assets (CC0). The other Python scripts need numpy and Pillow.
 
 ```bash
-blender -b --factory-startup -P art/characters.py -- web/static/models
+blender -b -P art/people.py -- art/cache                                  # bodies
+python art/faces.py web/static/parts                                      # faces
+python art/hair.py web/static/parts                                       # hairstyles
+blender -b --factory-startup -P art/wardrobe.py -- web/static/parts       # clothes, headgear, weapons
 blender -b --factory-startup -P art/animations.py -- web/static/models/anims.glb
-blender -b --factory-startup -P art/world.py -- web/static/models
-blender -b --factory-startup -P art/portraits.py -- web/static/img
+blender -b --factory-startup -P art/world.py -- web/static/parts          # arena and props
+blender -b --factory-startup -P art/sky.py -- web/static/img              # landscapes
 ```

@@ -77,6 +77,11 @@ def make_armature(name="Rig"):
     return ob
 
 
+# Materials. A colour is "<slot letter>#rrggbb" for fixed paint or "<slot letter>:k" / ":r,g,b" for a
+# shade of whatever dye the player picked. A plain "#rrggbb" uses the mesh's current slot.
+SLOTS = {"C": 0, "S": 1, "H": 2, "A": 3, "B": 4, "T": 5, "L": 6, "M": 7, "E": 8, "W": 9, "G": 10, "K": 11, "D": 12, "X": 13, "F": 14, "N": 15, "P": 16, "V": 17}
+
+
 def srgb(h):
     h = h.lstrip("#")
     out = []
@@ -84,6 +89,20 @@ def srgb(h):
         c = int(h[i:i + 2], 16) / 255
         out.append(c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4)
     return tuple(out) + (1.0,)
+
+
+def paint(c, slot="C"):
+    """colour spec -> ((r, g, b) linear, slot number)"""
+    if not isinstance(c, str):
+        return tuple(c[:3]), SLOTS[c[3] if len(c) > 3 and isinstance(c[3], str) else slot]
+    if c[0] != "#":
+        slot, c = c[0], c[1:]
+    if not c:
+        return (1, 1, 1), SLOTS[slot]
+    if c[0] == ":":
+        k = [float(x) for x in c[1:].split(",")]
+        return (tuple(k) if len(k) == 3 else (k[0],) * 3), SLOTS[slot]
+    return srgb(c)[:3], SLOTS[slot]
 
 
 def lerp(a, b, t):
@@ -99,7 +118,7 @@ class Mesh:
     """Collects vertices with weights and faces with a flat colour."""
 
     def __init__(self):
-        self.v, self.w, self.f, self.c = [], [], [], []
+        self.v, self.w, self.f, self.c, self.slot, self.tint, self.nrm = [], [], [], [], "C", {}, {}  # tint: vertex -> colour factor
 
     def vert(self, p, w):
         self.v.append(Vector(p))
@@ -108,7 +127,7 @@ class Mesh:
 
     def face(self, idx, col):
         self.f.append(tuple(idx))
-        self.c.append(col)
+        self.c.append(paint(col, self.slot))
 
     def loft(self, rings, col, n=14, caps=(True, True), hint=None, arc=None):
         """rings: list of (centre, rx, ry, weights[, exponent]). rx runs along the
@@ -204,39 +223,6 @@ class Mesh:
         for r, flip in ((rows[0], False), (rows[-1], True)):
             self.face(tuple(reversed(r)) if flip else tuple(r), col)
 
-    def build(self, name, rig, mat):
-        me = bpy.data.meshes.new(name)
-        me.from_pydata(self.v, [], self.f)
-        ca = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
-        for poly, c in zip(me.polygons, self.c):
-            poly.use_smooth = True
-            rgba = srgb(c) if isinstance(c, str) else c
-            for li in poly.loop_indices:
-                ca.data[li].color = rgba
-        me.materials.append(mat)
-        ob = bpy.data.objects.new(name, me)
-        bpy.context.scene.collection.objects.link(ob)
-        for b in BONES:
-            ob.vertex_groups.new(name=b)
-        for i, w in enumerate(self.w):
-            tot = sum(w.values()) or 1
-            for b, x in w.items():
-                if x > 1e-4:
-                    ob.vertex_groups[b].add([i], x / tot, "REPLACE")
-        # Consistent outward normals per connected island: the outline depends on it.
-        bpy.context.view_layer.objects.active = ob
-        for o in bpy.context.selected_objects:
-            o.select_set(False)
-        ob.select_set(True)
-        bpy.ops.object.mode_set(mode="EDIT")
-        bpy.ops.mesh.select_all(action="SELECT")
-        bpy.ops.mesh.normals_make_consistent(inside=False)
-        bpy.ops.object.mode_set(mode="OBJECT")
-        if rig:
-            ob.parent = rig
-            ob.modifiers.new("Rig", "ARMATURE").object = rig
-        return ob
-
 
 def material(name="Paint"):
     m = bpy.data.materials.get(name)
@@ -256,3 +242,122 @@ def material(name="Paint"):
 def clear():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.render.fps = 30
+
+
+# ---------- compact export ----------
+# The file format is described in pack.py.
+# After the clip bones: three old helper joints a hand, then every finger (index, middle, ring, pinky, thumb) with three joints
+DIGITS = [f + n for f in "imrpt" for n in "123"]
+JOINTS = list(BONES) + [a + b for b in "LR" for a in ("f2", "f3", "th")] + [d + b for b in "LR" for d in DIGITS]
+
+
+def bake(m, name, subdiv=0, crease=0.0, occluders=(), rays=20, reach=.35, skinned=True, ao=True, fold=0.0, lite=0.0):
+    """Turns a Mesh into arrays: consistent normals, optional subdivision, cloth folds and ambient occlusion."""
+    import numpy as np
+    from mathutils.bvhtree import BVHTree
+    from mathutils import noise
+    import random
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(m.v, [], m.f)
+    ca = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
+    sl = me.attributes.new("slot", "INT", "FACE")
+    for poly, (rgb, slot) in zip(me.polygons, m.c):
+        poly.use_smooth = True
+        sl.data[poly.index].value = slot
+        for li in poly.loop_indices:
+            t = m.tint.get(me.loops[li].vertex_index, (1, 1, 1))
+            ca.data[li].color = (rgb[0] * t[0], rgb[1] * t[1], rgb[2] * t[2], 1)
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    if skinned:
+        for b in JOINTS:
+            ob.vertex_groups.new(name=b)
+        for i, w in enumerate(m.w):
+            tot = sum(w.values()) or 1
+            for b, x in w.items():
+                if x > 1e-4:
+                    ob.vertex_groups[b].add([i], x / tot, "REPLACE")
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    bpy.context.view_layer.objects.active = ob
+    ob.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.normals_make_consistent(inside=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    if lite:
+        mod = ob.modifiers.new("d", "DECIMATE")
+        mod.ratio, subdiv = lite, subdiv or 1
+        me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    elif subdiv:
+        mod = ob.modifiers.new("s", "SUBSURF")
+        mod.levels = mod.render_levels = subdiv
+        mod.boundary_smooth = "PRESERVE_CORNERS"
+        ob = ob.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        me = bpy.data.meshes.new_from_object(ob)
+        ob = None
+    me.calc_loop_triangles()
+    n = len(me.vertices)
+    co, no = np.empty(n * 3), np.empty(n * 3)
+    me.vertices.foreach_get("co", co); me.vertices.foreach_get("normal", no)
+    co, no = co.reshape(-1, 3), no.reshape(-1, 3)
+    slot = np.array([a.value for a in me.attributes["slot"].data])
+    if m.nrm and not subdiv:  # hand-set normals, for leaves and paving
+        for i, v in m.nrm.items():
+            no[i] = v
+    if fold:  # gentle cloth folds, mostly running down the body
+        soft = np.zeros(n, bool)
+        for p in me.polygons:
+            if slot[p.index] in (0, 3, 4, 5):
+                soft[list(p.vertices)] = True
+        for i in np.nonzero(soft)[0]:
+            p = Vector(co[i])
+            a = 1 - 2 * abs(noise.noise(Vector((p.x * 13, p.y * 13, p.z * 8))))  # ridged: soft valleys, sharper creases
+            b = 1 - 2 * abs(noise.noise(Vector((p.x * 9 + 5, p.y * 9, p.z * 19))))
+            co[i] += no[i] * fold * (a + .8 * b - .7)
+        me.vertices.foreach_set("co", co.ravel()); me.update()
+        me.vertices.foreach_get("normal", no2 := np.empty(n * 3)); no = no2.reshape(-1, 3)
+    shade = np.ones(n)
+    if ao:
+        vs, fs = [tuple(p) for p in co], [tuple(p.vertices) for p in me.polygons]
+        for o in occluders:
+            b = len(vs)
+            vs += [tuple(p) for p in o.v]; fs += [tuple(i + b for i in f) for f in o.f]
+        tree, rnd, dirs = BVHTree.FromPolygons(vs, fs), random.Random(1), []
+        while len(dirs) < rays:
+            d = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1)))
+            if .1 < d.length < 1:
+                dirs.append(d.normalized())
+        for i in range(n):
+            if i in m.tint and i in m.nrm:
+                continue  # leaves carry their own shading
+            nn, o, hit, tot = Vector(no[i]), Vector(co[i]) + Vector(no[i]) * .004, 0, 0
+            for d in dirs:
+                k = d.dot(nn)
+                if k < .08:
+                    continue
+                tot += k
+                h = tree.ray_cast(o, d, reach)
+                if h[0]:
+                    hit += k * (1 - .7 * h[3] / reach)
+            shade[i] = lerp(.38, 1, (1 - hit / tot) if tot else 1)
+    cols = np.empty(len(me.loops) * 4); me.color_attributes["Color"].data.foreach_get("color", cols); cols = cols.reshape(-1, 4)
+    wt = None
+    if skinned:
+        wt = [sorted(((g.weight, g.group) for g in v.groups), reverse=True)[:4] for v in me.vertices]
+    seen, idx, out = {}, [], []
+    for t in me.loop_triangles:
+        s = int(slot[t.polygon_index])
+        pairs = list(zip(t.loops, t.vertices))
+        if not subdiv and t.vertices[0] in m.nrm and Vector(no[t.vertices[0]]).dot(Vector(np.cross(co[t.vertices[1]] - co[t.vertices[0]], co[t.vertices[2]] - co[t.vertices[0]]))) < 0:
+            pairs.reverse()
+        for li, vi in pairs:
+            c = cols[li]
+            key = (vi, s, int(c[0] * 255), int(c[1] * 255), int(c[2] * 255))
+            if key not in seen:
+                seen[key] = len(out); out.append((vi, s, c[:3] * shade[vi]))
+            idx.append(seen[key])
+    return dict(name=name, co=co, no=no, wt=wt, out=out, idx=idx)
+
+
+from pack import write  # noqa: E402,F401

@@ -12,7 +12,7 @@ func testEntries(n int, moves ...string) []DuelEntry {
 	}
 	out := make([]DuelEntry, n)
 	for i := range out {
-		out[i] = DuelEntry{Name: string(rune('A' + i)), Skin: "koda", Moves: slots}
+		out[i] = DuelEntry{Name: string(rune('A' + i)), Look: DefaultLook, Moves: slots}
 	}
 	return out
 }
@@ -73,10 +73,11 @@ func TestDuelTargeting(t *testing.T) {
 	}
 	d.Fighter("b1").Energy = 100
 	d.Fighter("b1").HP = 50
+	d.Fighter("b1").Status = Status{}
 	if _, err := d.Move("b1", "springrain", ""); err != nil {
 		t.Fatal(err)
 	}
-	if d.Fighter("b1").HP != 74 {
+	if d.Fighter("b1").HP != 72 {
 		t.Fatalf("team heal left b1 at %d", d.Fighter("b1").HP)
 	}
 	d.Fighter("a2").Energy = 100
@@ -107,14 +108,14 @@ func TestDuelBotsAlwaysFinish(t *testing.T) {
 	for _, tech := range ShopTechniques() {
 		all = append(all, tech.ID)
 	}
-	wins := map[string]int{}
-	for seed := uint64(0); seed < 400; seed++ {
+	wins, rounds := map[string]int{}, map[string]int{}
+	for seed := uint64(0); seed < 1200; seed++ {
 		mode := []string{"1v1", "2v2"}[seed%2]
 		rng := rand.New(rand.NewPCG(seed, 9))
 		entries := testEntries(len(DuelSides(mode)))
 		for i := range entries {
 			rng.Shuffle(len(all), func(x, y int) { all[x], all[y] = all[y], all[x] })
-			for _, id := range all[:6] {
+			for _, id := range all[:MaxSlots] {
 				entries[i].Moves = append(entries[i].Moves, MoveSlot{ID: id, Rank: 1 + rng.IntN(3)})
 			}
 		}
@@ -133,9 +134,7 @@ func TestDuelBotsAlwaysFinish(t *testing.T) {
 			}
 			for _, e := range ev {
 				for side, s := range e.Snaps {
-					if s.HP < 0 || s.HP > DuelHP || s.Energy < 0 || s.Energy > 100 {
-						t.Fatalf("seed %d: %s out of range: %+v", seed, side, s)
-					}
+					inRange(t, side, s.HP, DuelHP, s.Energy, s.Status)
 				}
 			}
 		}
@@ -143,11 +142,60 @@ func TestDuelBotsAlwaysFinish(t *testing.T) {
 			t.Fatalf("seed %d: the fallen team won", seed)
 		}
 		wins[mode+d.Winner]++
+		rounds[mode] += d.Turn
 	}
-	t.Logf("wins by side: %v", wins)
+	t.Logf("wins by side: %v, average rounds: %d alone, %d in teams", wins, rounds["1v1"]/600, rounds["2v2"]/600)
 	for _, mode := range []string{"1v1", "2v2"} {
-		if w := wins[mode+"a"]; w < 70 || w > 130 { // of 200
-			t.Errorf("%s: first team won %d of 200, turn order is unfair", mode, w)
+		if w := wins[mode+"a"]; w < 240 || w > 360 { // of 600
+			t.Errorf("%s: first team won %d of 600, turn order is unfair", mode, w)
+		}
+	}
+}
+
+// Every technique should pull its weight: a duel between two equal random
+// loadouts must not be decided by one of them alone.
+func TestTechniqueBalance(t *testing.T) {
+	var all []string
+	for _, x := range ShopTechniques() {
+		if x.ID != "strike" {
+			all = append(all, x.ID)
+		}
+	}
+	won, played := map[string]int{}, map[string]int{}
+	for seed := uint64(0); seed < 6000; seed++ {
+		r := rnd(seed)
+		e := testEntries(2)
+		for i := range e {
+			r.Shuffle(len(all), func(x, y int) { all[x], all[y] = all[y], all[x] })
+			e[i].Moves = slots(1, append([]string{"strike"}, all[:6]...)...)
+		}
+		d, _, err := NewDuel("1v1", e, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for d.Phase == "play" {
+			id, target := d.BotMove(d.Active)
+			if _, err := d.Move(d.Active, id, target); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for i, side := range []string{"a", "b"} {
+			for _, m := range e[i].Moves {
+				played[m.ID]++
+				if d.Winner == side {
+					won[m.ID]++
+				}
+			}
+		}
+	}
+	for _, x := range ShopTechniques() {
+		if x.ID == "strike" {
+			continue
+		}
+		rate := 100 * won[x.ID] / played[x.ID]
+		t.Logf("%-13s cost %3d  %2d%%", x.ID, x.Cost, rate)
+		if rate < 36 || rate > 66 {
+			t.Errorf("%s wins %d%% of duels", x.ID, rate)
 		}
 	}
 }
