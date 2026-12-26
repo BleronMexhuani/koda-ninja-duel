@@ -29,15 +29,16 @@ async function cast(S, m, c, { d = .62, big = false, clip = "seal", hands = big 
   for (let i = 0; i < 3; i++) { if (!a.monk && clip === "seal") { S.sfx("seal"); const p = a.hand(); S.fx.ring(p, c[0], .26, .20, { w: .04, gain: 1.1 }); S.fx.flare(p, c[0], .34, .12); } if (i === 2 && hands) S.closeup(a, { cut: true, ...angle }); if (i === 2 && big) S.lines(a.chest(), .7); await S.wait(i === 2 && hands ? d / 3 + .16 : d / 3); }
 }
 
-// How each weapon moves: reach, then two cuts of [clip, start, moment of impact, tilt]
+// How each weapon fights: reach, its combination, the two moments that count, when the blade cuts air, and what else happens
+const gust = (S, a, d, c) => { const dir = v3(d.pos.x - a.pos.x, 0, d.pos.z - a.pos.z).normalize(); for (const [r, w, k] of [[1.5, .7, .3], [1.15, .5, -.35]]) S.fx.arc(d.chest().addScaledVector(dir, -.5), dir, c, { r, w, spin: k, d: .34, gain: .9 }); S.fx.spray(d.chest(), 14, { kind: 3, c: ["#c2452a", "#d98a34"], s0: 1.5, s1: 5, size: .1, life: 1.1, grav: 1, spin: 8, gain: 1 }); };
 const STYLE = {
-  katana:    { far: 1.35, rate: 1.35, r: 1.35, cuts: [["slash", 0, .33, .45], ["slash", .12, .33, -.6]] },
-  odachi:    { far: 1.65, rate: 1.05, r: 1.75, w: .5, gap: .16, low: 1, cuts: [["slash", 0, .33, .25], ["slam", .10, .40, 1.45]], also: (S, a, d, last) => { if (last) { S.fx.shock(ground(d), "#d8c8b0", 1.8); S.sfx("rock"); S.shake(.08); } } },
-  daggers:   { far: 1.05, rate: 1.7, r: .95, w: .20, gap: .02, twin: 1, cuts: [["slash", .08, .33, .8], ["slash", .16, .33, 1.1]] },
-  fan:       { far: 1.25, rate: 1.4, r: 1.3, w: .6, c: "#c9fff6", burst: "wind", cuts: [["slash", 0, .33, .1], ["slash", .12, .33, -.3]], also: (S, a, d) => S.fx.spray(d.chest(), 8, { kind: 3, c: ["#c2452a", "#d98a34"], s0: 1, s1: 4, size: .1, life: 1, grav: 1, spin: 8, gain: 1 }) },
-  scythe:    { far: 1.65, rate: 1.15, r: 1.9, w: .6, c: "#d0b8ff", gain: 1.2, cuts: [["slash", 0, .33, .15], ["slash", .10, .33, -1.0]] },
-  staff:     { far: 1.45, rate: 1.25, r: 1.5, w: .3, c: "#8fc8ff", burst: "bolt", gap: .12, cuts: [["m_swing", 0, .40, .9], ["m_swing", .20, .40, .3]] },
-  ringstaff: { far: 1.45, rate: 1.2, r: 1.55, w: .34, c: "#ffe0a0", gap: .12, cuts: [["m_swing", 0, .40, .9], ["m_swing", .20, .40, .3]] },
+  katana:    { far: 1.35, rate: 1.12, clip: "k_hit", at: [.29, .76], cut: [[.20, .47], [.62, .90]] },
+  odachi:    { far: 1.60, rate: 1.08, clip: "o_hit", at: [.43, 1.09], cut: [[.32, .64], [.86, 1.16]], also: (S, a, d, last) => { if (last) { const g = up(d.pos, .04).lerp(up(a.pos, .04), .35); S.fx.shock(g, "#d8c8b0", 2.2); S.fx.puff(g.clone().setY(.15), 10, ["#a59c92", "#c8bfae"], .8); S.fx.spray(g.clone().setY(.1), 14, { kind: 4, solid: true, c: ["#7d766c", "#a59c92"], s0: 2, s1: 6, up: 2, size: .12, life: .9, grav: 13, floor: true, spin: 9, gain: 1 }); S.sfx("rock"); S.shake(.14); } } },
+  daggers:   { far: 1.05, rate: 1.10, clip: "d_hit", at: [.18, .71], also: () => {}, nick: [.32, .42], cut: [[.09, .48], [.60, .80]] },
+  fan:       { far: 1.30, rate: 1.12, clip: "f_hit", at: [.34, 1.01], cut: [[.22, .46], [.50, .84], [.86, 1.08]], burst: "wind", c: "#c9fff6", also: (S, a, d, last) => { if (last) gust(S, a, d, "#c9fff6"); } },
+  scythe:    { far: 1.60, rate: 1.10, clip: "s_hit", at: [.44, 1.20], cut: [[.32, .98], [1.02, 1.40]], also: (S, a, d, last) => { if (last) S.fx.cut(d.chest().add(v3(-.25, .95, .1)), d.chest().add(v3(.15, -.95, .1)), "#e9ddff", { w: .12, d: .3 }); } },
+  staff:     { far: 1.45, rate: 1.10, clip: "m_hit", at: [.51, .84], cut: [[.05, .58], [.76, .92]], burst: "bolt", c: "#8fc8ff" },
+  ringstaff: { far: 1.45, rate: 1.10, clip: "m_hit", at: [.51, .84], cut: [[.05, .58], [.76, .92]], c: "#ffe0a0" },
 };
 // The camera on the eyes, and the eyes lighting up
 function eyeShot(S, a) { const f = v3(Math.sin(a.yaw), 0, Math.cos(a.yaw)), h = a.bone("head"), p = h.clone().add(v3(0, .085, 0)); S.shot(p.clone().addScaledVector(f, 1.25).add(v3(f.z * -.18, .0, f.x * .18)), p, { cut: true, fov: 13, k: 1.4 }); S.cam.posT.addScaledVector(f, -.30); }
@@ -54,15 +55,18 @@ const glowMat = (c, i) => { const m = surfaceMaterial({ scale: 3 }); m.emissive.
 
 export const MOVES = {
   /* ---------- steel ---------- */
-  // Two hits with whatever the fighter carries
+  // Two hits with whatever the fighter carries, inside one flowing combination
   async strike(S, m) {
-    const { a, d } = m, W = STYLE[a.wears.weapon] || STYLE.katana, c = W.c || "#e6edf7"; a.arm(true); S.over(a, d, { k: 4 }); await a.dash(a.near(d, W.far)); S.on(d, { dist: 4.0, k: 7 }); const dir = v3(d.pos.x - a.pos.x, 0, d.pos.z - a.pos.z).normalize();
-    for (let i = 0; i < 2; i++) {
-      const [clip, from, t, spin] = W.cuts[i], last = i === 1; a.play(clip, { fade: .05, from, rate: W.rate, hold: true }).catch(() => {}); await S.wait(Math.max(.03, (t - from) / W.rate - .05)); S.sfx("whoosh");
-      if (W.r) for (const s of W.twin ? [spin, -spin] : [spin]) S.fx.arc(a.chest().lerp(d.chest(), .35).add(v3(0, W.low && last ? -.15 : 0, .05)), dir, c, { r: W.r * m.k, w: W.w || .34, spin: s, back: i % 2 === 1, d: .24, gain: W.gain || 1.1 });
-      await S.wait(.05); if (m.hits.some(h => !h.done && !h.miss)) { S.fx.burst(d.chest(), W.burst || "impact", last ? .85 : .55); if (W.burst !== "wind") S.sfx("star"); } W.also?.(S, a, d, last); m.hit({ kind: last ? "stagger" : "hurt", soft: !last }); await S.wait(last ? .34 : W.gap ?? .10);
-    }
-    a.arm(a.monk); S.wide(); await a.goHome();
+    const { a, d } = m, W = STYLE[a.wears.weapon] || STYLE.katana, c = W.c && !a.stance ? W.c : a.edgeColour(), r = W.rate; S.over(a, d, { k: 4 }); await a.dash(a.near(d, W.far)); S.on(d, { dist: 4.1, k: 7 });
+    const done = a.play(W.clip, { fade: .07, rate: r, hold: true }), T = [];
+    W.cut.forEach(([from, to], i) => T.push([from - .01, () => { a.swing((to - from) / r, W.c ? c : null, i === W.cut.length - 1 ? 1.4 : 1.05); S.sfx("whoosh"); }]));
+    for (const t of W.nick || []) T.push([t, () => { if (m.hits.some(h => !h.done && !h.miss)) { S.fx.spray(d.chest(), 7, { kind: 1, c: ["#ffffff", "#ffd48a"], s0: 3, s1: 8, size: .07, life: .22, gain: 2.2 }); S.sfx("star", .4); d.jolt = .07; } }]);
+    W.at.forEach((t, i) => T.push([t, () => {
+      const last = i === 1; if (m.hits.some(h => !h.done && !h.miss)) { S.fx.burst(d.chest(), W.burst || "impact", last ? .95 : .55); S.fx.spray(d.chest(), last ? 18 : 9, { kind: 1, c: ["#ffffff", c], s0: 3, s1: 11, size: .08, life: .3, gain: 2 }); if (W.burst !== "wind") S.sfx("star"); if (last) S.hitstop(.05); }
+      W.also?.(S, a, d, last); m.hit({ kind: last ? "stagger" : "hurt", soft: !last });
+    }]));
+    T.sort((x, y) => x[0] - y[0]); let at = 0; for (const [t, go] of T) { if (t > at) { await S.wait((t - at) / r); at = t; } go(); }
+    await done.catch(() => {}); a.idle(.12); S.wide(); await a.goHome();
   },
   async staff(S, m) {
     const { a, d } = m; S.over(a, d, { k: 4 }); await a.dash(a.near(d, 1.35)); S.on(d, { dist: 4.2, k: 7 });
@@ -323,7 +327,7 @@ export const MOVES = {
     S.fx.mesh(g, 3.3, (it, dt) => { if (ph === 0) { const k = easeOut(it.t * 1.9); g.position.y = -5.6 * (1 - k); g.rotation.z = dir * .22 * k + Math.sin(it.t * 34) * .008; if (k < .97 && Math.random() < .6) debris(base, 4, .6); } else if (ph === 1) { u0 += dt; g.rotation.z = dir * (.22 - 1.80 * Math.pow(clamp(u0 / .22, 0, 1), 2.2)); } else { u0 += dt; g.position.y = -3.4 * easeIn(clamp((u0 - .75) / .7, 0, 1)); } });
     S.fx.shock(base, c[0], 3); debris(base, 26); await S.wait(.30); S.sfx("boom", .7); await S.wait(.55); S.sfx("whoosh"); ph = 1; u0 = 0; await S.wait(.21); ph = 2; u0 = 0;
     S.on(d, { dist: 6.4, h: 1.3, fov: 46, k: 9 }); S.sfx("boom", 1.5); S.sfx("rock"); S.shake(.42); S.flash("#ffe2b0", .5); S.slowmo(.18); S.fx.burst(d.chest(), "earth", 2.2 * m.k); S.fx.shock(ground(d), "#ffcf8a", 5.4); S.fx.shock(ground(d), "#ffffff", 3); debris(ground(d), 46, 1.15); m.hit({ kind: "stagger", flash: "#ffe2b0" }); d.move(v3(d.home.x + dir * .9, 0, d.home.z + .5), .16, easeOut).catch(() => {}); S.G.dimT = .1;
-    await S.wait(1.05); if (d.hp > 0) d.move(d.home, .4).catch(() => {}); await S.wait(.45);
+    await S.wait(1.05); if (d.hp > 0) d.stepTo(d.home, .4).catch(() => {}); await S.wait(.45);
   },
 
   /* ---------- void ---------- */
@@ -366,8 +370,8 @@ export const MOVES = {
   async thunderstep(S, m) {
     const { a, d } = m, c = "#9fc4ff"; S.over(a, d, { k: 5 }); a.play("seal", { loop: true, fade: .05 }); S.sfx("zap"); const it = crackle(S, () => a.chest(), c, .45); await S.wait(.42); S.fx.kill(it);
     const from = a.chest(), to = v3(d.pos.x - d.dir * 1.15, 0, d.pos.z), end = to.clone().setY(1.2); a.gone = 1; S.sfx("thunder"); S.flash("#dfe9ff", .5); S.fx.shock(ground(a), c, 1.8); for (let i = 0; i < 3; i++) S.fx.bolt(from, end, { c, w: .10 * m.k - i * .02, d: .34, amp: .55, branches: 3 }); S.on(d, { cut: true, dist: 4.4, h: 1.3 });
-    a.pos.copy(to); a.face(d.pos); a.yaw = a.yawT; a.arm(true); await S.wait(.09); a.gone = 0; a.play("slash", { fade: .02, from: .16, rate: 1.5 }).catch(() => {}); S.fx.arc(d.chest(), v3(-a.dir, 0, 0), c, { r: 1.6 * m.k, spin: .5, gain: 2.2 }); S.fx.burst(d.chest(), "bolt", 1.4 * m.k); S.fx.shock(ground(d), c, 2.6); S.shake(.16); m.hit({ kind: "stagger", flash: "#cfe0ff" }); await S.wait(.42);
-    a.arm(a.monk); a.gone = 1; S.fx.bolt(a.chest(), a.home.clone().setY(1.2), { c, w: .06, d: .26, amp: .45 }); S.sfx("zap"); a.pos.copy(a.home); a.faceHome(); a.yaw = a.yawT; S.wide(6); await S.wait(.1); a.gone = 0; m.buff(); a.idle(.05); await S.wait(.35);
+    a.pos.copy(to); a.face(d.pos); a.yaw = a.yawT; a.rearm(); await S.wait(.09); a.gone = 0; a.play("slash", { fade: .02, from: .16, rate: 1.5 }).catch(() => {}); S.fx.arc(d.chest(), v3(-a.dir, 0, 0), c, { r: 1.6 * m.k, spin: .5, gain: 2.2 }); S.fx.burst(d.chest(), "bolt", 1.4 * m.k); S.fx.shock(ground(d), c, 2.6); S.shake(.16); m.hit({ kind: "stagger", flash: "#cfe0ff" }); await S.wait(.42);
+    a.rearm(); a.gone = 1; S.fx.bolt(a.chest(), a.home.clone().setY(1.2), { c, w: .06, d: .26, amp: .45 }); S.sfx("zap"); a.pos.copy(a.home); a.faceHome(); a.yaw = a.yawT; S.wide(6); await S.wait(.1); a.gone = 0; m.buff(); a.idle(.05); await S.wait(.35);
   },
   async glaciertomb(S, m) {
     const { a, d } = m, c = ["#e6faff", "#9bd8f7"]; await cast(S, m, c, { big: true, d: .6 }); a.play("crush", { hold: true }).catch(() => {}); S.shot(v3(d.pos.x - a.dir * 1.5, .7, d.pos.z + 4.7), v3(d.pos.x, 1.15, d.pos.z), { cut: true, fov: 40 }); S.cam.posT.z -= .7; S.cam.k = .9; S.G.dimT = .4;

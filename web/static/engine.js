@@ -55,8 +55,11 @@ function flash(c, a = .5) { a *= REDUCED ? .3 : .58; flashEl.style.transition = 
 
 /* ---------- fighters ---------- */
 const TAILS = [["tailA", 5], ["tailB", 4]];
-const STAFF = { idle: "m_idle", run: "m_glide", seal: "m_raise", cast: "m_cast", summon: "m_raise", crush: "m_cast", throw: "m_cast", slash: "m_swing", slam: "m_swing", punch: "m_swing", guard: "m_guard", block: "m_guard", backflip: "m_glide" };
-const LOOPS = new Set(["seal", "m_raise", "m_cast", "m_glide", "run", "guard", "m_guard", "idle", "m_idle"]);
+const STAFF = { idle: "m_idle", run: "m_glide", seal: "m_raise", cast: "m_cast", summon: "m_raise", crush: "m_cast", throw: "m_cast", slash: "m_swing", slam: "m_swing", punch: "m_swing", guard: "m_guard", block: "m_guard", backflip: "m_glide", step: "m_glide", stepb: "m_glide" };
+const LOOPS = new Set(["seal", "m_raise", "m_cast", "m_glide", "run", "guard", "m_guard", "idle", "m_idle", "proud", "k_idle", "o_idle", "d_idle", "f_idle", "s_idle", "w_guard"]);
+// In a fight the weapon stays in the hand, with a stance of its own; it is put away only while the hands are needed for something else
+const STANCE = { katana: "k_idle", odachi: "o_idle", daggers: "d_idle", fan: "f_idle", scythe: "s_idle" }, FREE = new Set(["seal", "cast", "throw", "punch", "uppercut", "summon", "crush", "leap", "dive", "meditate", "kick", "stun"]);
+const NATURE = { fire: "#ff7a2a", wind: "#9ff5e0", storm: "#8fb4ff", water: "#5cc8ff", earth: "#e0a860" };
 const tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion(), tmpV = v3(), tmpV2 = v3();
 class Fighter {
   constructor(d, home, dir) {
@@ -78,7 +81,8 @@ class Fighter {
   sync(s) { this.hp = s.hp; this.energy = s.energy; this.stance = s.stance || ""; this.status = { ...s.status }; this.cooldowns = { ...(s.cooldowns || {}) }; }
   get monk() { return STAVES.has(this.wears.weapon); }
   get pos() { return this.root.position; }
-  arm(v) { this.armed = v; if (!this.doll) return; const on = v || this.monk; for (const m of this.doll.held) m.visible = on; for (const m of this.doll.worn) m.visible = !on; }
+  rearm() { this.arm(this.monk || mode === "fight"); }
+  arm(v) { if (this.armed === v && this.drawn) return; if (this.drawn && mode === "fight" && !this.monk && v !== this.armed) { const p = this.hand(); fx.flare(p, this.edgeColour(), .42, .16); if (v) sfx("star", .25); } this.drawn = !!this.doll; this.armed = v; if (!this.doll) return; const on = v || this.monk; for (const m of this.doll.held) m.visible = on; for (const m of this.doll.worn) m.visible = !on; }
   bone(n, out = v3()) { return this.doll ? this.bones[n].getWorldPosition(out) : out.copy(this.pos).setY(1.1); }
   chest() { return this.bone("chest").add(tmpV.set(0, .16 * this.scale, 0)); }
   head() { return this.bone("head").add(tmpV.set(0, .20 * this.scale, 0)); }
@@ -93,7 +97,7 @@ class Fighter {
     return this.monk ? "m_idle" : "idle";
   }
   play(name, { fade = .1, rate = 1, loop = false, from = 0, hold = false } = {}) {
-    if (this.monk && STAFF[name]) name = STAFF[name];
+    if (this.monk) name = STAFF[name] || name; else if (mode === "fight" && this.doll) { const free = FREE.has(name); if (!free) name = name === "idle" ? STANCE[this.wears.weapon] || name : name === "guard" ? "w_guard" : name === "block" ? "w_block" : name; this.arm(!free); }
     const clip = assets.clips[name]; if (!clip || !this.mixer) return Promise.resolve();
     if (LOOPS.has(name) && !loop) { loop = true; }
     const a = this.acts[name] || (this.acts[name] = this.mixer.clipAction(clip));
@@ -104,7 +108,7 @@ class Fighter {
     if (loop) return Promise.resolve();
     return new Promise((res, rej) => { this.once = { res, rej, end: G.time + (clip.duration - from) / rate, hold }; });
   }
-  idle(fade = .18) { if (!this.mixer) return; const n = this.baseClip(); if (n === "ko") { if (this.clip !== "ko") this.play("ko", { fade, hold: true }); return; } if (this.clip !== n || this.cur.loop !== THREE.LoopRepeat) this.play(n, { fade, loop: true, from: Math.random() * .5 }); }
+  idle(fade = .18) { if (!this.mixer) return; const n = this.baseClip(); if (n === "ko") { if (this.clip !== "ko") this.play("ko", { fade, hold: true }); return; } if (this.clip !== (mode === "fight" && !this.monk ? n === "idle" ? STANCE[this.wears.weapon] || n : n === "guard" ? "w_guard" : n : n) || this.cur.loop !== THREE.LoopRepeat) this.play(n, { fade, loop: true, from: Math.random() * 3, rate: rnd(.92, 1.08) }); } // no two fighters breathe in step
   face(p) { const d = tmpV.subVectors(p, this.pos); if (d.x * d.x + d.z * d.z > .001) this.yawT = Math.atan2(d.x, d.z); }
   // What the eyes are on: the acting enemy, else the nearest one, else the viewer
   gaze() { if (mode === "show") return camera.position; const foe = G.active && G.active.team !== this.team && G.active.hp > 0 && G.active.root.visible ? G.active : nearestFoe(this); return foe?.doll ? foe.bones.head.getWorldPosition(this.eyeAt ||= v3()) : null; }
@@ -119,10 +123,16 @@ class Fighter {
   faceHome() { const foe = nearestFoe(this), y = foe ? Math.atan2(foe.home.x - this.home.x, foe.home.z - this.home.z) : this.dir * Math.PI / 2; this.yawT = y - Math.sign(Math.sin(y)) * (this.dir > 0 ? .22 : .70); }
   // Glide the root somewhere. arc lifts the path into a jump.
   move(to, d, ease = smooth, arc = 0) { const a = this.pos.clone(), b = to.clone(); const it = this.tween = { t: 0 }; return new Promise((res, rej) => { G.timers.push({ at: G.time + d, res, rej, tick: () => { if (this.tween !== it) return; const u = clamp(1 - (it.end - G.time) / d, 0, 1), e = ease(u); this.pos.lerpVectors(a, b, e); this.pos.y += arc * 4 * u * (1 - u); } }); it.end = G.time + d; }); }
+  // A short way on foot: the feet really take the step
+  stepTo(to, d = .36) {
+    const fx_ = Math.sin(this.yawT) * (to.x - this.pos.x) + Math.cos(this.yawT) * (to.z - this.pos.z), n = fx_ >= 0 ? "step" : "stepb";
+    if (this.mixer && this.hp > 0 && !this.still() && this.pos.distanceTo(to) > .1) this.play(n, { fade: .08, rate: assets.clips[n].duration / d }).then(() => this.idle(.12)).catch(() => {});
+    return this.move(to, d);
+  }
   async dash(to, { speed = 13, trail = true } = {}) {
     this.face(to); const d = Math.max(.12, tmpV.subVectors(to, this.pos).length() / speed); sfx("dash");
     this.play("run", { loop: true, fade: .07, rate: 1.5 }); if (trail) this.streaks(d); fx.puff(v3(this.pos.x, .1, this.pos.z), 5, ["#a59c92"], .5);
-    await this.move(to, d, u => u);
+    await this.move(to, d, u => u); fx.puff(v3(to.x, .08, to.z), 4, ["#a59c92"], .45); // skids to a halt
   }
   streaks(d, c = this.look.glow) { fx.item({ dur: d, step: () => { for (let i = 0; i < 2; i++) { const p = this.chest(); fx.emit({ x: p.x + rnd(-.2, .2), y: rnd(.2, 1.7), z: p.z + rnd(-.2, .2), vx: 0, vy: .01, vz: 0, life: .28, size: rnd(.08, .22), kind: 0, c, alpha: .35 }); } } }); }
   near(t, dist = 1.0) { const d = v3().subVectors(this.home, t.home).setY(0).normalize(); return t.pos.clone().setY(0).addScaledVector(d, dist * (t.scale + this.scale) / 2); }
@@ -145,7 +155,26 @@ class Fighter {
     this.flash *= Math.exp(-dt * 9); u.uFlash.value.copy(this.flashC).multiplyScalar(this.flash * .55); u.uFrost.value = ease("frost", !alive ? 0 : S.freeze ? .92 : S.chill ? .17 : 0); u.uStone.value = this.stone; u.uBurnt.value = ease("burnt", S.blackfire ? .8 : 0); u.uGone.value = this.gone > .001 ? .12 + this.gone * .95 : 0;
     u.uRimK.value += ((G.active === this ? .55 : .12) + (S.fury ? .5 : 0) - u.uRimK.value) * Math.min(1, dt * 5);
     if (this.ward) this.ward.visible = !!S.guard && alive; if (S.guard && alive && !this.ward) this.raiseWard();
-    if (alive && this.gone < .5 && dt > 0) this.aura(dt);
+    if (alive && this.gone < .5 && dt > 0) this.aura(dt); if (dt > 0) this.charge(dt);
+  }
+  edgeColour() { return NATURE[this.stance] || this.look.glow; }
+  // Base and tip of blade i in the world
+  edge(i, b, t) { const e = this.doll.edges[i]; b.copy(e.ends[0]).applyMatrix4(e.bone.matrixWorld); t.copy(e.ends[1]).applyMatrix4(e.bone.matrixWorld); }
+  // Leaves a trail behind the weapon for d seconds
+  swing(d, c = null, gain = 1.1) { if (!this.doll) return; const end = G.time + d; this.doll.edges.forEach((_, i) => fx.blade((b, t) => { if (G.time > end || !this.doll) return false; this.edge(i, b, t); }, c || this.edgeColour(), { gain, d: d + .3, life: .17 })); this.hot = 1; }
+  // The blade carries the nature its owner used last
+  charge(dt) {
+    const on = mode === "fight" && this.armed && this.hp > 0 && this.root.visible && this.gone < .3; if (!this.sheen && on) this.sheen = this.doll.edges.map((_, i) => this.sleeve(i)); this.hot = Math.max(0, (this.hot || 0) - dt * 2.2);
+    this.lit = (this.lit || 0) + ((on ? (NATURE[this.stance] ? 1 : .42) : 0) - (this.lit || 0)) * Math.min(1, dt * 7); if (!on || !NATURE[this.stance]) return;
+    const r = Math.random(), b = tmpV, t = tmpV2, S = this.stance; if (r > dt * (S === "storm" ? 9 : 26)) return; this.edge(Math.random() * this.doll.edges.length | 0, b, t); const p = b.clone().lerp(t, rnd(.1, 1)), c = NATURE[S];
+    if (S === "fire") fx.fire(p, 1, { r: .03, s: .16, up: .9, life: .38 }); else if (S === "storm") fx.bolt(p, p.clone().add(v3(rnd(-.16, .16), rnd(-.16, .16), rnd(-.1, .1))), { c, w: .012, d: .09, amp: .05, branches: 0, seg: 3 });
+    else if (S === "water") fx.emit({ x: p.x, y: p.y, z: p.z, grav: 6, life: .5, size: .045, size1: .03, c, gain: 1.4, floor: true }); else if (S === "wind") fx.emit({ kind: 1, x: p.x, y: p.y, z: p.z, vx: rnd(-.8, .8), vy: rnd(.4, 1.1), vz: rnd(-.3, .3), life: .35, size: .07, c, gain: 1.1, alpha: .6 }); else fx.emit({ x: p.x, y: p.y, z: p.z, vy: rnd(-.4, .2), grav: 1.5, life: .6, size: .05, c, gain: 1.2 });
+  }
+  sleeve(i) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uC: { value: new THREE.Color() }, uK: { value: 0 }, uT: World.state.uT }, vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+      fragmentShader: "varying vec2 vUv; uniform vec3 uC; uniform float uK, uT; void main(){ float y = abs(vUv.y * 2. - 1.), x = vUv.x; float w = smoothstep(0., .10, x) * smoothstep(1., .93, x), run = .8 + .2 * sin(x * 22. - uT * 9.); float k = exp(-y * y * 9.) * (1. - y) * w * run; gl_FragColor = vec4(uC * k * uK, 1.); }" }));
+    m.frustumCulled = false; m.renderOrder = 11; const b = v3(), t = v3(), x = v3(), y = v3(), z = v3(), c = new THREE.Color();
+    return fx.mesh(m, 0, () => { if (!this.doll || !this.root.parent) return false; const K = this.lit * (.55 + this.hot * 1.1 + .08 * Math.sin(G.time * 5 + i)); m.visible = K > .02 && this.root.visible; if (!m.visible) return; this.edge(i, b, t); x.subVectors(t, b); const len = x.length(); x.normalize(); m.position.copy(b).lerp(t, .5); z.subVectors(camera.position, m.position).normalize(); y.crossVectors(z, x).normalize(); z.crossVectors(x, y); m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); m.scale.set(len * 1.06, .26 + this.hot * .12, 1); m.material.uniforms.uC.value.lerp(c.set(this.edgeColour()), .12); m.material.uniforms.uK.value = K; });
   }
   // What each condition looks like while it lasts
   aura(dt) {
@@ -292,7 +321,7 @@ function applyHit(m, h, opt = {}) {
   if (h.amount > 0) d.hit(kind, opt.flash || "#ffffff");
   if (h.amount >= 12 && !opt.soft && !h.guarded && !d.status.freeze && d.hp > 0 && (!d.tween || d.tween.end <= G.time) && d.pos.distanceTo(d.home) < .1) { // slides back over the stone, then steps up again
     const dir = v3(d.home.x - a.pos.x, 0, d.home.z - a.pos.z).normalize(), mine = d.move(d.home.clone().addScaledVector(dir, clamp(h.amount * .016, .2, .6)), .16, easeOut), t = d.tween; fx.item({ dur: .2, step: () => { for (const n of ["footL", "footR"]) { const p = d.bone(n); fx.emit({ kind: 2, x: p.x, y: .06, z: p.z, vx: dir.x * rnd(.3, 1.4), vy: rnd(.2, .7), vz: rnd(-.3, .3), life: rnd(.5, .9), size: .16, size1: .6, alpha: .42, gain: 1, c: "#a59c92" }); } } });
-    mine.then(() => wait(.30)).then(() => { if (d.tween === t && d.hp > 0) return d.move(d.home, .30); }).catch(() => {});
+    mine.then(() => wait(.34)).then(() => { if (d.tween === t && d.hp > 0) return d.stepTo(d.home); }).catch(() => {});
   }
   if (h.effects) afflict(d, h.effects);
   if (h.resisted) for (const id of h.resisted) floater(d, `Resisted ${label(id).name}`, "note good");
@@ -358,13 +387,13 @@ async function playEvent(ev) {
     if (ev.blood) { a.hp = Math.max(0, a.hp - ev.blood); } if (d !== a) a.face(d.pos); const was = World.state.name;
     try { await (MOVES[ev.move] || MOVES.focus)(ctx, m); }
     catch (e) { if (e === ABORT) throw e; console.error("move", ev.move, e); }
-    a.busy = false; a.gone = 0; a.shout = 0; m.rest({ soft: true }); m.heal(); m.buff(); a.arm(a.monk);
+    a.busy = false; a.gone = 0; a.shout = 0; m.rest({ soft: true }); m.heal(); m.buff(); a.rearm();
     if (ev.bleed) { a.hp = Math.max(0, a.hp - ev.bleed); floater(a, ev.bleed, "blood", "Bleed"); a.flash = .7; fx.spray(a.chest(), 14, { kind: 0, solid: true, c: "#8f0d12", s0: 1, s1: 3, size: .08, life: .6, grav: 9, floor: true, gain: 1 }); hooks.hud(); }
     letterbox(false); G.dimT = 0; G.warp = 0; if (World.state.name !== was) World.setTheme(was); if (a.pos.distanceTo(a.home) > .05 && a.hp > 0) a.pos.copy(a.home); a.faceHome(); if (!a.once) a.idle(); wide();
   } else if (ev.kind === "end") {
     applySnap(ev); const team = ev.winner, win = fighters.filter(f => f.team === team), lose = fighters.filter(f => f.team !== team);
     for (const f of lose) { f.hp = 0; f.status = {}; f.idle(.06); } G.dimT = 0; G.active = null; hooks.hud();
-    for (const f of win) if (f.hp > 0) { f.status = {}; f.play("victory", { fade: .25, hold: true }).catch(() => {}); }
+    for (const f of win) if (f.hp > 0) { f.status = {}; f.play("victory", { fade: .25, hold: true }).then(() => f.play("proud", { loop: true, fade: .3 })).catch(() => {}); }
     const w = win.find(f => f.hp > 0) || win[0]; const mine = team === myTeam; sfx(mine ? "win" : "lose"); hooks.log(`${list(win)} win${win.length > 1 ? "" : "s"}.`, "w");
     await wait(.5); if (w) closeup(w, { cut: false, dist: 3.0, h: 1.0 }); await wait(1.0); return;
   }

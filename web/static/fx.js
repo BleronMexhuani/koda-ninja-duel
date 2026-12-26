@@ -249,6 +249,24 @@ export class Effects {
     m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); m.position.copy(at); m.renderOrder = 12;
     return this.mesh(m, d, (it, _, u) => { m.material.uniforms.uU.value = u; m.scale.setScalar(.9 + .22 * easeOut(u)); });
   }
+  /* The path a blade leaves in the air. sample(base, tip) fills in where the two ends are now and returns false when the swing is over. */
+  blade(sample, c, { life = .15, gain = 1.2, d = 3 } = {}) {
+    const N = 72, g = new THREE.BufferGeometry(), P = new Float32Array(N * 6), A = new Float32Array(N * 4), ix = []; for (let i = 0; i < N - 1; i++) { const k = i * 2; ix.push(k, k + 1, k + 3, k, k + 3, k + 2); }
+    g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("aA", new THREE.BufferAttribute(A, 2)); g.setIndex(ix); g.setDrawRange(0, 0);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uC: { value: col(c).clone().multiplyScalar(gain) } }, vertexShader: "attribute vec2 aA; varying vec2 vA; void main(){ vA = aA; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+      fragmentShader: "varying vec2 vA; uniform vec3 uC; void main(){ float a = 1. - clamp(vA.x, 0., 1.), v = vA.y; float hair = .72 + .28 * sin(v * 46.) * sin(v * 17. + 2.); float k = a * a * smoothstep(0., .35, v) * hair, edge = smoothstep(.86, .97, v) * a; gl_FragColor = vec4(mix(uC, vec3(2.4), max(edge, smoothstep(.82, 1., a) * .6)), min(1., k * .62 + edge * .9)); }" }));
+    m.frustumCulled = false; m.renderOrder = 12; const pts = [], b = v3(), t = v3(), u0 = v3(), u1 = v3(), q = new THREE.Quaternion(), id = new THREE.Quaternion(), r = new THREE.Quaternion(); let last = null;
+    return this.mesh(m, d, (it, dt) => {
+      const on = sample(b, t);
+      if (on !== false && dt > 0) { // between two frames the blade turns, so fill in the arc and not the chord
+        const now = { b: b.clone(), t: t.clone(), at: it.t }; if (last && now.t.distanceTo(last.t) < 3.2) { const l0 = last.t.distanceTo(last.b), l1 = now.t.distanceTo(now.b); u0.subVectors(last.t, last.b).normalize(); u1.subVectors(now.t, now.b).normalize(); q.setFromUnitVectors(u0, u1); for (let i = 1; i < 5; i++) { const k = i / 5, x = last.b.clone().lerp(now.b, k), dir = u0.clone().applyQuaternion(r.copy(id).slerp(q, k)); pts.push({ b: x, t: x.clone().addScaledVector(dir, l0 + (l1 - l0) * k), at: last.at + (now.at - last.at) * k }); } }
+        pts.push(now); last = now;
+      } else if (on === false) last = null;
+      while (pts.length && (it.t - pts[0].at > life || pts.length > N)) pts.shift();
+      pts.forEach((p, i) => { p.b.toArray(P, i * 6); p.t.toArray(P, i * 6 + 3); const a = 1 - (1 - (it.t - p.at) / life) * clamp((p.at - (it.from ??= p.at)) / .07, 0, 1); A[i * 4] = A[i * 4 + 2] = a; A[i * 4 + 1] = 0; A[i * 4 + 3] = 1; });
+      g.attributes.position.needsUpdate = g.attributes.aA.needsUpdate = true; g.setDrawRange(0, Math.max(0, pts.length - 1) * 6); return on !== false || pts.length > 0;
+    });
+  }
   // One straight cut, thin at both ends
   cut(p0, p1, c, { w = .12, d = .25 } = {}) {
     const len = p0.distanceTo(p1), m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uC: { value: col(c) }, uU: { value: 0 } }, vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",

@@ -207,7 +207,7 @@ const HANDS = {
   throw: [h("blade", .4, .3), h("sword", .9)], cast: [h("claw", .9, 1.0), h("claw", .9, 1.0)], slash: [h("blade", .4, .2), h("blade", 1.0)], slam: [h("open", 1.3, .9), h("open", 1.3, .9)],
   summon: [h("claw", -.6, .4), h("claw", -.6, .4)], crush: [h("fist", .3), h("claw", .6, .5)], backflip: FISTS, leap: FISTS, dive: [h("blade", .3), h("fist", 1.0)], guard: FISTS, block: FISTS,
   hurt: [h("relax", .3), h("relax", .3)], hurt2: [h("relax", .3), h("relax", .3)], dodge: [h("blade", .4), h("blade", .4)], stagger: [h("relax", .3), h("relax", .3)], stun: [h("relax"), h("relax")], meditate: [h("relax", -1.2), h("relax", -1.2)],
-  ko: [h("relax"), h("relax")], victory: [h("fist"), h("fist")], m_idle: [h("blade", 0, .2), GRIP], m_glide: [h("relax"), GRIP], m_swing: [GRIP, GRIP], m_raise: [h("claw", -.4, .3), GRIP], m_cast: [h("claw", .9, .8), GRIP], m_guard: [GRIP, GRIP],
+  ko: [h("relax"), h("relax")], victory: [h("fist"), h("fist")], proud: [h("fist"), h("relax", .2)], m_idle: [h("blade", 0, .2), GRIP], m_glide: [h("relax"), GRIP], m_swing: [GRIP, GRIP], m_raise: [h("claw", -.4, .3), GRIP], m_cast: [h("claw", .9, .8), GRIP], m_guard: [GRIP, GRIP],
 };
 /* Hand signs are placed in front of the chest instead of following the clip: where the wrist goes, where the fingers point and where the palm faces,
    each as [out to the hand's own side, forward, up]. Without a place the arm keeps the clip's pose and only the hand turns. */
@@ -219,6 +219,11 @@ const CROSS = [sign("sword", [.012, .24, -.14], [0, .05, 1], IN), sign("sword", 
 const PALM = [sign("flat", [.036, .25, -.13], UP, IN), sign("fist", [.115, .25, -.045], [-1, 0, .05], BACK)];
 const SIGNS = [[PRAY, CROSS, TIGER], [PALM, PRAY, TIGER], [CROSS, PALM, TIGER]], BEAT = .2; // three signs in quick succession, then the last one is held
 HANDS.idle = [sign("ready", null, [-.22, .72, .62], [-.90, .10, -.30]), sign("fist", null, [-.42, .84, .30], [-.86, -.40, -.10])];
+HANDS.step = HANDS.stepb = HANDS.idle;
+for (const c of ["k_idle", "k_hit", "o_idle", "o_hit", "m_hit"]) HANDS[c] = [GRIP, GRIP];
+HANDS.d_idle = HANDS.d_hit = [LEFT, GRIP]; HANDS.f_idle = [h("relax", -.4), GRIP]; HANDS.f_hit = [h("blade", .3, .3), GRIP]; HANDS.s_idle = [h("blade", .5, .3), GRIP]; HANDS.s_hit = [h("open", .3, .2), GRIP]; HANDS.w_guard = HANDS.w_block = [h("flat", .8, .5), GRIP];
+// Where the second hand holds a long weapon, measured along it from the first, and during which movements
+const SECOND = { katana: -.125, odachi: -.20, staff: -.34, ringstaff: -.34 }, BOTH = new Set(["k_idle", "k_hit", "o_idle", "o_hit", "m_swing", "m_hit", "m_guard"]);
 HANDS.m_idle = [sign("blade", [.015, .22, -.17], [-.05, .16, 1], IN), GRIP];
 
 const T = { m: new THREE.Matrix4(), n: new THREE.Matrix4() }; for (const k of "abcdegsw") T[k] = new THREE.Vector3(); T.k = new THREE.Vector3(); for (const k of ["q", "p", "cq"]) T[k] = new THREE.Quaternion();
@@ -290,9 +295,23 @@ export class Hand {
     const y = T.a.copy(this.dir).normalize(), z = T.b.copy(this.palm); z.addScaledVector(y, -z.dot(y)).normalize(); T.q.setFromRotationMatrix(T.n.makeBasis(T.c.copy(y).cross(z), y, z)).premultiply(T.cq).multiply(this.fromBone);
     this.bone.quaternion.slerp(T.q.premultiply(T.p.setFromRotationMatrix(T.n.extractRotation(this.fore.matrixWorld)).invert()), this.w);
   }
-  aim(bone, from, to) {
+  /* Closes the left hand around the weapon the right hand carries: reach for the handle, then turn the knuckles along it. */
+  grab(staff, along, on, dt) {
+    this.gw = (this.gw || 0) + ((on ? 1 : 0) - (this.gw || 0)) * (1 - Math.exp(-dt * 18)); if (this.gw < .01) return; if (on) this.along = along;
+    this.arm.parent.updateWorldMatrix(true, false); staff.updateWorldMatrix(true, false); this.arm.updateWorldMatrix(false, true);
+    const H = T.g.set(0, this.along, 0).applyMatrix4(staff.matrixWorld), d = T.d.set(0, 1, 0).transformDirection(staff.matrixWorld), S = T.s.setFromMatrixPosition(this.arm.matrixWorld); T.cq.setFromRotationMatrix(T.n.extractRotation(this.chest.matrixWorld));
+    const elbow = T.c.set(.20, -.30, -.02).applyQuaternion(T.cq).add(S), y = T.k.copy(H).sub(elbow); y.addScaledVector(d, -y.dot(d)).normalize(); // fingers point away from the elbow
+    const palm = T.w.copy(d).cross(y).multiplyScalar(-this.sign).normalize(), q = T.q2 ||= new THREE.Quaternion(), M = T.n.makeBasis(T.a.copy(y).cross(palm), y, palm); q.setFromRotationMatrix(M).multiply(this.fromBone); const want = (T.q3 ||= new THREE.Quaternion()).copy(q);
+    const k = this.bone.getWorldScale(T.a).x, G = (T.v ||= new THREE.Vector3()).copy(H).sub(T.b.copy(this.hold).multiplyScalar(k).applyQuaternion(want)); // where the wrist has to be
+    const E = T.e.setFromMatrixPosition(this.fore.matrixWorld), W = T.w.setFromMatrixPosition(this.bone.matrixWorld), a = E.distanceTo(S), b = W.distanceTo(E), n = T.b.copy(G).sub(S), L = Math.min(n.length(), (a + b) * .995); n.normalize(); G.copy(S).addScaledVector(n, L);
+    const x = (a * a + L * L - b * b) / (2 * a * L), pole = T.c.set(.55 * this.sign, -.80, -.15).applyQuaternion(T.cq); pole.addScaledVector(n, -pole.dot(n)).normalize(); const K = T.k.copy(S).addScaledVector(n, a * x).addScaledVector(pole, a * Math.sqrt(Math.max(0, 1 - x * x)));
+    this.aim(this.arm, T.a.copy(E).sub(S), T.d.copy(K).sub(S), this.gw); this.arm.updateWorldMatrix(false, true);
+    E.setFromMatrixPosition(this.fore.matrixWorld); W.setFromMatrixPosition(this.bone.matrixWorld); this.aim(this.fore, T.a.copy(W).sub(E), T.d.copy(G).sub(E), this.gw); this.fore.updateWorldMatrix(true, false);
+    this.bone.quaternion.slerp(T.q.copy(want).premultiply(T.p.setFromRotationMatrix(T.n.extractRotation(this.fore.matrixWorld)).invert()), this.gw);
+  }
+  aim(bone, from, to, w = this.wAt) {
     T.q.setFromRotationMatrix(T.n.extractRotation(bone.matrixWorld)).premultiply(T.p.setFromUnitVectors(from.normalize(), to.normalize()));
-    bone.quaternion.slerp(T.q.premultiply(T.p.setFromRotationMatrix(T.n.extractRotation(bone.parent.matrixWorld)).invert()), this.wAt);
+    bone.quaternion.slerp(T.q.premultiply(T.p.setFromRotationMatrix(T.n.extractRotation(bone.parent.matrixWorld)).invert()), w);
   }
 }
 
@@ -368,12 +387,13 @@ export async function dress(rig, look, clone, mat) {
   if (zones.has("hand")) { const m = new THREE.SkinnedMesh(nailGeometry(nails(geos[0], info.joints), L.skin), mat); m.name = "nails"; m.bind(skeleton, base.bindMatrix); m.frustumCulled = false; m.receiveShadow = true; base.parent.add(m); meshes.push(m); }
   base.removeFromParent();
   /* Call after the mixer: poses hands and fingers and keeps the face alive. */
-  let was = "", since = 0, turn = 0; const HEADS = new Set(["idle", "m_idle", "guard", "m_guard", "run", "meditate", "m_raise", "seal"]);
+  let was = "", since = 0, turn = 0; const HEADS = new Set(["idle", "m_idle", "guard", "m_guard", "run", "step", "stepb", "proud", "meditate", "m_raise", "seal", "k_idle", "o_idle", "d_idle", "f_idle", "s_idle", "w_guard"]);
   const live = (t, { shout = 0, asleep = false, clip = "idle", grip = false, dt = 1, gaze = null, pain = 0 } = {}) => {
     if (clip !== was) { was = clip; since = t; if (clip === "seal") turn++; }
     let pose = HANDS[clip] || HANDS.idle;
     if (clip === "seal" && !grip) { const run = SIGNS[turn % SIGNS.length], at = (t - since) / BEAT, i = Math.min(run.length - 1, Math.floor(at)), f = Math.min(1, (at - i) * 2.4); pose = run[i]; for (const p of pose) p.part = i ? .045 * Math.sin(Math.PI * f) : 0; } // the hands part a little between two signs
     hands.L.pose(grip && L.weapon === "daggers" ? LEFT : pose[0], dt); hands.R.pose(grip ? GRIP : pose[1], dt);
+    hands.L.grab(bones.staff, SECOND[L.weapon] || 0, grip && !!SECOND[L.weapon] && BOTH.has(clip), dt);
     if (head.morphTargetInfluences) { const k = (t * .27 + L.hair.length * .13) % 1, b = k < .035 ? Math.sin(k / .035 * Math.PI) : 0; head.morphTargetInfluences[0] = asleep ? 1 : Math.max(b, Math.min(.75, pain * 1.3)); head.morphTargetInfluences[1] = Math.max(shout, pain * .55); }
     turnHead(t, asleep ? null : gaze, HEADS.has(clip) ? 1 : 0, dt);
   };
@@ -398,5 +418,8 @@ export async function dress(rig, look, clone, mat) {
     const I = g.index.array, z = info.zones.hand, end = z ? z[0] + z[1] : I.length; for (let i = z ? z[0] : 0; i < end; i += 3) { const t = [I[i], I[i + 1], I[i + 2]]; if (t.every(big)) out.push(...t.map(at)); }
     H.joints.forEach((j, i) => j.b.quaternion.copy(keep[i])); H.bone.quaternion.copy(own); root.updateMatrixWorld(true); return out;
   };
-  return { root, bones, held, worn, meshes, look: L, live, undo, fist, head, hands, mats: [mat, skinMat, hairMat] };
+  const EDGE = { katana: [[.11, 0], [.79, 0]], odachi: [[.15, 0], [1.17, 0]], daggers: [[.07, 0], [.34, 0]], fan: [[.10, 0], [.50, 0]], scythe: [[.80, .06], [.60, .53]], staff: [[.45, 0], [1.00, 0]], ringstaff: [[.45, 0], [1.10, 0]] }[L.weapon] || [[.1, 0], [.8, 0]];
+  const grip0 = new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(inv.staff).invert()), edges = [{ bone: bones.staff, ends: EDGE.map(([f, u]) => new THREE.Vector3(0, -u, f).add(grip0).applyMatrix4(inv.staff)) }];
+  if (L.weapon === "daggers") { const d = new THREE.Vector3(0, 0, -1).transformDirection(inv.handL); edges.push({ bone: bones.handL, ends: EDGE.map(([f]) => hands.L.hold.clone().addScaledVector(d, f)) }); }
+  return { edges, root, bones, held, worn, meshes, look: L, live, undo, fist, head, hands, mats: [mat, skinMat, hairMat] };
 }
