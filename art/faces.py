@@ -16,7 +16,9 @@ DIGITS = [f + n for f in "imrpt" for n in "123"]
 JOINTS += [d + s for s in "LR" for d in DIGITS]
 IX = {n: i for i, n in enumerate(JOINTS)}
 SLOT = {"C": 0, "S": 1, "H": 2, "E": 8, "W": 9}
-SEX = {"calm": "m", "young": "m", "worn": "m", "stern": "m", "sharp": "f", "gentle": "f", "bold": "f"}
+SEX = {"calm": "m", "young": "m", "worn": "m", "stern": "m", "sharp": "f", "gentle": "f", "bold": "f",
+       "refined": "m", "fierce": "m", "elder": "m", "steady": "m", "fair": "f", "soft": "f", "wise": "f", "fiery": "f"}
+DARK = ("stern", "bold", "steady", "fiery")
 AW, AH = 1024, 2048
 # source box in the 2048 skin photo -> place in the atlas
 SKIN = {"head": ((1294, 358, 2048, 1772), (0, 0, 754, 1414)), "chest": ((0, 40, 1567, 810), (0, 1420, 784, 1805)), "hand": ((727, 1640, 1577, 2033), (0, 1812, 510, 2048)),
@@ -63,7 +65,7 @@ def atlas(name, r, data):
             c = c / .55
         else:
             c = c / ref
-            g = c.mean(-1, keepdims=True); dark = name in ("stern", "bold")
+            g = c.mean(-1, keepdims=True); dark = name in DARK
             c = g ** .62 * (1 + (c / np.maximum(g, 1e-3) - 1) * .22) if dark else g + (c - g) * 1.15
         A[d[1]:d[3], d[0]:d[2], :3] = c * .5
     eye = rgba(os.path.join(data, "eyes", "materials", "brown_eye.png"))
@@ -191,7 +193,109 @@ def build(name, out):
     print("FACE", name, len(verts), "vertices", len(idx) // 3, "triangles", size // 1024, "KB, texture", os.path.getsize(os.path.join(out, "face_%s.webp" % name)) // 1024, "KB, skull x%.3f" % s, {k: v[1] // 3 for k, v in zones.items()})
 
 
+# ---------- marks on the skin and patterns in the eye: masks that the client paints onto any face ----------
+def curve(pts, n=60):
+    p = np.array(pts, float); p = np.vstack([2 * p[0] - p[1], p, 2 * p[-1] - p[-2]]); t = np.linspace(0, len(pts) - 1 - 1e-6, n); k = t.astype(int); f = (t - k)[:, None]; a, b, c, d = p[k], p[k + 1], p[k + 2], p[k + 3]
+    return .5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f ** 2 + (3 * b - a - 3 * c + d) * f ** 3)
+
+
+class Skin:
+    """Finds the place in the atlas for a point on the front of the face (x to the left, z up, metres)."""
+    def __init__(self):
+        r = np.load(os.path.join(CACHE, "calm.npz")); std = r["pos"]; W = r["wei"][:, IX["head"]]; F, UV = r["faces"], r["uv"]; px = UV.mean(1) * [2048, -2048] + [0, 2048]; x0, y0, x1, y1 = SKIN["head"][0]
+        c = std[F].mean(1); n = np.cross(std[F[:, 2]] - std[F[:, 0]], std[F[:, 3]] - std[F[:, 1]]); ok = (px[:, 0] > x0) & (px[:, 0] < x1) & (px[:, 1] > y0) & (px[:, 1] < y1) & (c[:, 1] < .02) & (n[:, 1] < 0) & (W[F].mean(1) > .5)
+        F, UV = F[ok], place(UV[ok], 2048, *SKIN["head"]) * [AW, -AH] + [0, AH]; self.T = np.concatenate([std[F[:, [0, 1, 2]]], std[F[:, [0, 2, 3]]]]); self.U = np.concatenate([UV[:, [0, 1, 2]], UV[:, [0, 2, 3]]])
+
+    def uv(self, x, z):
+        A, B, C = self.T[:, 0], self.T[:, 1], self.T[:, 2]; d = (B[:, 2] - C[:, 2]) * (A[:, 0] - C[:, 0]) + (C[:, 0] - B[:, 0]) * (A[:, 2] - C[:, 2]); d = np.where(np.abs(d) < 1e-14, 1e-14, d)
+        u = ((B[:, 2] - C[:, 2]) * (x - C[:, 0]) + (C[:, 0] - B[:, 0]) * (z - C[:, 2])) / d; v = ((C[:, 2] - A[:, 2]) * (x - C[:, 0]) + (A[:, 0] - C[:, 0]) * (z - C[:, 2])) / d; w = 1 - u - v; hit = np.nonzero((u > -1e-3) & (v > -1e-3) & (w > -1e-3))[0]
+        if not len(hit):
+            return None
+        y = u[hit] * A[hit, 1] + v[hit] * B[hit, 1] + w[hit] * C[hit, 1]; i = hit[y.argmin()]; return self.U[i].T @ [u[i], v[i], w[i]]
+
+
+def marks(out):
+    sk = Skin(); K = 2; x0, y0, x1, y1 = SKIN["head"][1]; box = (x1 - x0, y1 - y0)
+    def sheet():
+        return np.zeros((box[1] * K, box[0] * K))
+    def stamp(A, x, z, r, v=1.0, soft=1.4):
+        p = sk.uv(x, z)
+        if p is None:
+            return
+        q, q2 = sk.uv(x + .0015, z), sk.uv(x, z + .0015); s = np.mean([np.linalg.norm(o - p) / .0015 for o in (q, q2) if o is not None and np.linalg.norm(o - p) < 40] or [4200]); R = r * s * K; c = (p - [x0, y0]) * K
+        a, b = int(max(0, c[1] - R - 3)), int(c[1] + R + 4); e, f = int(max(0, c[0] - R - 3)), int(c[0] + R + 4); yy, xx = np.mgrid[a:min(b, A.shape[0]), e:min(f, A.shape[1])]
+        if yy.size:
+            A[a:min(b, A.shape[0]), e:min(f, A.shape[1])] = np.maximum(A[a:min(b, A.shape[0]), e:min(f, A.shape[1])], v * np.clip((R - np.hypot(xx - c[0], yy - c[1])) / soft + .5, 0, 1))
+    def stroke(A, pts, w, both=True, ends=(.15, .15), rough=0., seed=1, v=1.0):
+        rnd = np.random.default_rng(seed); P = curve(pts, 220)
+        for q in ((1, -1) if both else (1,)):
+            for i, (x, z) in enumerate(P):
+                t = i / (len(P) - 1); k = min(1, (t + .02) / max(ends[0], 1e-3), (1.02 - t) / max(ends[1], 1e-3)); stamp(A, q * x + rnd.normal(0, rough), z + rnd.normal(0, rough), max(.00025, w / 2 * k ** .7 * (1 + rnd.normal(0, rough * 120))), v)
+    M = {}; rnd = np.random.default_rng(8)
+    A = M["scar"] = sheet(); stroke(A, [(.026, 1.650), (.029, 1.628), (.033, 1.600), (.034, 1.568)], .0030, False, (.3, .4), .00012)
+    for z in (1.640, 1.584, 1.574):
+        stroke(A, [(.026, z), (.037, z + .002)], .0011, False)
+    A = M["claws"] = sheet()
+    for i in range(3):
+        stroke(A, [(.024 + .011 * i, 1.596 - .003 * i), (.033 + .010 * i, 1.572 - .003 * i), (.036 + .009 * i, 1.545 - .001 * i)], .0030, False, (.2, .5), .00014, i)
+    A = M["band"] = sheet()
+    for i in range(26):
+        z = 1.596 + .024 * i / 25; stroke(A, [(-.062, z), (-.03, z), (0, z - .001), (.03, z), (.062, z)], .0022, False, (.05 + .10 * rnd.random(), .05 + .10 * rnd.random()), .0002, i)
+    A = M["kabuki"] = sheet(); stroke(A, [(.013, 1.622), (.028, 1.634), (.046, 1.642), (.060, 1.660)], .0066, True, (.35, .6)); stroke(A, [(.018, 1.594), (.034, 1.588), (.052, 1.596), (.064, 1.616)], .0056, True, (.4, .6)); stroke(A, [(.024, 1.572), (.040, 1.560), (.056, 1.566)], .0050, True, (.4, .7))
+    A = M["tears"] = sheet(); stroke(A, [(.031, 1.592), (.033, 1.570), (.034, 1.545), (.033, 1.520)], .0040, True, (.1, .7))
+    A = M["fang"] = sheet(); stroke(A, [(.046, 1.588), (.045, 1.572), (.042, 1.552)], .0098, True, (.05, .95))
+    A = M["moon"] = sheet()
+    for i in range(90):
+        t = np.pi * (.10 + .80 * i / 89); stamp(A, .0105 * np.cos(t + np.pi), 1.664 + .0105 * -np.sin(t) + .004, .0032 * np.sin(np.pi * i / 89) ** .8 + .0003)
+    stamp(A, 0, 1.6675, .0019)
+    A = M["runes"] = sheet()
+    for i, g in enumerate(([(-1, 1), (1, 1)], [(0, 1.4), (0, -1)], [(-1, .2), (1, -.6)])):
+        for k in range(4):
+            z = 1.594 - k * .0125; m = 1 if (i + k) % 2 else -1; stroke(A, [(.047 + m * g[0][0] * .0042, z + g[0][1] * .0038), (.047 + m * g[1][0] * .0042, z + g[1][1] * .0038)], .0017, False, (.1, .3), 0, k)
+    A = M["flame"] = sheet()
+    for a, w in (([(.060, 1.555), (.050, 1.575), (.056, 1.592), (.047, 1.612), (.054, 1.628)], .0062), ([(.055, 1.568), (.042, 1.580), (.040, 1.594), (.034, 1.602)], .0040), ([(.058, 1.600), (.062, 1.620), (.056, 1.640), (.060, 1.656)], .0046), ([(.052, 1.556), (.040, 1.562), (.034, 1.574)], .0034)):
+        stroke(A, a, w, False, (.05, .8))
+    A = M["freckles"] = sheet()
+    for i in range(74):
+        x = rnd.normal(0, .026); stamp(A, x, 1.583 - abs(x) * .10 + rnd.normal(0, .0058), rnd.uniform(.00045, .00105), rnd.uniform(.35, .75))
+    A = M["plaster"] = sheet()
+    for i in range(30):
+        x = -.0165 + .033 * i / 29; stroke(A, [(x, 1.5915), (x, 1.6035)], .0020, False, (.0, .0))
+    A = M["shade"] = sheet()
+    stroke(A, [(.0135, 1.606), (.022, 1.615), (.033, 1.617), (.044, 1.612), (.053, 1.615)], .0048, True, (.4, .8))
+    A = M["stubble"] = sheet()
+    for i in range(3400):
+        x = rnd.uniform(-.062, .062); z = rnd.uniform(1.490, 1.560); jaw = abs(x) / .062; edge = 1.512 + .042 * jaw ** 1.6
+        if z < edge or (abs(x) < .021 and 1.551 < z < 1.5605):
+            stamp(A, x, z, rnd.uniform(.00030, .00050), rnd.uniform(.35, .7), .9)
+    A = M["mole"] = sheet(); stamp(A, .030, 1.5835, .00125)
+    for k, A in M.items():
+        a = Image.fromarray((np.clip(A, 0, 1) * 255).astype(np.uint8)).resize((box[0] // 2 if k not in ("stubble", "freckles") else box[0], box[1] // 2 if k not in ("stubble", "freckles") else box[1]), Image.LANCZOS)
+        if k not in ("stubble", "freckles", "plaster", "band"):
+            a = a.filter(ImageFilter.GaussianBlur(.5))
+        Image.merge("RGBA", (Image.new("L", a.size, 255),) * 3 + (a,)).save(os.path.join(out, "mark_%s.webp" % k), quality=60, alpha_quality=88, method=6)
+        print("MARK", k, a.size, os.path.getsize(os.path.join(out, "mark_%s.webp" % k)) // 1024, "KB", round(float(np.asarray(a).mean()), 2))
+    data = os.path.dirname(os.path.dirname(os.path.dirname(str(np.load(os.path.join(CACHE, "calm.npz"))["skin"])))); eye = rgba(os.path.join(data, "eyes", "materials", "brown_eye.png")); C = []
+    for bx in ((16, 420, 592, 996), (420, 20, 996, 596)):
+        e = np.asarray(Image.fromarray((eye[bx[1]:bx[3], bx[0]:bx[2]] * 255).astype(np.uint8)).resize((250, 250), Image.LANCZOS), float) / 255; m = (e[..., 0] - e[..., 2]) + (e[..., :3].sum(-1) < .5) * .5 > .3; yy, xx = np.mgrid[0:250, 0:250]; C.append((yy[m].mean(), xx[m].mean()))
+    S = 4; yy, xx = np.mgrid[0:250 * S, 0:250 * S] / S; cl = lambda d: np.clip(d * 50.5 * 1.2 + .5, 0, 1)
+    def paint(name, dark, fill=.62):
+        O = np.zeros((506, 250, 4))
+        for (cy, cx), top in zip(C, (0, 256)):
+            q, a = np.hypot(xx - cx, yy - cy) / 50.5, np.arctan2(xx - cx, cy - yy); base = cl(.40 - q) * (fill > 0); d = np.clip(dark(q, a, (xx - cx) / 50.5, (yy - cy) / 50.5), 0, 1) * cl(.93 - q); al = np.maximum(base, d); g = fill * .5 * (1 - .4 * q) * (1 - d) + .004 * d
+            t = np.dstack([np.where(al > 0, g, 0)] * 3 + [al]).reshape(250, S, 250, S, 4).mean((1, 3)); t[..., :3] = enc(np.clip(t[..., :3], 0, 1)); O[top:top + 250] = t
+        Image.fromarray((O * 255 + .5).astype(np.uint8), "RGBA").save(os.path.join(out, "iris_%s.webp" % name), quality=88, alpha_quality=95, method=6); print("IRIS", name, os.path.getsize(os.path.join(out, "iris_%s.webp" % name)) // 1024, "KB")
+    paint("slit", lambda q, a, x, y: cl(.13 * np.sqrt(np.clip(1 - (y / .84) ** 2, 0, 1)) - np.abs(x)))
+    paint("rings", lambda q, a, x, y: np.maximum.reduce([cl(.13 - q)] + [cl(.028 - np.abs(q - r)) for r in (.33, .53, .73, .90)]))
+    paint("petals", lambda q, a, x, y: np.maximum(cl(.15 - q), cl(.115 * np.sin(np.clip((q - .22) / .62, 0, 1) * np.pi) ** .8 - np.abs(np.sin((a * 6) / 2)) * q / 3 * 1.0) * (q > .22)))
+    paint("star", lambda q, a, x, y: np.maximum(cl(.78 * (1 - np.sqrt(np.clip(np.abs(np.sin(2 * a)), 0, 1)) * .86) - q), cl(.03 - np.abs(q - .84))))
+    paint("moons", lambda q, a, x, y: np.maximum(cl(.17 - q), np.maximum(*[np.clip(cl(.27 - np.hypot(x - s * .36, y - s * .30)) - cl(.24 - np.hypot(x - s * .22, y - s * .20)), 0, 1) for s in (1, -1)])))
+    paint("compass", lambda q, a, x, y: np.maximum.reduce([cl(.16 - q), cl(.045 - np.abs(q - .56)) * (np.abs(np.sin(2 * a)) > .30), cl(.09 * np.clip((.90 - q) / .4, 0, 1) - np.minimum(np.abs(x), np.abs(y))) * (q > .40)]))
+
+
 if __name__ == "__main__":
+    if sys.argv[2:] == ["marks"]:
+        marks(os.path.abspath(sys.argv[1])); sys.exit()
     out = os.path.abspath(sys.argv[1]); os.makedirs(os.path.join(out, "lite"), exist_ok=True)
     for n in sys.argv[2:] or SEX:
         build(n, out)

@@ -42,7 +42,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
   const u = m.userData.u = {
     uDye: { value: Array.from({ length: N }, () => new THREE.Color(1, 1, 1)) }, uDetail: { value: detailTexture() }, uScale: { value: scale },
     uRim: { value: new THREE.Color("#ffffff") }, uRimK: { value: rim }, uFlash: { value: new THREE.Color(0, 0, 0) }, uGlow: { value: 2.2 },
-    uWind: wind, uFrost: { value: 0 }, uStone: { value: 0 }, uBurnt: { value: 0 }, uGone: { value: 0 }, uGoneC: { value: new THREE.Color("#000000") }, uSway: { value: new THREE.Vector3() }, uTuck: { value: 0 },
+    uWind: wind, uFrost: { value: 0 }, uStone: { value: 0 }, uBurnt: { value: 0 }, uGone: { value: 0 }, uGoneC: { value: new THREE.Color("#000000") }, uSway: { value: new THREE.Vector3() }, uTuck: { value: 0 }, uMoss: { value: 0 },
   };
   if (share) for (const k in u) if (k !== "uScale") u[k] = share.userData.u[k]; // one set of dyes and effects for a whole fighter
   m.onBeforeCompile = s => {
@@ -64,7 +64,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
       if (vSlot == ${SLOT.F}) { float s = sin(uWind * 1.6 + position.x * .7 + position.z * .5) + .5 * sin(uWind * 4.3 + position.x * 5. + position.y * 7.); transformed += vec3(.020, .012, .014) * s * clamp(position.y + .8, 0., 2.); }`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
       varying vec3 vRest; varying vec3 vRestN; varying vec3 vHairT; flat varying int vSlot;
-      uniform vec3 uDye[${N}]; uniform sampler2D uDetail; uniform float uScale, uRimK, uGlow, uFrost, uStone, uBurnt, uGone; uniform vec3 uRim, uFlash, uGoneC;
+      uniform vec3 uDye[${N}]; uniform sampler2D uDetail; uniform float uScale, uRimK, uGlow, uFrost, uStone, uBurnt, uGone, uMoss; uniform vec3 uRim, uFlash, uGoneC;
       const float ROUGH[${N}] = float[${N}](${arr(ROUGH)}); const float METAL[${N}] = float[${N}](${arr(METAL)}); const float BUMP[${N}] = float[${N}](${arr(BUMP)}); const int KIND[${N}] = int[${N}](${KIND.join(",")});
       vec4 tri(vec3 p, vec3 n, float k){ vec3 w = pow(abs(n), vec3(4.)); w /= w.x + w.y + w.z; return texture2D(uDetail, p.zy * k) * w.x + texture2D(uDetail, p.xz * k) * w.y + texture2D(uDetail, p.xy * k) * w.z; }
       float hh, broad;`)
@@ -74,7 +74,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         if (uGone > 0.) { float g = db.g * .6 + dt.g * .4 + (vRest.y - 1.) * .12; if (g < uGone) discard; if (g < uGone + .05) hh = 0.; }
         #ifdef STRANDS
           { vec4 h = texture2D(map, vMapUv); vec2 px = fwidth(vMapUv) * vec2(1024., 1024.); float lod = log2(max(1., max(px.x, px.y * .5))); float a = min(1., h.a * (1. + lod * .30)); a = clamp((a - .22) * 3.2, 0., 1.); float root = step(.757, vMapUv.x) * step(vMapUv.x, .915); if (root > .5) { float soft = texture2D(map, vMapUv, 4.).a, d = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))); a = clamp(soft * soft * 1.15 * mix(.55, 1., h.a) + (d - .5) * .22 * step(soft, .93), 0., 1.); h.r = mix(h.r, .62, .6); } // the roots thin out softly at the hairline
-            if (a < .1) discard; diffuseColor.a = a; diffuseColor.rgb = vec3(.42 + .88 * h.r); hh = h.r; broad = .5; }
+            if (a < .1) discard; diffuseColor.a = a; diffuseColor.rgb = vec3(.42 + .88 * h.r) * mix(.52, 1., smoothstep(.01, .16, dot(uDye[2], vec3(.3, .55, .15)))); hh = h.r; broad = .5; }
         #endif
         vec3 dyeC = uDye[vSlot];
         #ifdef SKINMAP
@@ -103,6 +103,9 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
           diffuseColor.rgb *= mix(1., .62 + .62 * hh, BUMP[vSlot] > .6 ? .5 : .18) * mix(1., .80 + .4 * broad, .6);
         #endif
         if (!gl_FrontFacing && vSlot != 2 && vSlot != 17 && vSlot != 14) diffuseColor.rgb *= .5; // the inside of clothes
+        if (uMoss > 0. && vSlot == 15) { // river stone: layers, lichen, and moss where rain settles
+          vec4 d1 = tri(vRest + .11, normalize(vRestN), 1.7), d2 = tri(vRest, normalize(vRestN), 6.5); float lay = .5 + .5 * sin(vRest.y * 46. + d1.g * 9. + vRest.x * 11.); diffuseColor.rgb *= .70 + .22 * lay + .55 * d2.g; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.46, .47, .38), smoothstep(.66, .74, d1.g + .20 * d2.g) * .55);
+          float up = normalize(vRestN).y, ms = smoothstep(.62, .74, up * .55 + d1.g * .50 + d2.g * .22); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.035, .070, .012), vec3(.150, .215, .045), d2.g * dt.g * 2.1), ms); }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .60, .84) * (.45 + .6 * hh), uFrost);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .31, .28) * (.5 + .9 * dt.g), uStone);
         diffuseColor.rgb *= 1. - .82 * uBurnt * smoothstep(.75, .35, broad + .2 * (1. - uBurnt));`)
@@ -124,7 +127,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
           if (vSlot == 2) { // light runs along the strands in two bands
             vec3 T = normalize(vHairT), V = normalize(vViewPosition); outgoingLight -= totalSpecular * .85;
             for (int i = 0; i < min(2, NUM_DIR_LIGHTS); i++) { vec3 H = normalize(directionalLights[i].direction + V); float a = dot(normalize(T + normal * (hh - .5) * .5), H), b = dot(normalize(T + normal * (.25 + (hh - .5) * .6)), H), k = clamp(dot(normal, directionalLights[i].direction) * .7 + .4, 0., 1.);
-              outgoingLight += directionalLights[i].color * k * (pow(max(0., 1. - a * a), 90.) * .045 + diffuseColor.rgb * pow(max(0., 1. - b * b), 24.) * .55); }
+              outgoingLight += directionalLights[i].color * k * (pow(max(0., 1. - a * a), 90.) * (.012 + .030 * hh * hh) * mix(.35, 1., clamp(dot(diffuseColor.rgb, vec3(2.2)), 0., 1.)) + diffuseColor.rgb * pow(max(0., 1. - b * b), 24.) * .55); }
           }
         #endif
         outgoingLight += uRim * pow(max(0., 1. - ndv), 3.2) * uRimK * (.35 + .65 * smoothstep(-.3, .8, normal.y)) + uFlash * (.025 + 1.05 * pow(max(0., 1. - ndv), 2.4));
@@ -151,7 +154,7 @@ export function parsePart(buf) {
   }) };
 }
 export const quality = { lite: false }; // phones load the lighter copies
-const ONLY_FULL = /^(face_|hair_|arena|props).*\.bin$/; // these have no lighter copy
+const ONLY_FULL = /^((face_|hair_|arena|props).*\.bin|(mark|iris)_.*)$/; // these have no lighter copy
 const get = (name, f) => { const k = (quality.lite && !ONLY_FULL.test(name) ? "lite/" : "") + name; if (!cache.has(k)) cache.set(k, f(`parts/${k}`).catch(e => { cache.delete(k); throw e; })); return cache.get(k); };
 const texture = url => new THREE.TextureLoader().loadAsync(url).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
 export const picture = name => get(name + ".webp", texture);
@@ -159,10 +162,26 @@ export function part(name) {
   return get(name + ".bin", url => fetch(url).then(r => { if (!r.ok) throw Error(`${name}: ${r.status}`); return r.arrayBuffer(); }).then(b => { const p = parsePart(b), g = p.geos[0]; g.userData.head = p.head; g.userData.all = p.geos; return g; }));
 }
 
+/* ---------- painted faces: scars, war paint and eye patterns go onto a copy of the face picture ---------- */
+// [colour, strength]: a colour of the look, a fixed colour, or a tint of the skin itself
+export const MARKS = { scar: [[.98, .50, .45], .9], claws: [[.98, .48, .42], .9], band: ["a", .88], kabuki: ["#a8121b", .92], tears: ["a", .92], fang: ["a", .92], moon: ["a", .95], runes: ["#141018", .88], flame: ["#141018", .85], freckles: [[.66, .42, .32], .9], plaster: ["#efe6d6", .97], shade: ["#0e0b10", .85], stubble: ["hairC", .62], mole: ["#2a1712", .95] };
+const enc = v => (v = Math.min(1, Math.max(0, v)), Math.round(255 * (v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055)));
+async function painted(L) {
+  const base = await picture("face_" + L.face); if (!L.mark && !L.iris) return base;
+  const [mark, iris] = await Promise.all([L.mark && MARKS[L.mark] ? picture("mark_" + L.mark).catch(() => null) : null, L.iris ? picture("iris_" + L.iris).catch(() => null) : null]), im = base.image, W = im.width, H = im.height, k = W / 1024;
+  const cv = Object.assign(document.createElement("canvas"), { width: W, height: H }), g = cv.getContext("2d"); g.drawImage(im, 0, 0); g.globalCompositeOperation = "source-atop";
+  if (mark) {
+    const [c, a] = MARKS[L.mark], skin = new THREE.Color(SKINS[L.skin] || L.skin), t = Array.isArray(c) ? c : new THREE.Color(L[c] || c).toArray().map((v, i) => v / Math.max(.05, skin.toArray()[i])), m = mark.image, tint = Object.assign(document.createElement("canvas"), { width: m.width, height: m.height }), q = tint.getContext("2d");
+    q.drawImage(m, 0, 0); q.globalCompositeOperation = "source-in"; q.fillStyle = `rgb(${t.map(v => enc(v * .5)).join(",")})`; q.fillRect(0, 0, m.width, m.height); g.globalAlpha = a; g.drawImage(tint, 0, 0, 754 * k, 1414 * k); g.globalAlpha = 1;
+  }
+  if (iris) g.drawImage(iris.image, 764 * k, 0, 250 * k, 506 * k);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.userData = { own: true }; return tex;
+}
+
 export const SKINS = { ivory: "#f3cdb0", sand: "#e2ae86", honey: "#c98d60", bronze: "#9c6440", umber: "#6b4029", ash: "#c3b7b4" };
-export const FEMALE = new Set(["sharp", "gentle", "bold"]);
+export const FEMALE = new Set(["sharp", "gentle", "bold", "fair", "soft", "wise", "fiery"]);
 export const DEFAULT_LOOK = { face: "calm", hair: "spiky", outfit: "wanderer", gear: "", back: "scarf", weapon: "katana", skin: "sand", hairC: "#2a1c16", eyes: "#7a4a1e", a: "#8f3526", b: "#2a3247", t: "#b98d4c", build: 1 };
-const NO_HAIR = new Set(["hood", "kabuto"]), LOW_HAIR = { straw: "shaved" };
+const NO_HAIR = new Set(["hood", "kabuto", "wrap"]), LOW_HAIR = { straw: "shaved", bandana: "shaved" };
 export const STAVES = new Set(["staff", "ringstaff"]);
 
 export function partList(L) {
@@ -170,12 +189,13 @@ export function partList(L) {
   if (NO_HAIR.has(L.gear)) out.push("hair_shaved"); else if (LOW_HAIR[L.gear] && !["long", "braid", "bob", "shaved"].includes(L.hair)) out.push("hair_" + LOW_HAIR[L.gear]); else out.push("hair_" + L.hair);
   if (L.gear) out.push("gear_" + L.gear);
   if (L.back) out.push("back_" + L.back);
+  if (L.extra) out.push(...L.extra); // the giants wear pieces nobody can buy
   if (L.weapon) { out.push("hold_" + L.weapon); if (!STAVES.has(L.weapon)) out.push("worn_" + L.weapon); }
   return out;
 }
 // A look from the server leaves out an empty head or back slot
 export const fullLook = L => (L ? { ...DEFAULT_LOOK, back: "", ...L } : { ...DEFAULT_LOOK });
-export const loadLook = L => Promise.all(partList(fullLook(L)).map(part));
+export const loadLook = L => { L = fullLook(L); return Promise.all([...partList(L).map(part), picture("face_" + L.face), ...(L.mark ? [picture("mark_" + L.mark).catch(() => {})] : []), ...(L.iris ? [picture("iris_" + L.iris).catch(() => {})] : [])]); };
 
 export function dye(mat, L) {
   const d = mat.userData.u.uDye.value, set = (k, c) => d[SLOT[k]].set(c);
@@ -217,6 +237,7 @@ const PRAY = [sign("flat", [.030, .25, -.15], UP, IN), sign("flat", [.030, .25, 
 const TIGER = [sign("tiger", [.030, .25, -.145], UP, IN), sign("tiger", [.030, .25, -.155], UP, IN)];
 const CROSS = [sign("sword", [.012, .24, -.14], [0, .05, 1], IN), sign("sword", [.125, .292, .0], [-1, 0, .10], BACK)];
 const PALM = [sign("flat", [.036, .25, -.13], UP, IN), sign("fist", [.115, .25, -.045], [-1, 0, .05], BACK)];
+HANDS.pray = PRAY;
 const SIGNS = [[PRAY, CROSS, TIGER], [PALM, PRAY, TIGER], [CROSS, PALM, TIGER]], BEAT = .2; // three signs in quick succession, then the last one is held
 HANDS.idle = [sign("ready", null, [-.22, .72, .62], [-.90, .10, -.30]), sign("fist", null, [-.42, .84, .30], [-.86, -.40, -.10])];
 HANDS.step = HANDS.stepb = HANDS.idle;
@@ -359,7 +380,7 @@ const NAILTONE = new THREE.Color("#f0b0a4"), NAILTIP = new THREE.Color("#fff1e6"
 /* Dress a skeleton: returns { root, bones, held, worn, meshes }. rig is the scene of anims.glb. */
 export async function dress(rig, look, clone, mat) {
   const L = fullLook(look), names = partList(L);
-  const [geos, skin, strands] = await Promise.all([Promise.all(names.map(part)), picture("face_" + L.face), picture("strands")]);
+  const [geos, skin, strands] = await Promise.all([Promise.all(names.map(part)), painted(L), picture("strands")]);
   const root = clone(rig), bones = {}; let base = null;
   root.traverse(o => { if (o.isBone) bones[o.name] = o; if (o.isSkinnedMesh) base = o; });
   const sk = base.skeleton, face = geos[0], info = face.userData.head;
@@ -371,7 +392,7 @@ export async function dress(rig, look, clone, mat) {
   }
   const hands = { L: new Hand("L", bones, inv, info.joints), R: new Hand("R", bones, inv, info.joints) };
   const skeleton = new THREE.Skeleton(JOINTS.map(n => bones[n]), JOINTS.map(n => inv[n]));
-  const skinMat = surfaceMaterial({ scale: 9, map: skin, share: mat }), hairMat = surfaceMaterial({ map: strands, strands: true, share: mat });
+  const skinMat = surfaceMaterial({ scale: 9, map: skin, share: mat }), hairMat = surfaceMaterial({ map: strands, strands: true, share: mat }); if (skin.userData?.own) skinMat.addEventListener("dispose", () => skin.dispose());
   mat.userData.u.uTuck.value = { wanderer: .020, kimono: .046, crow: .046 }[L.outfit] || 0;
   dye(mat, L); const held = [], worn = [], meshes = [], zones = new Set(geos[1].userData.head.skin || ["head", "neck", "hand"]); let head = null;
   geos.forEach((g0, i) => {

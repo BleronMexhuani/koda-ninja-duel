@@ -54,6 +54,7 @@ type Hit struct {
 	Flow        int      `json:"flow,omitempty"`     // damage paid with energy
 	Stripped    []string `json:"stripped,omitempty"` // good conditions that were torn off
 	Back        []Effect `json:"back,omitempty"`     // conditions that hit the attacker instead
+	Spirit      bool     `json:"spirit,omitempty"`   // struck by the giant around the attacker
 }
 
 // Heal restores health to one side.
@@ -121,6 +122,7 @@ const (
 	regenTick, guardCounter, stormShock        = 8, 4, 3
 	sealCost                                   = 40
 	staticLoss, staticSting                    = 10, 3
+	warlordBlow                                = 8
 )
 
 // wards end at the start of their owner's turn. Everything else counts the
@@ -530,6 +532,9 @@ func (c *core) strikeAt(a, d *Fighter, mates []*Fighter, t Technique, rank int) 
 				v *= .3
 			}
 		}
+		if d.Status["warlord"] > 0 {
+			v *= .7
+		}
 		if d.mastered("earth") && d.HP*3 < d.MaxHP {
 			v *= .88
 		}
@@ -638,6 +643,13 @@ func (c *core) act(a *Fighter, targets, foes, team []*Fighter, id string) {
 		}
 		if kindled && t.Hits > 0 {
 			delete(a.Status, "kindled")
+		}
+		if d := targets[0]; a.Status["warlord"] > 0 && t.Hits > 0 && a.HP > 0 && d.HP > 0 {
+			v := float64(warlordBlow+c.rng.IntN(5)) * a.Power
+			if d.Status["guard"] > 0 {
+				v *= .3
+			}
+			ev.Hits = append(ev.Hits, Hit{Target: d.Side, Amount: d.hurt(max(1, int(math.Round(v)))), Spirit: true})
 		}
 		if a.mastered("fire") && t.Hits > 0 && c.rng.Float64() < .2 {
 			c.put(a, a, Effect{ID: "kindled", Turns: 2})

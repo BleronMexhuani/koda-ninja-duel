@@ -78,6 +78,7 @@ var Conditions = map[string]Condition{
 	"evasion":   {"Evasion", true, "35% chance to slip past anything that can be dodged."},
 	"thorns":    {"Thorns", true, "Throws 30% of every blow back at the attacker."},
 	"kindled":   {"Kindled", true, "The next attack hits 30% harder."},
+	"warlord":   {"Spirit Armour", true, "A giant in spirit armour stands around it: takes 30% less damage, and the giant strikes along with every attack."},
 	"steady":    {"Steady", true, "Can't lose another turn for now."},
 	"charging":  {"Gathering storm", true, "Thunderfall lands next turn, unless something breaks the storm."},
 }

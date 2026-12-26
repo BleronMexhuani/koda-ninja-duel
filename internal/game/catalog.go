@@ -175,6 +175,9 @@ func init() {
 		{ID: "dawnguardian", Name: "Dawn Guardian", School: "support", Element: "spirit", Cost: 70, Cooldown: 5, Area: "team", Heal: 28, Cleanse: true, Effects: []Effect{own("fury", 2), own("steady", 2)}, Shop: true, Price: 3200, ReqLevel: 7,
 			Desc: "The clouds part and somebody old and golden looks down. Your side is healed, cleared, and very sure of itself."},
 
+		{ID: "warlord", Name: "Violet Warlord", School: "support", Element: "spirit", Cost: 85, Cooldown: 6, Heal: 8, Effects: []Effect{own("warlord", 3)}, Shop: true, Tokens: 75, ReqLevel: 8, ReqGoal: "tower15",
+			Desc: "Bones of light, then muscle, then armour. A giant closes around you: it takes the blows, and whatever you strike, it strikes too."},
+
 		// ---- void ----
 		{ID: "orbs", Name: "Void Orbs", School: "nature", Element: "void", Cost: 25, Attack: true, Lo: 5, Hi: 7, Hits: 3, Leech: .5, Effects: []Effect{fx("weak", 1, .4)}, Shop: true, Price: 650, ReqLevel: 2,
 			Desc: "Three orbs curve in from different angles and bring half of it home."},
