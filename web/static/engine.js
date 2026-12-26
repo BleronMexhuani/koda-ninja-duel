@@ -207,10 +207,10 @@ class Fighter {
     if (S.steady && on(5)) { const a = rnd(0, TAU); fx.emit({ x: this.pos.x + Math.cos(a) * .6, y: .06, z: this.pos.z + Math.sin(a) * .6, vy: .2, life: .8, size: .08, c: "#ffe7a8", gain: 1.5 }); }
     if (S.smoke && on(12)) { const p = this.chest(); fx.emit({ kind: 2, x: p.x + rnd(-.5, .5), y: rnd(.1, 1.7), z: p.z + rnd(-.4, .4), vy: rnd(.1, .4), life: 1.3, size: .5, size1: 1.1, alpha: .4, gain: 1, c: "#a9aeb8" }); }
     if (S.charging && (this.auraT -= dt) <= 0) { this.auraT = .09; const p = this.staffTip(), q = p.clone().add(v3(rnd(-.7, .7), rnd(-.9, .9), rnd(-.5, .5))); fx.bolt(p, q, { c: "#a9c4ff", w: .025, d: .12, amp: .15, branches: 0, seg: 3 }); }
-    if (S.wound && on(5)) { const p = at("chest", "spine", "foreL", "armR"); fx.emit({ kind: 1, x: p.x + rnd(-.1, .1), y: p.y, z: p.z + .12, vx: rnd(-.3, .3), vy: rnd(.3, .7), life: .5, size: .12, c: "#ff3b4a", gain: 1.5 }); fx.emit({ x: p.x, y: p.y, z: p.z + .1, grav: 6, solid: true, life: .6, size: .045, size1: .03, c: "#a5121a", gain: 1, floor: true }); }
-    if (S.wither && on(13)) { const p = at(...limbs); fx.emit({ kind: 4, x: p.x + rnd(-.15, .15), y: p.y, z: p.z + rnd(-.05, .15), vx: rnd(-.25, .25), vy: rnd(-.5, .1), grav: .5, life: rnd(.8, 1.4), size: rnd(.03, .07), size1: .01, spin: 4, c: pick(["#6b5f78", "#4a4056", "#8d7f9c"]), gain: 1 }); if (on(20)) fx.emit({ kind: 2, x: p.x, y: p.y, z: p.z, vy: -.2, life: 1.1, size: .2, size1: .55, alpha: .25, gain: 1, c: "#3a2f48" }); }
+    if (S.wound && on(9)) { const p = at("chest", "spine", "foreL", "armR"); fx.emit({ kind: 1, x: p.x + rnd(-.1, .1), y: p.y, z: p.z + .12, vx: rnd(-.3, .3), vy: rnd(.3, .7), life: .5, size: .12, c: "#ff3b4a", gain: 1.5 }); fx.emit({ x: p.x, y: p.y, z: p.z + .1, grav: 6, solid: true, life: .75, size: .07, size1: .045, c: "#b3141d", gain: 1, floor: true }); }
+    if (S.wither && on(22)) { const p = at(...limbs); fx.emit({ kind: 4, x: p.x + rnd(-.15, .15), y: p.y, z: p.z + rnd(-.05, .15), vx: rnd(-.25, .25), vy: rnd(-.5, .1), grav: .5, life: rnd(.8, 1.4), size: rnd(.05, .11), size1: .02, spin: 4, c: pick(["#8f7fa6", "#6b5a86", "#b3a3c9"]), gain: 1 }); if (on(20)) fx.emit({ kind: 2, x: p.x, y: p.y, z: p.z, vy: -.2, life: 1.1, size: .2, size1: .55, alpha: .25, gain: 1, c: "#3a2f48" }); }
     if (S.static && (this.zapT = (this.zapT || 0) - dt) <= 0) { this.zapT = rnd(.10, .34); const p = at("chest", "foreL", "foreR", "head", "spine", "shinR"), q = p.clone().add(v3(rnd(-.4, .4), rnd(-.35, .35), rnd(-.1, .35))); fx.bolt(p, q, { c: "#ffe27a", w: .014, d: .10, amp: .10, branches: 1, seg: 3 }); }
-    if (S.keen && on(6)) { const p = this.armed && this.doll.edges.length ? (this.edge(0, tmpV, tmpV2), tmpV.clone().lerp(tmpV2, rnd(.3, 1))) : this.head(); fx.flare(p, "#ffe9b0", rnd(.16, .30), .22); }
+    if (S.keen && on(10)) { const p = this.armed && this.doll.edges.length ? (this.edge(0, tmpV, tmpV2), tmpV.clone().lerp(tmpV2, rnd(.3, 1))) : this.head(); fx.flare(p, "#ffe9b0", rnd(.16, .30), .22); }
     if (S.evasion && on(17)) { const a = rnd(0, TAU), k = rnd(.45, .75); fx.emit({ kind: 3, x: this.pos.x + Math.cos(a) * k, y: rnd(.05, .5), z: this.pos.z + Math.sin(a) * k, vy: rnd(.5, 1.4), swirl: 4.5, cx: this.pos.x, cz: this.pos.z, life: rnd(.9, 1.4), size: rnd(.06, .11), size1: .06, spin: rnd(4, 9), gain: 1, c: pick(["#7fb04a", "#a8c95a", "#d9a441"]) }); }
     if (S.kindled && on(26)) { for (const n of ["handL", "handR"]) fx.fire(this.bone(n), 1, { r: .04, s: .24, up: 1.1, life: .34 }); }
     this.halo("root", S.root, () => this.brambles()); this.halo("flow", S.flow, () => this.stream()); this.halo("thorns", S.thorns, () => this.stones()); if (S.warlord && !this.giant && mode === "fight") this.summon("warlord").catch(() => {}); else if (this.giant && !S.warlord && !this.giant.held) { this.giant.leave(.8); this.giant = null; if (!G.active?.busy) wide(); }
@@ -480,7 +480,7 @@ ctx.thorny = thorny; ctx.relic = async n => { const ep = G.epoch, g = (await par
    camera in the middle of the fight, with its own clothes, mask and expression. */
 let cut = null, cutKit = null;
 ctx.cutin = async (f, c, name) => {
-  cut = { f, c: col(c).clone(), t: 0, d: 1.12, dir: f.dir }; titleEl.classList.add("cut"); title(name, c); titleEl.classList.toggle("flip", f.dir < 0); sfx("whoosh"); sfx("charge"); await wait(1.05); titleEl.classList.remove("cut", "flip", "show");
+  cut = { f, c: col(c).clone(), t: 0, d: 1.12, dir: f.dir }; titleEl.classList.remove("show"); titleEl.classList.add("cut"); titleEl.classList.toggle("flip", f.dir < 0); titleEl.textContent = name; titleEl.style.setProperty("--c", c); sfx("whoosh"); sfx("charge"); await wait(1.05); titleEl.classList.remove("cut", "flip"); titleEl.style.opacity = titleEl.style.transform = titleEl.style.letterSpacing = "";
 };
 function drawCut() {
   if (!cutKit) {
@@ -505,7 +505,8 @@ function drawCut() {
   if (!cutKit.lamp) { cutKit.lamp = new THREE.DirectionalLight("#fff4e6", 0); cutKit.rim = new THREE.DirectionalLight("#ffffff", 0); for (const l of [cutKit.lamp, cutKit.rim]) { l.layers.set(2); scene.add(l, l.target); } }
   const { lamp, rim } = cutKit; lamp.position.copy(aim).addScaledVector(eyeDir, 2).addScaledVector(right, -1.4 * dir).add(v3(0, 1.3, 0)); lamp.target.position.copy(aim); rim.position.copy(aim).addScaledVector(eyeDir, -2).addScaledVector(right, -1.2 * dir).add(v3(0, .6, 0)); rim.target.position.copy(aim); lamp.target.updateMatrixWorld(); rim.target.updateMatrixWorld(); lamp.intensity = 1.5; rim.intensity = 5; rim.color.copy(cut.c).lerp(new THREE.Color("#ffffff"), .25);
   const bg = scene.background, fogs = scene.fog, auto = renderer.shadowMap.autoUpdate; scene.background = null; scene.fog = null; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(null); lamp.intensity = rim.intensity = 0; scene.background = bg; scene.fog = fogs; renderer.shadowMap.autoUpdate = auto;
-  const back = clamp((t - d + .16) / .16, 0, 1); u.uC.value.copy(cut.c); u.uK.value = easeOut(clamp(t / .13, 0, 1)) * (1 - back * back); u.uIn.value = REDUCED ? 1 : 1 - Math.pow(1 - clamp((t - .04) / .30, 0, 1), 4); u.uT.value = t; u.uDir.value = dir; const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(stage, flat); renderer.autoClear = ac;
+  const back = clamp((t - d + .16) / .16, 0, 1); u.uC.value.copy(cut.c); u.uK.value = easeOut(clamp(t / .13, 0, 1)) * (1 - back * back); u.uIn.value = REDUCED ? 1 : 1 - Math.pow(1 - clamp((t - .04) / .30, 0, 1), 4); u.uT.value = t; u.uDir.value = dir;
+  const k = easeOut(clamp((t - .12) / .26, 0, 1)), out = clamp((t - d + .22) / .18, 0, 1); titleEl.style.opacity = k * (1 - out); titleEl.style.letterSpacing = (.14 * (1 - k) + .01).toFixed(3) + "em"; titleEl.style.transform = REDUCED ? "none" : `translateX(${(((1 - k) * 60 - t * 9 + out * 40) * dir).toFixed(1)}px) scale(${(1.45 - .45 * k).toFixed(3)})`; const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(stage, flat); renderer.autoClear = ac;
 }
 let chain = Promise.resolve(), pending = 0;
 function playEvents(events) {
@@ -634,5 +635,5 @@ window.KodaEngine = {
   stop() { running = false; },
   get fighters() { return fighters; }, bySide,
   // for screenshots and tests: advance time by hand
-  _debug: { step, G, cam, get fx() { return fx; }, get camera() { return camera; }, render: () => composer.render(), info: () => renderer.info.render, World, wide, closeup, ctx, get scene() { return scene; }, get assets() { return assets; }, clone: cloneSkinned },
+  _debug: { step, G, cam, get fighters() { return fighters; }, get fx() { return fx; }, get camera() { return camera; }, render: () => composer.render(), info: () => renderer.info.render, World, wide, closeup, ctx, get scene() { return scene; }, get assets() { return assets; }, clone: cloneSkinned },
 };

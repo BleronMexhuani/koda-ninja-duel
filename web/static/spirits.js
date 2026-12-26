@@ -75,7 +75,7 @@ export class Spirit {
   }
   play(n, { loop = false, rate = 1, fade = .18, hold = true, from = 0 } = {}) {
     const c = this.env.assets.clips[n]; if (!c) return Promise.resolve(); const a = this.acts[n] ||= this.mixer.clipAction(c); a.reset(); a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce); a.clampWhenFinished = true; a.timeScale = rate; a.time = from; a.setEffectiveWeight(1); a.play();
-    if (this.cur && this.cur !== a) { if (fade) { this.cur.crossFadeTo(a, fade, false); } else this.cur.stop(); } this.cur = a; this.clip = n; this.once?.(); return loop ? Promise.resolve() : new Promise(res => { this.left = (c.duration - from) / rate; this.once = () => { this.once = null; res(); }; this.back = hold ? null : this.K.stance; });
+    if (this.cur && this.cur !== a) { if (fade) { this.cur.crossFadeTo(a, fade, false); } else this.cur.stop(); } this.cur = a; this.clip = n; this.once?.(); return loop ? Promise.resolve() : new Promise(res => { this.left = (c.duration - from) / rate; this.once = () => { this.once = null; res(); }; this.after = hold ? null : this.K.stance; });
   }
   rise(d = 1) { this.root.visible = true; this.fade = this.fadeT = 1; this.form = 0; this.formT = 1; this.speed = 1 / d; }
   leave(d = .7) { this.fadeT = 0; this.speed2 = 1 / d; }
@@ -84,7 +84,7 @@ export class Spirit {
   edge(b, t) { const L = this.kind === "colossus" ? 1.75 : 1.40; this.bones.staff.localToWorld(b.set(0, .15, 0)); this.bones.staff.localToWorld(t.set(0, L, 0)); }
   swing(d, c = this.K.c[2]) { const end = this.t + d; this.env.fx.blade((b, t) => { if (this.t > end || this.dead) return false; this.edge(b, t); }, c, { gain: this.K.crust ? .55 : .9, d: d + .3, life: .24 }); }
   update(dt) {
-    if (this.dead || !this.root.visible) return; this.t = (this.t || 0) + dt; const K = this.K, fx = this.env.fx; this.doll.undo(); this.mixer.update(dt); if (this.once && (this.left -= dt) <= 0) { const f = this.once, b = this.back; f(); if (b && !this.once) this.play(b, { loop: true, fade: .3 }); }
+    if (this.dead || !this.root.visible) return; this.t = (this.t || 0) + dt; const K = this.K, fx = this.env.fx; this.doll.undo(); this.mixer.update(dt); if (this.once && (this.left -= dt) <= 0) { const f = this.once, b = this.after; f(); if (b && !this.once) this.play(b, { loop: true, fade: .3 }); }
     if (K.hem) { const h = this.bones.hips.position; this.hipY ??= h.y; h.y = this.hipY + (h.y - this.hipY) * .15; } if (K.lift != null) this.face(dt); this.bend?.(this.bones, this.t); this.doll.live(this.t, { asleep: this.shut, clip: K.hands || this.clip, grip: !!this.doll.held.length, dt, gaze: null, shout: this.roar = Math.max(0, (this.roar || 0) - dt) }); if (this.form < this.formT) this.form = Math.min(1, this.form + dt * this.speed); this.fade += clamp(this.fadeT - this.fade, -dt * (this.speed2 || 1.4), dt * 3); this.heat = Math.max(0, this.heat - dt * 1.6);
     for (const s of this.sets) { s.u.uForm.value = clamp((this.form - s.at) / (1 - .56 * (K.stages ? 1 : 0)), 0, 1); s.u.uFade.value = this.fade; s.u.uHeat.value = this.heat; }
     this.root.updateMatrixWorld(true); if (this.extra.length) this.fanOut(); if (this.fadeT === 0 && this.fade <= .02) { this.dispose(); return; }

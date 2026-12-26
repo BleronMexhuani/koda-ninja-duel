@@ -33,11 +33,16 @@ export const GLYPH = { steel: "鋼", fire: "火", wind: "風", storm: "雷", wat
 export const edge = (attack, stance) => { const a = NATURES.indexOf(attack), d = NATURES.indexOf(stance); return a < 0 || d < 0 ? 0 : (a + 1) % 5 === d ? 1 : (d + 1) % 5 === a ? -1 : 0; };
 export const tech = id => (S.me && S.me.allTechniques[id]) || { id, name: id, cost: 0, gain: 0, element: "steel", effects: [] };
 export const cond = id => (S.me && S.me.conditions[id]) || { name: id, good: false, text: "" };
-export function comboFor(t, status) {
-  if (!t.hits || !status) return "";
-  if (status.freeze && (t.element === "steel" || t.element === "earth")) return "Shatter";
-  if (status.wet && t.element === "storm") return "Conduct"; if (status.poison && t.element === "fire") return "Blast";
-  if (status.burn && t.element === "wind") return "Wildfire"; if (status.burn && t.element === "water") return "Steam"; return "";
+// Reactions: a technique of one kind on a target in one condition. more: how much stronger it gets
+export const COMBOS = [["Shatter", "freeze", ["steel", "earth"], 1.5], ["Conduct", "wet", ["storm"], 1.25], ["Blast", "poison", ["fire"], 1], ["Wildfire", "burn", ["wind"], 1.1], ["Steam", "burn", ["water"], 1]];
+export const comboFor = (t, status) => (t.hits && status && (COMBOS.find(([, on, by]) => status[on] > 0 && by.includes(t.element)) || [])[0]) || "";
+export const costOf = (f, t) => (f?.status?.wither > 0 ? Math.floor((t.cost * 3 + 1) / 2) : t.cost);
+export const petOf = id => (S.me && S.me.pets[id]) || { name: "The pet", text: "", move: "" };
+// What an attack would do right now, before dodges, critical hits and training against it
+export function forecast(a, d, t, rank = 1) {
+  if (!t.lo || !a || !d) return null; const A = a.status || {}, D = d.status || {}, P = a.paths || {}, e = edge(t.element, d.stance), c = COMBOS.find(k => k[0] === comboFor(t, D));
+  let k = (a.power || 1) * (1 + .12 * (rank - 1)) * (A.fury ? 1.25 : 1) * (A.weak ? .75 : 1) * (A.kindled ? 1.3 : 1) * (1 + .006 * (P.fire || 0)) * (1 + .01 * (P[t.element] || 0)) * (D.expose ? 1.25 : 1) * (D.sleep ? 1.3 : 1) * (e > 0 ? 1.2 : e < 0 ? .85 : 1) * (c ? c[3] : 1) * (D.warlord ? .7 : 1);
+  if (D.guard && !t.shatter && t.pierce !== "full") k *= t.pierce === "half" ? .6 : .3; const n = t.hits || 1; return [Math.round(t.lo * n * k), Math.round(t.hi * n * k)];
 }
 export const COMBO_TEXT = { Shatter: "Half as much damage again.", Conduct: "25% more damage, and it may stun.", Blast: "The poison explodes.", Wildfire: "10% more damage, and the fire spreads.", Steam: "Puts the fire out and blinds." };
 
@@ -48,7 +53,7 @@ export function facts(t, rank = 1) {
   if (t.heal) out.push(["good", `Heals ${n(t.heal)}`]);
   for (const e of t.effects || []) { const c = cond(e.id); out.push([e.self ? "good" : "bad", `${c.name}${e.turns > 1 ? ` ${e.turns} turns` : ""}${e.chance ? `, ${Math.round(e.chance * 100)}%` : ""}`, c.text]); }
   if (t.leech) out.push(["good", `Heals you for ${Math.round(t.leech * 100)}% of the damage`]);
-  if (t.drain) out.push(["", `Drains ${t.drain} energy`]); if (t.cleanse) out.push(["good", "Clears conditions"]);
+  if (t.disperse) out.push(["", "Tears everything good off the target first"]); if (t.rewind) out.push(["good", `Your other techniques are ready ${plural(t.rewind, "turn")} sooner`]); if (t.drain) out.push(["", `Drains ${t.drain} energy`]); if (t.cleanse) out.push(["good", "Clears conditions"]);
   if (t.area === "enemies") out.push(["", "Hits every opponent"]); if (t.area === "team") out.push(["", "Reaches your whole team"]);
   if (t.shatter) out.push(["", "Breaks a guard"]); if (t.pierce === "full") out.push(["", "Ignores guard"]); if (t.pierce === "half") out.push(["", "Slips past most of a guard"]);
   if (t.sure) out.push(["", "Can't be dodged"]); if (t.interrupt) out.push(["", "Breaks a gathering storm"]); if (t.blood) out.push(["bad", `Costs ${t.blood} of your health`]);
