@@ -565,7 +565,7 @@ def collar(m, tape, D, F, vee=1.27, high=1.43, neck=.070, width=.036, end=1.04, 
             u = lerp(high - .012, end, i / 24)
             x = q * edge(u, vee, neck, high) + q * (width * .30 - inset)
             h = t.ray_cast(Vector((x, -.5, u)), Vector((0, 1, 0)), .8)
-            if h[0]:
+            if h[0] and h[0].y < 0:  # through the open neckline the ray would find the inside of the back
                 n = h[1] if h[1].y < 0 else -h[1]
                 P_.append(h[0] + n * lift); N_.append(n)
         for _ in range(7):

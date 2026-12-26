@@ -30,6 +30,7 @@ void main(){
     float c = cos(iDat.z), s = sin(iDat.z); q = vec2(c * q.x - s * q.y, s * q.x + c * q.y);
     if (iDat.y > 2.5) q.x *= .35 + .65 * abs(cos(iDat.z * 1.7));
   }
+  q *= smoothstep(.45, 1.3, -mv.z); // nothing smears across the lens
   mv.xy += q; gl_Position = projectionMatrix * mv;
 }`;
 const PFRAG = `
@@ -214,7 +215,7 @@ export class Effects {
     const path = (a, b, disp, depth) => { let pts = [a, b]; for (let k = 0; k < depth; k++) { const n = [pts[0]]; for (let i = 1; i < pts.length; i++) { const m = pts[i - 1].clone().lerp(pts[i], .5); m.x += rnd(-disp, disp); m.y += rnd(-disp, disp); m.z += rnd(-disp, disp); n.push(m, pts[i]); } pts = n; disp *= .55; } return pts; };
     const ribbon = (pts, wd, mat) => {
       const pos = new Float32Array(pts.length * 6), idx = [], dir = v3(), side = v3(), eye = v3();
-      pts.forEach((p, i) => { dir.subVectors(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(i - 1, 0)]); eye.subVectors(this.camera.position, p); side.crossVectors(dir, eye).normalize().multiplyScalar(wd * (1 - .5 * i / pts.length));
+      pts.forEach((p, i) => { dir.subVectors(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(i - 1, 0)]); eye.subVectors(this.camera.position, p); side.crossVectors(dir, eye).normalize().multiplyScalar(wd * (1 - .5 * i / pts.length) * Math.min(1, eye.length() / 3));
         pos.set([p.x + side.x, p.y + side.y, p.z + side.z, p.x - side.x, p.y - side.y, p.z - side.z], i * 6); if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k, k - 1, k + 1); } });
       const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx); const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 12; g.add(m);
     };
@@ -231,9 +232,9 @@ export class Effects {
   }
   burst(at, kind, p = 1) {
     const S = { fire: ["#ffd27a", ["#ff7a1f", "#ffb347", "#ff4a12"], "#ff9a3c"], bolt: ["#ffffff", ["#cfe0ff", "#8fb8ff"], "#a9cbff"], impact: ["#fff3d8", ["#ffffff", "#ffd48a"], "#ffe6b8"], wind: ["#e8fffb", ["#c9fff6", "#8fe3dc"], "#b8fff2"], ice: ["#f2fdff", ["#b8ecff", "#7fc4ee"], "#bfefff"], water: ["#d8f6ff", ["#5cc3ee", "#1f86c9", "#e9fbff"], "#8fe0ff"], void: ["#f1d8ff", ["#c24fd6", "#7a2fd1"], "#d08cff"], earth: ["#ffe2b0", ["#c9a067", "#8c725c"], "#e8c890"], spirit: ["#e9ffe9", ["#9ff0b8", "#ffe7a8"], "#c8f7d4"] }[kind];
-    this.flare(at, S[0], 1.35 * Math.pow(p, .8), .15); this.ring(at, S[2], 1.1 * p, .26, { w: .05, gain: .8 }); this.light(at, S[2], 16 * Math.sqrt(p), .32);
+    this.flare(at, S[0], .95 * Math.pow(p, .8), .13); this.ring(at, S[2], 1.1 * p, .26, { w: .05, gain: .8 }); this.light(at, S[2], 16 * Math.sqrt(p), .32);
     this.spray(at, Math.round(26 * p), { c: S[1], s0: 2, s1: 8 * Math.sqrt(p), size: .16, life: .42, drag: 4, gain: 2.4 });
-    this.spray(at, Math.round(12 * p), { kind: 0, c: S[1], s0: .5, s1: 2.6, size: .5 * p, size1: .05, life: .5, grav: -1.2, drag: 3 });
+    this.spray(at, Math.round(16 * p), { kind: 1, c: S[1], s0: 5, s1: 13 * Math.sqrt(p), size: .10, life: .26, drag: 5, gain: 2.6 }); this.spray(at, Math.round(8 * p), { kind: 0, c: S[1], s0: .5, s1: 2.6, size: .34 * p, size1: .05, life: .5, grav: -1.2, drag: 3 });
     if (kind === "fire") this.fire(at, Math.round(16 * p), { r: .35 * p, s: 1.1 * Math.sqrt(p), out: 2.6 });
     if (kind === "fire") this.spray(at, Math.round(9 * p), { kind: 2, c: ["#3a302c", "#51433c"], s0: .4, s1: 1.8, size: .5, size1: 1.5 * p, life: 1.1, grav: -1.4, drag: 1.6, alpha: .55, gain: 1 });
     if (kind === "ice" || kind === "earth") this.spray(at, Math.round(16 * p), { kind: 4, c: S[1], s0: 2, s1: 6, size: .18, size1: .12, life: .9, grav: 13, drag: .6, floor: true, spin: 9, gain: 1.1, fade: .6 });
@@ -264,8 +265,8 @@ export class Effects {
     g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setIndex(ix);
     const beat = new Float32Array(n).map(() => rnd(0, TAU)); g.setAttribute("aBeat", new THREE.InstancedBufferAttribute(beat, 1));
     const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, uniforms: { uT: { value: 0 }, uC: { value: col(c).clone() }, uA: { value: 1 } },
-      vertexShader: "attribute float aBeat; uniform float uT; varying vec3 vP; varying float vF; void main(){ vec3 p = position; float x = abs(p.x), f = sin(uT * 15. + aBeat), w = max(0., x - .10); p.y += w * (f * .95 + .15) - max(0., x - .55) * f * .55; p.x *= 1. - .22 * abs(f) * step(.11, x); vP = p; vF = f; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(p, 1.); }",
-      fragmentShader: "uniform vec3 uC; uniform float uA; varying vec3 vP; varying float vF; void main(){ vec3 n = normalize(cross(dFdx(vP), dFdy(vP))); float l = pow(abs(n.y), 3.); gl_FragColor = vec4(uC + vec3(.009, .010, .015) * l + vec3(.03, .002, .002) * smoothstep(.6, 1.2, abs(vP.x)), uA); }" });
+      vertexShader: "attribute float aBeat; uniform float uT; varying vec3 vP; varying float vF; void main(){ vec3 p = position; float x = abs(p.x), f = sin(uT * 15. + aBeat), w = max(0., x - .10); p.y += w * (f * .95 + .15) - max(0., x - .55) * f * .55; p.x *= 1. - .22 * abs(f) * step(.11, x); vP = p; vF = f; vec4 mv = viewMatrix * modelMatrix * instanceMatrix * vec4(p, 1.); if (-(viewMatrix * modelMatrix * instanceMatrix[3]).z < 2.1) mv.xyz = vec3(0., 0., 9.); gl_Position = projectionMatrix * mv; }",
+      fragmentShader: "uniform vec3 uC; uniform float uA; varying vec3 vP; varying float vF; void main(){ vec3 n = normalize(cross(dFdx(vP), dFdy(vP))); float l = pow(abs(n.y), 2.), x = abs(vP.x), quill = smoothstep(.55, 1., abs(fract(vP.z * 9. + x * 2.) - .5) * 2.) * step(.14, x); vec3 c = uC + vec3(.030, .036, .062) * l * (1. - .18 * quill) + vec3(.09, .008, .012) * smoothstep(.55, 1.15, x); if (vP.z > .16 && vP.z < .30 && x < .075 && x > .035) c = vec3(1.6, .10, .06); gl_FragColor = vec4(c, uA); }" });
     const m = new THREE.InstancedMesh(g, mat, n), L = Array.from({ length: n }, () => ({ p: v3(), v: v3(0, 0, 1), s: size * rnd(.8, 1.25), on: true })), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = v3(0, 1, 0), S = v3(), O = v3(), z0 = v3(0, 0, 1), x = v3(), y = v3(); m.frustumCulled = false; m.renderOrder = 9;
     return this.mesh(m, d, (it, dt, u) => {
       mat.uniforms.uT.value = this.G.time; mat.uniforms.uA.value = Math.min(1, (1 - u) * 6);
@@ -279,12 +280,23 @@ export class Effects {
   // Flames in the drawn style around a point. dir blows them along, out throws them outward.
   fire(p, n = 3, { r = .3, s = 1, dir = null, out = 0, up = 1.6, c = ["#ff6a14", "#ff8a1f", "#ff4a10"], life = .5 } = {}) { for (let i = 0; i < n; i++) { const a = rnd(0, TAU), k = Math.sqrt(Math.random()) * r; this.emit({ kind: 7, x: p.x + Math.cos(a) * k, y: p.y + rnd(-r, r) * .5, z: p.z + Math.sin(a) * k, vx: Math.cos(a) * out * Math.random() + (dir ? dir.x : 0), vy: rnd(.5, 1.3) * up + (dir ? dir.y : 0), vz: Math.sin(a) * out * Math.random() + (dir ? dir.z : 0), drag: 1.5, life: life * rnd(.6, 1.25), size: rnd(.35, .75) * s, size1: rnd(.5, .9) * s, fade: .8, gain: 1, c: pick(c), c1: "#d02a08" }); } }
   // A soft dark patch on the ground that grows, holds and shrinks. along: stretch it toward a point.
-  shade(at, r, d, { c = "#000000", a = .85, to = null, w = .5, wob = .12 } = {}) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: { value: 0 }, uC: { value: col(c) }, uA: { value: 0 }, uW: { value: wob }, uL: { value: 0 } }, vertexShader: "varying vec2 vU; void main(){ vU = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-      fragmentShader: NOISE + "varying vec2 vU; uniform vec3 uC; uniform float uT, uA, uW, uL; void main(){ vec2 p = vU; float n = sn(vec3(p * 2.2, uT * .8)) + .5 * sn(vec3(p * 6., uT)); float r = uL > .5 ? max(abs(p.y) * (1.5 - .3 * p.x), 0.) + smoothstep(.9, 1., abs(p.x)) : length(p); float k = smoothstep(1., .72, r + n * uW * 2.); gl_FragColor = vec4(uC, k * uA); }" }));
+  shade(at, r, d, { c = "#000000", a = .85, to = null, w = .5, wob = .12, mud = 0 } = {}) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: { value: 0 }, uC: { value: col(c) }, uA: { value: 0 }, uW: { value: wob }, uL: { value: 0 }, uM: { value: mud } }, vertexShader: "varying vec2 vU; void main(){ vU = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+      fragmentShader: NOISE + "varying vec2 vU; uniform vec3 uC; uniform float uT, uA, uW, uL, uM; void main(){ vec2 p = vU; float n = sn(vec3(p * 2.2, uT * .8)) + .5 * sn(vec3(p * 6., uT)); float r = uL > .5 ? max(abs(p.y) * (1.5 - .3 * p.x), 0.) + smoothstep(.9, 1., abs(p.x)) : length(p); float k = smoothstep(1., .72, r + n * uW * 2.); vec3 c = uC; if (uM > .5) { float a = atan(p.y, p.x), l = length(p), s = sin(a * 3. + l * 11. - uT * 2.6 + n * 2.2); c = uC * (.75 + .7 * smoothstep(-.4, 1., s)) + vec3(.34, .30, .25) * pow(max(0., s * .5 + .5 * sn(vec3(p * 5., uT * .7))), 3.) * .55; c *= .55 + .6 * smoothstep(.05, .8, l); } gl_FragColor = vec4(c, k * uA); }" }));
     m.rotation.x = -Math.PI / 2; m.position.set(at.x, .028, at.z); m.renderOrder = 7; if (to) { m.material.uniforms.uL.value = 1; m.rotation.z = -Math.atan2(to.z - at.z, to.x - at.x); }
     const L = to ? Math.hypot(to.x - at.x, to.z - at.z) : 0;
     return this.mesh(m, d, (it, dt, u) => { const k = easeOut(it.t * 2.2), e = Math.min(1, (d - it.t) * 3); m.material.uniforms.uT.value = this.G.time; m.material.uniforms.uA.value = a * e; if (to) { m.scale.set(L / 2 * k, w * r, 1); m.position.x = at.x + (to.x - at.x) / 2 * k; m.position.z = at.z + (to.z - at.z) / 2 * k; } else m.scale.setScalar(r * k); });
+  }
+  // Light standing on the ground like a column
+  pillar(at, c, { r = .9, h = 6, d = 1.2, gain = 1 } = {}) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 40, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uC: { value: col(c).clone().multiplyScalar(gain) }, uT: { value: 0 }, uK: { value: 0 } }, vertexShader: "varying vec2 vU; varying vec3 vN, vV; void main(){ vU = uv; vec4 q = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -q.xyz; gl_Position = projectionMatrix * q; }",
+      fragmentShader: NOISE + "varying vec2 vU; varying vec3 vN, vV; uniform vec3 uC; uniform float uT, uK; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); float s = .5 + .5 * sn(vec3(vU.x * 26., vU.y * 1.2 - uT * 1.8, uT * .4)); gl_FragColor = vec4(uC * (.45 + .9 * s * s), pow(max(0., 1. - vU.y), 1.7) * smoothstep(0., .5, f) * uK * .55); }" }));
+    m.position.set(at.x, h / 2, at.z); m.renderOrder = 10; return this.mesh(m, d, (it, dt, u) => { const k = Math.min(1, it.t * 5) * Math.min(1, (1 - u) * 3); m.material.uniforms.uT.value = this.G.time; m.material.uniforms.uK.value = k; m.scale.set(.35 + .65 * easeOut(it.t * 3), 1, .35 + .65 * easeOut(it.t * 3)); });
+  }
+  // A glow far behind something dark, so its outline reads
+  backlight(at, c, { size = 9, d = 2, gain = .5, back = 4.5 } = {}) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow_, color: col(c).clone().multiplyScalar(gain), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); s.userData.shared = true; s.renderOrder = 2;
+    const v = v3(); return this.mesh(s, d, (it, dt, u) => { v.subVectors(at, this.camera.position).normalize(); s.position.copy(at).addScaledVector(v, back); const k = easeOut(it.t * 2.4) * Math.min(1, (1 - u) * 4); s.scale.set(size * k, size * k, 1); s.material.opacity = k; });
   }
   // A thread or tentacle that follows a curve of points. path() returns an array of Vector3.
   cord(path, d, { c = "#000000", w = .05, taper = true, add = false, gain = 1.4, grow = 3 } = {}) {

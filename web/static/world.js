@@ -5,7 +5,7 @@ import { NOISE, rnd, pick, v3 } from "./fx.js";
 
 export const THEMES = {
   dusk:    { fog: "#6f7490", sun: "#ffe9d2", sunI: 3.4, rim: "#ff9a58", rimI: 1.9, env: .50, hemi: .75, sunPos: [-4, 8, 11], rimPos: [5, 6, -9], cloud: "#a9a4b8", leaves: ["#c2452a", "#d98a34", "#a8321f"], lamp: 1, sky: .9 },
-  day:     { fog: "#a9bccb", sun: "#fff0d8", sunI: 3.4, rim: "#cfe4ff", rimI: 1.6, env: .85, sunPos: [-4, 10, 11], rimPos: [6, 7, -8], cloud: "#dfe8ef", leaves: ["#c2452a", "#d98a34", "#d8b04a"], lamp: .2, sky: 1 },
+  day:     { fog: "#8ea6ba", sun: "#ffe6c0", sunI: 3.3, rim: "#cfe4ff", rimI: 2.0, env: .56, sunPos: [-4, 10, 11], rimPos: [6, 7, -8], cloud: "#dfe8ef", leaves: ["#c2452a", "#d98a34", "#d8b04a"], lamp: .2, sky: 1 },
   night:   { fog: "#232c46", sun: "#b4c8ff", sunI: 2.7, rim: "#7fa4ff", rimI: 2.6, env: 1.05, sunPos: [4, 9, 11], rimPos: [-6, 7, -8], cloud: "#5b6a94", leaves: ["#a8432a", "#b97a34"], lamp: 1.5, sky: 1 },
   storm:   { fog: "#3c4050", sun: "#cfd4ff", sunI: 2.4, rim: "#a9b4ff", rimI: 2.0, env: .9, sunPos: [4, 10, 11], rimPos: [-6, 7, -8], cloud: "#6d7186", leaves: ["#8f3a28"], lamp: 1.3, sky: 1, rain: 1 },
   crimson: { fog: "#3a0608", sun: "#ffb0a0", sunI: 2.0, rim: "#ff2a1a", rimI: 5.0, env: .9, sunPos: [-3, 9, 9], rimPos: [2, 6, -9], cloud: "#5c0c10", leaves: ["#1a0a0c"], lamp: .5, sky: 1.1 },
@@ -18,7 +18,7 @@ let scene, renderer, sun, rim, hemi, sea, leaves, lamps = [], pmrem, want = "";
 export function lights(sc, rd) {
   scene = sc; renderer = rd; pmrem = new THREE.PMREMGenerator(rd);
   hemi = new THREE.HemisphereLight("#dfe6ff", "#4a4038", .35); sun = new THREE.DirectionalLight("#ffffff", 3); rim = new THREE.DirectionalLight("#ffffff", 2);
-  sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -6, near: 1, far: 32 }); sun.shadow.bias = -.0005; sun.shadow.normalBias = .02;
+  sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -6, near: 1, far: 32 }); sun.shadow.bias = -.0005; sun.shadow.normalBias = .011;
   scene.add(sun, sun.target, rim, rim.target, hemi);
 }
 export function shadows(size) { if (!size) { sun.castShadow = false; return; } sun.castShadow = true; if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; } }

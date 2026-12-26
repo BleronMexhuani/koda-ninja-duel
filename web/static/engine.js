@@ -51,7 +51,7 @@ const slowmo = s => { G.slow = Math.max(G.slow, s); };
 // Speed lines around a point, and at most one stark drawn frame a second on the hardest hits
 function lines(at, k = 1) { if (REDUCED) k *= .35; G.aim = at.clone(); G.lines = Math.max(G.lines || 0, k); }
 function impact(at, k = 1) { lines(at, k); if (!REDUCED && G.time - (G.inkAt ?? -9) > 1.1) { G.inkAt = G.time; G.ink = .085; } }
-function flash(c, a = .5) { if (REDUCED) a *= .3; flashEl.style.transition = "none"; flashEl.style.background = c; flashEl.style.opacity = a; void flashEl.offsetWidth; flashEl.style.transition = "opacity .35s ease-out"; flashEl.style.opacity = 0; }
+function flash(c, a = .5) { a *= REDUCED ? .3 : .58; flashEl.style.transition = "none"; flashEl.style.background = c; flashEl.style.opacity = a; void flashEl.offsetWidth; flashEl.style.transition = "opacity .35s ease-out"; flashEl.style.opacity = 0; }
 
 /* ---------- fighters ---------- */
 const TAILS = [["tailA", 5], ["tailB", 4]];
@@ -106,6 +106,15 @@ class Fighter {
   }
   idle(fade = .18) { if (!this.mixer) return; const n = this.baseClip(); if (n === "ko") { if (this.clip !== "ko") this.play("ko", { fade, hold: true }); return; } if (this.clip !== n || this.cur.loop !== THREE.LoopRepeat) this.play(n, { fade, loop: true, from: Math.random() * .5 }); }
   face(p) { const d = tmpV.subVectors(p, this.pos); if (d.x * d.x + d.z * d.z > .001) this.yawT = Math.atan2(d.x, d.z); }
+  // What the eyes are on: the acting enemy, else the nearest one, else the viewer
+  gaze() { if (mode === "show") return camera.position; const foe = G.active && G.active.team !== this.team && G.active.hp > 0 && G.active.root.visible ? G.active : nearestFoe(this); return foe?.doll ? foe.bones.head.getWorldPosition(this.eyeAt ||= v3()) : null; }
+  // Loose hair lags behind the body
+  trail(dt) {
+    const W = this.sway ||= { p: this.pos.clone(), y: this.yaw, v: v3(), s: v3(), a: v3() }; if (dt <= 0) return; const u = this.u.uSway.value, c = Math.cos(this.yaw), n = Math.sin(this.yaw);
+    W.a.subVectors(this.pos, W.p).divideScalar(dt); W.p.copy(this.pos); if (W.a.lengthSq() > 900) W.a.set(0, 0, 0); let dy = this.yaw - W.y; W.y = this.yaw; if (Math.abs(dy) > 1) dy = 0;
+    W.s.set(-(W.a.x * c - W.a.z * n) - dy / dt * .5, -W.a.y * .6, -(W.a.x * n + W.a.z * c)).multiplyScalar(.030); W.s.clampLength(0, .30); if (this.jolt > 0 || this.pain > .8) W.s.z += .10;
+    W.v.addScaledVector(W.s.sub(u), dt * 90).multiplyScalar(Math.exp(-dt * 9)); u.addScaledVector(W.v, dt); u.clampLength(0, .34);
+  }
   // Ready stance: toward the opponent, opened a little toward the audience
   faceHome() { const foe = nearestFoe(this), y = foe ? Math.atan2(foe.home.x - this.home.x, foe.home.z - this.home.z) : this.dir * Math.PI / 2; this.yawT = y - Math.sign(Math.sin(y)) * (this.dir > 0 ? .22 : .70); }
   // Glide the root somewhere. arc lifts the path into a jump.
@@ -118,7 +127,7 @@ class Fighter {
   streaks(d, c = this.look.glow) { fx.item({ dur: d, step: () => { for (let i = 0; i < 2; i++) { const p = this.chest(); fx.emit({ x: p.x + rnd(-.2, .2), y: rnd(.2, 1.7), z: p.z + rnd(-.2, .2), vx: 0, vy: .01, vz: 0, life: .28, size: rnd(.08, .22), kind: 0, c, alpha: .35 }); } } }); }
   near(t, dist = 1.0) { const d = v3().subVectors(this.home, t.home).setY(0).normalize(); return t.pos.clone().setY(0).addScaledVector(d, dist * (t.scale + this.scale) / 2); }
   async goHome() { if (this.hp <= 0) return; if (this.pos.distanceTo(this.home) < .1) { this.faceHome(); return; } this.play("backflip", { fade: .06 }); if (this.monk) await this.move(this.home, .45); else { sfx("whoosh"); await this.move(this.home, .82, smooth, .25); } this.faceHome(); this.idle(); }
-  hit(kind = "hurt", c = "#ffffff") { this.flash = 1; this.flashC.set(c); if (this.hp <= 0) return; if (this.status.freeze) { this.jolt = .12; return; } this.play(this.status.guard && kind !== "stagger" ? "block" : kind, { fade: .04 }).then(() => this.idle()).catch(() => {}); }
+  hit(kind = "hurt", c = "#ffffff") { this.flash = 1; this.flashC.set(c); this.pain = 1; if (this.hp <= 0) return; if (this.status.freeze) { this.jolt = .12; return; } this.play(this.status.guard && kind !== "stagger" ? "block" : kind, { fade: .04 }).then(() => this.idle()).catch(() => {}); }
   /* Take the body apart (1) or put it back together (0), edges burning in colour c. */
   fade(to, d = .4, c = "#0a0810") { if (this.u) this.u.uGoneC.value.set(c); const from = this.gone; return new Promise((res, rej) => { const end = G.time + d; G.timers.push({ at: end, res: () => { this.gone = to; res(); }, rej, tick: () => { this.gone = from + (to - from) * smooth(1 - (end - G.time) / d); } }); }); }
   scatter(n = 26) { // the body was only crows
@@ -131,7 +140,7 @@ class Fighter {
     let d = this.yawT - this.yaw; d = ((d + Math.PI) % TAU + TAU) % TAU - Math.PI; this.yaw += d * (1 - Math.exp(-dt * 14)); this.root.rotation.y = this.yaw;
     const S = this.status, alive = this.hp > 0; this.doll.undo(); this.mixer.update(S.freeze && alive ? 0 : S.sleep && alive ? dt * .35 : dt);
     this.model.position.x = this.jolt > 0 ? Math.sin(G.time * 90) * .02 : S.fear && alive ? Math.sin(G.time * 47) * .0045 : 0; this.jolt = Math.max(0, (this.jolt || 0) - dt);
-    this.doll.live(G.time, { clip: this.clip, grip: this.armed || this.monk, dt: S.freeze ? 0 : dt, shout: this.shout || 0, asleep: !alive || !!S.sleep }); this.root.updateMatrixWorld(true); this.cloth(dt);
+    this.doll.live(G.time, { clip: this.clip, grip: this.armed || this.monk, dt: S.freeze ? 0 : dt, shout: this.shout || 0, asleep: !alive || !!S.sleep, pain: this.pain = Math.max(0, (this.pain || 0) - dt * 1.7), gaze: S.stun || S.freeze ? null : this.gaze() }); this.trail(dt); this.root.updateMatrixWorld(true); this.cloth(dt);
     const u = this.u, ease = (k, v) => { this[k] += (v - this[k]) * Math.min(1, dt * 5); return this[k]; };
     this.flash *= Math.exp(-dt * 9); u.uFlash.value.copy(this.flashC).multiplyScalar(this.flash * .55); u.uFrost.value = ease("frost", !alive ? 0 : S.freeze ? .92 : S.chill ? .17 : 0); u.uStone.value = this.stone; u.uBurnt.value = ease("burnt", S.blackfire ? .8 : 0); u.uGone.value = this.gone > .001 ? .12 + this.gone * .95 : 0;
     u.uRimK.value += ((G.active === this ? .55 : .12) + (S.fury ? .5 : 0) - u.uRimK.value) * Math.min(1, dt * 5);
@@ -185,13 +194,16 @@ class Fighter {
       const P = ch.pts; P[0].p.copy(root); P[0].q.copy(root);
       if (dt > 0) {
         const cape = ch.n === "tailA", w = Math.sin(G.time * 1.7 + this.home.x) * .5 + Math.sin(G.time * 4.1 + this.home.z * 3) * .3;
-        for (let i = 1; i <= ch.k; i++) { const o = P[i], vx = (o.p.x - o.q.x) * .93, vy = (o.p.y - o.q.y) * .93, vz = (o.p.z - o.q.z) * .93; o.q.copy(o.p); const k = dt * dt; o.p.x += vx + (back.x * (cape ? 5 : 1.6) + 1.2 + w * 2.2) * k; o.p.y += vy - (cape ? 8.5 : 12) * k; o.p.z += vz + (back.z * (cape ? 5 : 1.6) - .6 + w * 1.4) * k; }
+        const sh = this.bones.armR.getWorldPosition(v3()).sub(this.bones.armL.getWorldPosition(v3())), behind = v3(-sh.z, 0, sh.x).normalize(); if (behind.dot(back) < 0) behind.negate(); // where the back points, however the chest twists
+        const drag = Math.pow(cape ? .88 : .92, dt * 60), most = len * 9 * dt; // cloth has air to push through and cannot whip about
+        for (let i = 1; i <= ch.k; i++) { const o = P[i], g = drag * Math.min(1, most / (o.p.distanceTo(o.q) || 1e-6)), vx = (o.p.x - o.q.x) * g, vy = (o.p.y - o.q.y) * g, vz = (o.p.z - o.q.z) * g; o.q.copy(o.p); const k = dt * dt; o.p.x += vx + (back.x * (cape ? 5 : 1.6) + 1.2 + w * 2.2) * k; o.p.y += vy - (cape ? 8.5 : 12) * k; o.p.z += vz + (back.z * (cape ? 5 : 1.6) - .6 + w * 1.4) * k; }
         const hip = this.bones.hips.getWorldPosition(v3()), chest = this.bones.neck.getWorldPosition(v3()), ax = chest.clone().sub(hip), L2 = ax.lengthSq();
         for (let it = 0; it < 5; it++) for (let i = 1; i <= ch.k; i++) {
           const a = P[i - 1].p, c = P[i].p, dl = v3().subVectors(c, a), l = dl.length() || 1e-4, k = (l - len) / l;
           if (i === 1) c.addScaledVector(dl, -k); else { a.addScaledVector(dl, k * .5); c.addScaledVector(dl, -k * .5); }
           const t = clamp(v3().subVectors(c, hip).dot(ax) / L2, -.7, 1), n = v3().copy(hip).addScaledVector(ax, t), off = v3().subVectors(c, n), r = (t < 0 ? .20 : .165) * this.scale, dd = off.length(); // stay outside the body
           if (dd < r) c.copy(n).addScaledVector(off.lengthSq() > 1e-6 ? off.normalize() : back, r);
+          if (cape) { const e = v3().subVectors(c, root), h = e.dot(behind), lift = c.y - a.y - len * .30; if (h < .02 * i) c.addScaledVector(behind, .02 * i - h); if (lift > 0) c.y -= lift; } // never over the shoulder, never folded up
           if (c.y < .03) c.y = .03;
         }
       }
@@ -229,6 +241,8 @@ function wide(k = 3.2) {
 function shot(pos, look, { k = 6, fov = 34, cut = false } = {}) { cam.follow = null; cam.posT.copy(pos); cam.lookT.copy(look); cam.fovT = fov = closeLens(fov); cam.k = k; if (cut && !REDUCED) { cam.pos.copy(pos); cam.look.copy(look); cam.fov = fov; } }
 // Low hero shot of a caster, from the front and slightly to the side
 function closeup(f, { cut = true, side = 1, dist = 2.5, h = 1.05, fov = 36 } = {}) { const d = f.dir; shot(v3(f.pos.x + d * dist * .78, h, f.pos.z + dist * .74 * side), v3(f.pos.x - d * .05, 1.30 * f.scale, f.pos.z), { cut, fov, k: 2.2 }); }
+// The hands forming a sign, close enough to see the fingers
+function handshot(f, { side = 1 } = {}) { const x = Math.sin(f.yawT), z = Math.cos(f.yawT), p = f.pos.clone().add(v3(x * .24, 1.30 * f.scale, z * .24)); shot(p.clone().add(v3(x * 1.05 - z * .42 * side, .10, z * 1.05 + x * .42 * side)), p, { cut: true, fov: 26, k: 1.6 }); cam.posT.add(v3(x * -.22, .03, z * -.22)); }
 function over(a, d, { cut = false, k = 5 } = {}) { const far = Math.abs(d.pos.x - a.pos.x); shot(v3(a.pos.x - a.dir * 1.55, 1.55, a.pos.z + 2.9), v3(a.pos.x + a.dir * far * .52, 1.08, (a.pos.z + d.pos.z) / 2), { cut, k, fov: 38 }); }
 function on(d, { cut = false, k = 6, dist = 4.6, h = 1.7, fov = 36 } = {}) { shot(v3(d.pos.x - d.dir * -1 * dist * .45, h, d.pos.z + dist), v3(d.pos.x, 1.1, d.pos.z), { cut, k, fov }); }
 function updateCamera(dt) {
@@ -276,6 +290,10 @@ function applyHit(m, h, opt = {}) {
   const kind = h.broke ? "stagger" : opt.kind || (h.amount > 17 ? "stagger" : pick(["hurt", "hurt2"]));
   if (h.broke) { d.status.charging = 0; G.dimT = 0; floater(d, "Storm broken", "note"); hooks.log(`${a.name} breaks the storm.`, "w"); fx.ring(d.chest(), "#a9cbff", 2.6); }
   if (h.amount > 0) d.hit(kind, opt.flash || "#ffffff");
+  if (h.amount >= 12 && !opt.soft && !h.guarded && !d.status.freeze && d.hp > 0 && (!d.tween || d.tween.end <= G.time) && d.pos.distanceTo(d.home) < .1) { // slides back over the stone, then steps up again
+    const dir = v3(d.home.x - a.pos.x, 0, d.home.z - a.pos.z).normalize(), mine = d.move(d.home.clone().addScaledVector(dir, clamp(h.amount * .016, .2, .6)), .16, easeOut), t = d.tween; fx.item({ dur: .2, step: () => { for (const n of ["footL", "footR"]) { const p = d.bone(n); fx.emit({ kind: 2, x: p.x, y: .06, z: p.z, vx: dir.x * rnd(.3, 1.4), vy: rnd(.2, .7), vz: rnd(-.3, .3), life: rnd(.5, .9), size: .16, size1: .6, alpha: .42, gain: 1, c: "#a59c92" }); } } });
+    mine.then(() => wait(.30)).then(() => { if (d.tween === t && d.hp > 0) return d.move(d.home, .30); }).catch(() => {});
+  }
   if (h.effects) afflict(d, h.effects);
   if (h.resisted) for (const id of h.resisted) floater(d, `Resisted ${label(id).name}`, "note good");
   if (h.drain) { d.energy = Math.max(0, d.energy - h.drain); floater(d, `−${h.drain} energy`, "note blue"); }
@@ -293,8 +311,19 @@ function applySnap(ev) {
 }
 
 /* ---------- event playback ---------- */
-const ctx = { get fx() { return fx; }, G, wait, shake, lines, impact, hitstop, slowmo, flash, title, letterbox, floater, applyHit, applyHeal, wide, shot, closeup, over, on, cam, sfx, foesOf, teamOf: f => fighters.filter(x => x.team === f.team), world: World, clips: () => assets.clips, get scene() { return scene; }, get camera() { return camera; }, skyOrb() {},
+const ctx = { get fx() { return fx; }, G, wait, shake, lines, impact, hitstop, slowmo, flash, title, letterbox, floater, applyHit, applyHeal, wide, shot, closeup, handshot, over, on, cam, sfx, foesOf, teamOf: f => fighters.filter(x => x.team === f.team), world: World, clips: () => assets.clips, get scene() { return scene; }, get camera() { return camera; }, skyOrb() {},
   prop: (n, mat) => { const m = new THREE.Mesh(assets.props[n], mat || (n === "IceLance" ? iceMat : propMat)); m.userData.shared = true; m.castShadow = true; return m; } };
+// The stone fist is a real hand: a fighter's own closed fist, taken from the skin and carved rough
+let fistGeo = null;
+ctx.stoneFist = f => {
+  if (!fistGeo && f.doll) {
+    const src = assets.props.Fist, sp = src.attributes.position, sc = src.attributes.color, pos = [], colr = [], v = v3(), n = v3(), put = (p, c) => { pos.push(p.x, p.y, p.z); colr.push(...c); };
+    for (let i = 0; i < src.index.count; i += 3) { const t = [0, 1, 2].map(k => src.index.array[i + k]); if (t.every(k => sp.getY(k) > 2.92 && sc.array[k * 4 + 3] === 11)) continue; for (const k of t) put(v.fromBufferAttribute(sp, k), sc.array.slice(k * 4, k * 4 + 4)); }
+    const H = f.doll.fist(), min = Math.min(...H.map(p => p.y)), S = 21; for (let i = 0; i < H.length; i += 3) { const tone = 78 + Math.round(26 * Math.abs(Math.sin(i * 12.9898))); for (let k = 0; k < 3; k++) { const p = H[i + k], j = Math.sin(p.x * 900) * Math.cos(p.y * 700) * Math.sin(p.z * 800) * .0011; put(v.set(p.z * S + j * S, 2.55 + (p.y - min) * S + j * S, -p.x * S), [tone + 8, tone + 3, tone - 3, 11]); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(colr), 4, true)); g.computeVertexNormals(); fistGeo = g;
+  }
+  const m = new THREE.Mesh(fistGeo || assets.props.Fist, propMat); m.userData.shared = true; m.castShadow = true; return m;
+};
 const propMat = surfaceMaterial({ scale: 3 }), iceMat = surfaceMaterial({ scale: 3 });
 Object.assign(iceMat, { transparent: true, opacity: .86, emissiveIntensity: .5 }); iceMat.opacity = .74; iceMat.emissive.set("#1c6ea8"); iceMat.userData.u.uFrost.value = .45;
 propMat.userData.shared = iceMat.userData.shared = true; ctx.propMat = propMat; ctx.iceMat = iceMat;
@@ -460,5 +489,5 @@ window.KodaEngine = {
   stop() { running = false; },
   get fighters() { return fighters; }, bySide,
   // for screenshots and tests: advance time by hand
-  _debug: { step, G, cam, get fx() { return fx; }, get camera() { return camera; }, render: () => composer.render(), info: () => renderer.info.render, World, wide, closeup },
+  _debug: { step, G, cam, get fx() { return fx; }, get camera() { return camera; }, render: () => composer.render(), info: () => renderer.info.render, World, wide, closeup, ctx },
 };
