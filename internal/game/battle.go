@@ -24,7 +24,8 @@ type MoveSlot struct {
 
 // Fighter is one side of a battle.
 type Fighter struct {
-	Side      string         `json:"side"` // "p" or "e"
+	Side      string         `json:"side"` // "p" or "e" in missions; "a1", "b1", "a2", "b2" in duels
+	Team      string         `json:"team,omitempty"`
 	Kind      string         `json:"kind"` // "koda" or an enemy id
 	Name      string         `json:"name"`
 	Title     string         `json:"title,omitempty"`
@@ -92,6 +93,7 @@ type Event struct {
 	Actor      string    `json:"actor,omitempty"`
 	Turn       int       `json:"turn,omitempty"`
 	Move       string    `json:"move,omitempty"`
+	Target     string    `json:"target,omitempty"`
 	Gain       int       `json:"gain,omitempty"`
 	BurnTick   int       `json:"burnTick,omitempty"`
 	GuardEnded bool      `json:"guardEnded,omitempty"`
@@ -101,6 +103,9 @@ type Event struct {
 	Heals      []Heal    `json:"heals,omitempty"`
 	Winner     string    `json:"winner,omitempty"`
 	Snap       *Snapshot `json:"snap,omitempty"`
+
+	// Snaps replaces Snap in duels, keyed by side.
+	Snaps map[string]FighterSnap `json:"snaps,omitempty"`
 }
 
 // Battle wraps a state with a random source and an event log for one request.
@@ -108,7 +113,7 @@ type Battle struct {
 	S      *State
 	rng    *rand.Rand
 	Events []Event
-	evade  bool
+	evade  map[string]bool // sides that dodge the attack being resolved
 }
 
 // ErrNotYourTurn and friends are returned for invalid player input.
@@ -162,16 +167,17 @@ func (b *Battle) side(f *Fighter) *Fighter {
 }
 
 func (b *Battle) snap() *Snapshot {
-	cp := func(f *Fighter) FighterSnap {
-		cd := map[string]int{}
-		for k, v := range f.Cooldowns {
-			if v > 0 {
-				cd[k] = v
-			}
+	return &Snapshot{P: snapOf(&b.S.P), E: snapOf(&b.S.E)}
+}
+
+func snapOf(f *Fighter) FighterSnap {
+	cd := map[string]int{}
+	for k, v := range f.Cooldowns {
+		if v > 0 {
+			cd[k] = v
 		}
-		return FighterSnap{HP: f.HP, Energy: f.Energy, Status: f.Status, Cooldowns: cd}
 	}
-	return &Snapshot{P: cp(&b.S.P), E: cp(&b.S.E)}
+	return FighterSnap{HP: f.HP, Energy: f.Energy, Status: f.Status, Cooldowns: cd}
 }
 
 func (b *Battle) push(e Event) {
@@ -194,6 +200,9 @@ func rankOf(f *Fighter, id string) (int, bool) {
 		if m.ID == id {
 			return m.Rank, true
 		}
+	}
+	if id == Focus { // everyone can always catch their breath
+		return 1, true
 	}
 	return 0, false
 }
@@ -320,7 +329,7 @@ func (b *Battle) hit(a, d *Fighter, amt int, crit bool, o hitOpts) Hit {
 		h.Miss = true
 		return h
 	}
-	if b.evade {
+	if b.evade[d.Side] {
 		h.Miss = true
 		return h
 	}
@@ -381,7 +390,14 @@ func (b *Battle) heal(f *Fighter, n int) Heal {
 }
 
 func (b *Battle) perform(a, d *Fighter, id string) {
+	b.resolve(a, []*Fighter{d}, []*Fighter{a}, id)
+}
+
+// resolve applies a technique. targets holds the opponents it reaches (the
+// chosen one first) and team the caster's side, caster included.
+func (b *Battle) resolve(a *Fighter, targets, team []*Fighter, id string) {
 	t := Techniques[id]
+	d := targets[0]
 	rank, ok := rankOf(a, id)
 	if !ok {
 		rank = 1
@@ -391,12 +407,18 @@ func (b *Battle) perform(a, d *Fighter, id string) {
 		a.Cooldowns[id] = t.Cooldown + 1
 	}
 	ev := Event{Kind: "move", Actor: a.Side, Move: id}
-	b.evade = false
-	if t.Attack && d.Status.Smoke {
-		d.Status.Smoke = false
-		if b.rng.Float64() < .7 {
-			b.evade = true
-			ev.Evaded = true
+	b.evade = map[string]bool{}
+	if t.Attack {
+		ev.Target = d.Side
+		for _, x := range targets {
+			if !x.Status.Smoke {
+				continue
+			}
+			x.Status.Smoke = false
+			if b.rng.Float64() < .7 {
+				b.evade[x.Side] = true
+				ev.Evaded = len(targets) == 1
+			}
 		}
 	}
 	add := func(h Hit) { ev.Hits = append(ev.Hits, h) }
@@ -466,11 +488,49 @@ func (b *Battle) perform(a, d *Fighter, id string) {
 		add(b.hit(a, d, max(1, v-used), false, hitOpts{drain: 10}))
 	case "mend":
 		ev.Heals = append(ev.Heals, b.heal(a, int(math.Round(22*a.Power))))
+	case "frostlance":
+		for i := 0; i < 3; i++ {
+			v, _ := b.roll(a, rank, 7, 9, false)
+			o := hitOpts{halfPierce: true}
+			if i == 2 {
+				o.stun = .25
+			}
+			add(b.hit(a, d, v, false, o))
+		}
+	case "stonefang":
+		for _, x := range targets {
+			v, c := b.roll(a, rank, 20, 25, true)
+			add(b.hit(a, x, v, c, hitOpts{shieldBreak: true, interrupt: true}))
+		}
+	case "mirage":
+		for i := 0; i < 5; i++ {
+			v, c := b.roll(a, rank, 7, 8, true)
+			add(b.hit(a, d, v, c, hitOpts{interrupt: true}))
+		}
+	case "tidewyrm":
+		for _, x := range targets {
+			v, c := b.roll(a, rank, 32, 38, true)
+			add(b.hit(a, x, v, c, hitOpts{drain: 10}))
+		}
+	case "voidlotus":
+		v, c := b.roll(a, rank, 58, 66, true)
+		add(b.hit(a, d, v, c, hitOpts{pierce: true, interrupt: true}))
+	case "springrain":
+		for _, x := range team {
+			if x.HP <= 0 {
+				continue
+			}
+			ev.Heals = append(ev.Heals, b.heal(x, int(math.Round(24*RankMultiplier(rank)))))
+			if x.Status.Burn > 0 {
+				x.Status.Burn = 0
+				ev.Cleansed = true
+			}
+		}
 	}
 	if t.Gain > 0 {
 		a.Energy = min(100, a.Energy+t.Gain)
 	}
-	b.evade = false
+	b.evade = nil
 	b.push(ev)
 }
 

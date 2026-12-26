@@ -167,6 +167,19 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		v.Unlocked = v.LockReason == ""
 		missions = append(missions, v)
 	}
+	ownedSkins, err := s.st.Skins(ctx, p.ID)
+	if err != nil {
+		s.internal(w, err)
+		return
+	}
+	type skinView struct {
+		game.Skin
+		Owned bool `json:"owned"`
+	}
+	skins := []skinView{}
+	for _, k := range game.Skins {
+		skins = append(skins, skinView{k, ownedSkins[k.ID]})
+	}
 	type activeView struct {
 		ID      string `json:"id"`
 		Mission string `json:"mission"`
@@ -180,7 +193,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"player": p, "techniques": techs, "missions": missions, "activeBattle": active,
+		"player": p, "techniques": techs, "missions": missions, "activeBattle": active, "skins": skins, "inRoom": s.arena.has(p.ID),
 		"allTechniques": game.Techniques, "maxSlots": game.MaxSlots, "maxRank": game.MaxRank,
 	})
 }
@@ -313,6 +326,9 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if k, ok := game.SkinByID(p.Skin); ok {
+		b.S.P.Kind, b.S.P.Palette, b.S.P.Style, b.S.P.Name = k.ID, k.ID, k.Style, k.Name
 	}
 	id, err := s.st.StartBattle(ctx, p.ID, b.S)
 	if err != nil {

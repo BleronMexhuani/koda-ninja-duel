@@ -1,0 +1,771 @@
+package api
+
+import (
+	"context"
+	cryptorand "crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+	"math/rand/v2"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/BleronMexhuani/koda-ninja-duel/internal/game"
+	"github.com/BleronMexhuani/koda-ninja-duel/internal/store"
+)
+
+// The arena keeps live duels in memory and pushes them to players over
+// server-sent events. Results are written to the database when a duel ends.
+
+const (
+	turnTime     = 30 * time.Second
+	perEventTime = 2500 * time.Millisecond // room for the client to animate a move
+	botDelay     = 900 * time.Millisecond
+	roomIdle     = 15 * time.Minute
+	maxMissed    = 2 // turns a player may sleep through before a bot takes over
+)
+
+type settleFunc func(ctx context.Context, mode, winner string, ranked bool, turns int, seats []store.DuelSeat) error
+
+type arena struct {
+	mu     sync.Mutex
+	rooms  map[string]*room
+	where  map[int64]*room // player -> room
+	settle settleFunc
+	log    *slog.Logger
+	closed bool
+
+	turn, anim, bot time.Duration // overridable in tests
+}
+
+type seat struct {
+	side     string
+	playerID int64
+	name     string
+	skin     string
+	level    int
+	rating   int
+	moves    []game.MoveSlot
+	bot      bool // nobody behind it, or its player left or fell asleep
+	left     bool
+	missed   int
+	subs     map[chan []byte]bool
+}
+
+type room struct {
+	code     string
+	mode     string
+	private  bool
+	host     int64
+	seats    []*seat // game.DuelSides order; nil when free
+	duel     *game.Duel
+	state    string // "lobby", "play" or "over"
+	withBots bool
+	deadline time.Time
+	step     int // bumps on every change of turn, so stale timers do nothing
+	touched  time.Time
+}
+
+func newArena(settle settleFunc, log *slog.Logger) *arena {
+	a := &arena{rooms: map[string]*room{}, where: map[int64]*room{}, settle: settle, log: log, turn: turnTime, anim: perEventTime, bot: botDelay}
+	go func() {
+		for range time.Tick(time.Minute) {
+			if !a.sweep() {
+				return
+			}
+		}
+	}()
+	return a
+}
+
+// close ends every stream so the server can shut down.
+func (a *arena) close() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.closed = true
+	for _, r := range a.rooms {
+		a.drop(r)
+	}
+}
+
+func (a *arena) sweep() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, r := range a.rooms {
+		if r.state != "play" && time.Since(r.touched) > roomIdle {
+			a.drop(r)
+		}
+	}
+	return !a.closed
+}
+
+func (a *arena) drop(r *room) {
+	delete(a.rooms, r.code)
+	r.step++
+	for _, s := range r.seats {
+		if s == nil {
+			continue
+		}
+		if a.where[s.playerID] == r {
+			delete(a.where, s.playerID)
+		}
+		for c := range s.subs {
+			close(c)
+			delete(s.subs, c)
+		}
+	}
+}
+
+// ---------- views ----------
+
+type seatView struct {
+	Side   string `json:"side"`
+	Name   string `json:"name"`
+	Skin   string `json:"skin"`
+	Level  int    `json:"level"`
+	Rating int    `json:"rating"`
+	Bot    bool   `json:"bot"`
+	Host   bool   `json:"host"`
+	Online bool   `json:"online"`
+}
+
+type roomView struct {
+	Code     string      `json:"code"`
+	Mode     string      `json:"mode"`
+	Private  bool        `json:"private"`
+	State    string      `json:"state"`
+	You      string      `json:"you"`
+	Host     bool        `json:"host"`
+	Seats    []*seatView `json:"seats"`
+	Duel     *game.Duel  `json:"duel,omitempty"`
+	TimeLeft int64       `json:"timeLeft,omitempty"` // ms
+}
+
+func (r *room) view(playerID int64) roomView {
+	v := roomView{Code: r.code, Mode: r.mode, Private: r.private, State: r.state, Host: r.host == playerID, Duel: r.duel}
+	for _, s := range r.seats {
+		if s == nil {
+			v.Seats = append(v.Seats, nil)
+			continue
+		}
+		if s.playerID == playerID && !s.left {
+			v.You = s.side
+		}
+		v.Seats = append(v.Seats, &seatView{Side: s.side, Name: s.name, Skin: s.skin, Level: s.level, Rating: s.rating,
+			Bot: s.bot, Host: s.playerID != 0 && s.playerID == r.host, Online: len(s.subs) > 0})
+	}
+	if r.state == "play" {
+		v.TimeLeft = max(0, time.Until(r.deadline).Milliseconds())
+	}
+	return v
+}
+
+func (r *room) seatOf(playerID int64) *seat {
+	for _, s := range r.seats {
+		if s != nil && s.playerID == playerID && !s.left {
+			return s
+		}
+	}
+	return nil
+}
+
+// tell sends one message to a seat. A client too slow to keep up is cut off;
+// its browser reconnects and starts from a fresh snapshot.
+func (s *seat) tell(kind string, v map[string]any) {
+	v["type"] = kind
+	b, err := json.Marshal(v)
+	if err != nil {
+		return
+	}
+	for c := range s.subs {
+		select {
+		case c <- b:
+		default:
+			close(c)
+			delete(s.subs, c)
+		}
+	}
+}
+
+func (r *room) broadcast(kind string, extra map[string]any) {
+	r.touched = time.Now()
+	for _, s := range r.seats {
+		if s == nil || s.playerID == 0 || s.left {
+			continue
+		}
+		m := map[string]any{"room": r.view(s.playerID)}
+		for k, v := range extra {
+			m[k] = v
+		}
+		s.tell(kind, m)
+	}
+}
+
+func (a *arena) has(playerID int64) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.where[playerID] != nil
+}
+
+// ---------- lobby ----------
+
+var (
+	errInRoom   = errors.New("you are already in a room")
+	errNoRoom   = errors.New("no open room with that code")
+	errRoomFull = errors.New("that room is full")
+	errNotHost  = errors.New("only the host can do that")
+	errLobby    = errors.New("the duel has already started")
+	errNotIn    = errors.New("you are not in a room")
+)
+
+const codeLetters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+func (a *arena) newCode() string {
+	for {
+		b := make([]byte, 5)
+		_, _ = cryptorand.Read(b)
+		for i := range b {
+			b[i] = codeLetters[int(b[i])%len(codeLetters)]
+		}
+		if a.rooms[string(b)] == nil {
+			return string(b)
+		}
+	}
+}
+
+func (a *arena) create(mode string, private bool, s *seat) (*room, error) {
+	if a.where[s.playerID] != nil {
+		return nil, errInRoom
+	}
+	r := &room{code: a.newCode(), mode: mode, private: private, host: s.playerID, state: "lobby", seats: make([]*seat, len(game.DuelSides(mode))), touched: time.Now()}
+	a.rooms[r.code] = r
+	a.sit(r, 0, s)
+	return r, nil
+}
+
+func (a *arena) sit(r *room, i int, s *seat) {
+	s.side = game.DuelSides(r.mode)[i]
+	s.subs = map[chan []byte]bool{}
+	r.seats[i] = s
+	if s.playerID != 0 {
+		a.where[s.playerID] = r
+	}
+}
+
+func (a *arena) join(r *room, s *seat) error {
+	if a.where[s.playerID] != nil {
+		return errInRoom
+	}
+	if r.state != "lobby" {
+		return errLobby
+	}
+	for i, x := range r.seats {
+		if x == nil {
+			a.sit(r, i, s)
+			r.broadcast("room", nil)
+			return nil
+		}
+	}
+	return errRoomFull
+}
+
+func (r *room) full() bool {
+	for _, s := range r.seats {
+		if s == nil {
+			return false
+		}
+	}
+	return true
+}
+
+// quick joins the longest-waiting public room of a mode, or opens one.
+func (a *arena) quick(mode string, s *seat) (*room, error) {
+	if a.where[s.playerID] != nil {
+		return nil, errInRoom
+	}
+	var best *room
+	for _, r := range a.rooms {
+		if !r.private && r.state == "lobby" && r.mode == mode && !r.full() && (best == nil || r.touched.Before(best.touched)) {
+			best = r
+		}
+	}
+	if best == nil {
+		return a.create(mode, false, s)
+	}
+	if err := a.join(best, s); err != nil {
+		return nil, err
+	}
+	if best.full() {
+		return best, a.start(best)
+	}
+	return best, nil
+}
+
+var botNames = []string{"Ash Echo", "Reed Echo", "Pine Echo", "Rain Echo"}
+
+type botStyle struct {
+	skin string
+	kit  []string
+}
+
+var botStyles = []botStyle{
+	{"bandit", []string{"strike", "shuriken", "guard", "fireball", "windblade", "meditate"}},
+	{"acolyte", []string{"strike", "guard", "frostlance", "springrain", "stonefang", "shuriken"}},
+	{"kunoichi", []string{"strike", "smoke", "thunderpalm", "mirage", "meditate", "shuriken"}},
+	{"varga", []string{"bolt", "orbs", "guard", "tidewyrm", "strike", "meditate"}},
+	{"koda", []string{"strike", "shuriken", "fireball", "thunderpalm", "guard", "meditate"}},
+}
+
+// botSeat makes a bot for seat i that looks like nobody already sitting there.
+func botSeat(i int, taken []*seat, rng *rand.Rand) *seat {
+	free := slices.Clone(botStyles)
+	for _, t := range taken {
+		if t != nil {
+			free = slices.DeleteFunc(free, func(b botStyle) bool { return b.skin == t.skin })
+		}
+	}
+	style := free[rng.IntN(len(free))] // five styles, at most three others seated
+	s := &seat{name: botNames[i%len(botNames)], skin: style.skin, level: 1, rating: 1000, bot: true}
+	for _, id := range style.kit {
+		s.moves = append(s.moves, game.MoveSlot{ID: id, Rank: 1})
+	}
+	return s
+}
+
+// start begins the duel, filling free seats with bots.
+func (a *arena) start(r *room) error {
+	if r.state != "lobby" {
+		return errLobby
+	}
+	rng := newRNG()
+	entries := make([]game.DuelEntry, len(r.seats))
+	for i := range r.seats {
+		if r.seats[i] == nil {
+			a.sit(r, i, botSeat(i, r.seats, rng))
+			r.withBots = true
+		}
+		s := r.seats[i]
+		entries[i] = game.DuelEntry{Name: s.name, Skin: s.skin, Moves: s.moves}
+	}
+	d, events, err := game.NewDuel(r.mode, entries, rng)
+	if err != nil {
+		return err
+	}
+	r.duel, r.state = d, "play"
+	a.arm(r, len(events)+1)
+	r.broadcast("start", map[string]any{"events": events})
+	return nil
+}
+
+// ---------- play ----------
+
+// arm schedules what happens if the active player does nothing. The caller
+// holds the lock.
+func (a *arena) arm(r *room, animated int) {
+	r.step++
+	step := r.step
+	wait := time.Duration(animated) * a.anim
+	var cur *seat
+	for _, s := range r.seats {
+		if s.side == r.duel.Active {
+			cur = s
+		}
+	}
+	if cur.bot {
+		wait += a.bot
+	} else {
+		wait += a.turn
+	}
+	r.deadline = time.Now().Add(wait)
+	time.AfterFunc(wait, func() {
+		a.mu.Lock()
+		if r.step != step || r.state != "play" {
+			a.mu.Unlock()
+			return
+		}
+		if !cur.bot {
+			if cur.missed++; cur.missed >= maxMissed {
+				cur.bot = true
+			}
+		}
+		id, target := r.duel.BotMove(cur.side)
+		events, err := r.duel.Move(cur.side, id, target)
+		if err != nil {
+			a.log.Error("bot move", "err", err, "move", id)
+			events, _ = r.duel.Move(cur.side, game.Focus, "")
+		}
+		done := a.after(r, events)
+		a.mu.Unlock()
+		done()
+	})
+}
+
+// after broadcasts events and either arms the next turn or closes the duel.
+// The returned func does the database work and must run without the lock.
+func (a *arena) after(r *room, events []game.Event) func() {
+	if r.duel.Phase != "over" {
+		moves := 0
+		for _, e := range events {
+			if e.Kind != "turnStart" || e.BurnTick > 0 {
+				moves++
+			}
+		}
+		a.arm(r, moves)
+		r.broadcast("events", map[string]any{"events": events})
+		return func() {}
+	}
+	r.state = "over"
+	r.step++
+	ranked := !r.private && !r.withBots
+	seats := settlement(r, ranked)
+	r.broadcast("events", map[string]any{"events": events})
+	return func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err := a.settle(ctx, r.mode, r.duel.Winner, ranked, r.duel.Turn, seats)
+		if err != nil {
+			a.log.Error("settle duel", "err", err)
+		}
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		for i, s := range r.seats {
+			if s.playerID == 0 || s.left {
+				continue
+			}
+			if err != nil {
+				s.tell("reward", map[string]any{"error": "The result could not be saved, so nothing was paid out."})
+			} else {
+				p := seats[i]
+				s.tell("reward", map[string]any{"reward": map[string]any{"won": p.Won, "ryo": p.Ryo, "xp": p.XP, "rating": p.Rating, "ranked": ranked}})
+			}
+		}
+	}
+}
+
+// settlement works out who earned what. Only public duels between people move
+// ratings; private and bot duels pay less so they can't be farmed.
+func settlement(r *room, ranked bool) []store.DuelSeat {
+	sum, n := map[string]float64{}, map[string]float64{}
+	for _, s := range r.seats {
+		sum[s.side[:1]] += float64(s.rating)
+		n[s.side[:1]]++
+	}
+	expectA := 1 / (1 + math.Pow(10, (sum["b"]/n["b"]-sum["a"]/n["a"])/400))
+	out := make([]store.DuelSeat, len(r.seats))
+	for i, s := range r.seats {
+		won := s.side[:1] == r.duel.Winner
+		p := store.DuelSeat{PlayerID: s.playerID, Name: s.name, Skin: s.skin, Side: s.side, Won: won}
+		switch {
+		case won && ranked:
+			p.Ryo, p.XP = 140, 90
+		case won:
+			p.Ryo, p.XP = 40, 30
+		case ranked && !s.left:
+			p.Ryo, p.XP = 40, 30
+		}
+		if ranked {
+			expect, score := expectA, 0.0
+			if s.side[:1] == "b" {
+				expect = 1 - expectA
+			}
+			if won {
+				score = 1
+			}
+			p.Rating = int(math.Round(32 * (score - expect)))
+		}
+		if s.left { // walking out forfeits the payout, even if the partner wins
+			p.Ryo, p.XP, p.Rating = 0, 0, min(p.Rating, 0)
+		}
+		out[i] = p
+	}
+	return out
+}
+
+func (a *arena) move(playerID int64, id, target string) error {
+	a.mu.Lock()
+	r := a.where[playerID]
+	if r == nil || r.state != "play" {
+		a.mu.Unlock()
+		return errNotIn
+	}
+	s := r.seatOf(playerID)
+	events, err := r.duel.Move(s.side, id, target)
+	if err != nil {
+		a.mu.Unlock()
+		return err
+	}
+	s.missed, s.bot = 0, false
+	done := a.after(r, events)
+	a.mu.Unlock()
+	done()
+	return nil
+}
+
+func (a *arena) leave(playerID int64) error {
+	a.mu.Lock()
+	r := a.where[playerID]
+	if r == nil {
+		a.mu.Unlock()
+		return errNotIn
+	}
+	s := r.seatOf(playerID)
+	delete(a.where, playerID)
+	for c := range s.subs {
+		close(c)
+		delete(s.subs, c)
+	}
+	done := func() {}
+	if r.state == "lobby" {
+		for i, x := range r.seats {
+			if x == s {
+				r.seats[i] = nil
+			}
+		}
+	} else {
+		s.left, s.bot = true, true
+		if r.state == "play" {
+			if ev := r.duel.Concede(s.side); len(ev) > 0 {
+				done = a.after(r, ev)
+			}
+		}
+	}
+	people := 0
+	for _, x := range r.seats {
+		if x != nil && x.playerID != 0 && !x.left {
+			if people == 0 && r.host == playerID {
+				r.host = x.playerID
+			}
+			people++
+		}
+	}
+	if people == 0 {
+		a.drop(r)
+	} else {
+		r.broadcast("room", nil)
+	}
+	a.mu.Unlock()
+	done()
+	return nil
+}
+
+// ---------- HTTP ----------
+
+func (s *Server) seatFor(ctx context.Context, p *store.Player) (*seat, error) {
+	moves, err := s.st.Loadout(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &seat{playerID: p.ID, name: p.Username, skin: p.Skin, level: p.Level, rating: p.Rating, moves: moves}, nil
+}
+
+// arenaEnter handles the three ways into a room.
+func (s *Server) arenaEnter(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	var body struct {
+		Mode    string `json:"mode"`
+		Private bool   `json:"private"`
+		Code    string `json:"code"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if body.Code == "" && body.Mode != "1v1" && body.Mode != "2v2" {
+		writeErr(w, http.StatusBadRequest, "mode must be 1v1 or 2v2")
+		return
+	}
+	me, err := s.seatFor(r.Context(), p)
+	if err != nil {
+		s.internal(w, err)
+		return
+	}
+	if len(me.moves) == 0 {
+		writeErr(w, http.StatusConflict, "equip at least one technique first")
+		return
+	}
+	a := s.arena
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var rm *room
+	switch {
+	case body.Code != "":
+		rm = a.rooms[strings.ToUpper(strings.TrimSpace(body.Code))]
+		if rm == nil {
+			writeErr(w, http.StatusNotFound, errNoRoom.Error())
+			return
+		}
+		err = a.join(rm, me)
+	case body.Private:
+		rm, err = a.create(body.Mode, true, me)
+	default:
+		rm, err = a.quick(body.Mode, me)
+	}
+	if err != nil {
+		writeErr(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"room": rm.view(p.ID)})
+}
+
+func (s *Server) arenaStart(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	a := s.arena
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	rm := a.where[p.ID]
+	err := errNotIn
+	if rm != nil {
+		if err = errNotHost; rm.host == p.ID {
+			err = a.start(rm)
+		}
+	}
+	if err != nil {
+		writeErr(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// arenaSwitch moves a player to a free seat, so friends can pick teams.
+func (s *Server) arenaSwitch(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	var body struct {
+		Side string `json:"side"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	a := s.arena
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	rm := a.where[p.ID]
+	if rm == nil || rm.state != "lobby" {
+		writeErr(w, http.StatusConflict, errNotIn.Error())
+		return
+	}
+	me := rm.seatOf(p.ID)
+	for i, side := range game.DuelSides(rm.mode) {
+		if side == body.Side && rm.seats[i] == nil {
+			for j, x := range rm.seats {
+				if x == me {
+					rm.seats[j] = nil
+				}
+			}
+			rm.seats[i], me.side = me, side
+			rm.broadcast("room", nil)
+			writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+			return
+		}
+	}
+	writeErr(w, http.StatusConflict, "that seat is taken")
+}
+
+func (s *Server) arenaMove(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	var body struct {
+		Move   string `json:"move"`
+		Target string `json:"target"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.arena.move(p.ID, body.Move, body.Target); err != nil {
+		writeErr(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *Server) arenaLeave(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	if err := s.arena.leave(p.ID); err != nil {
+		writeErr(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// arenaStream pushes room updates to one browser tab.
+func (s *Server) arenaStream(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	a := s.arena
+	a.mu.Lock()
+	rm := a.where[p.ID]
+	if rm == nil {
+		a.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent) // tells EventSource to stop retrying
+		return
+	}
+	me := rm.seatOf(p.ID)
+	ch := make(chan []byte, 32)
+	me.subs[ch] = true
+	first, _ := json.Marshal(map[string]any{"type": "sync", "room": rm.view(p.ID)})
+	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		delete(me.subs, ch)
+		a.mu.Unlock()
+	}()
+
+	rc := http.NewResponseController(w)
+	_ = rc.SetWriteDeadline(time.Time{}) // the server's write timeout is for ordinary requests
+	_ = rc.SetReadDeadline(time.Time{})
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	send := func(b []byte) bool {
+		if _, err := fmt.Fprintf(w, "data: %s\n\n", b); err != nil {
+			return false
+		}
+		return rc.Flush() == nil
+	}
+	if !send(first) {
+		return
+	}
+	ping := time.NewTicker(15 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case b, ok := <-ch:
+			if !ok || !send(b) {
+				return
+			}
+		case <-ping.C:
+			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil || rc.Flush() != nil {
+				return
+			}
+		}
+	}
+}
+
+// ---------- characters ----------
+
+func (s *Server) buySkin(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	k, ok := game.SkinByID(r.PathValue("id"))
+	if !ok || k.ID == game.DefaultSkin {
+		writeErr(w, http.StatusNotFound, "that character is not for sale")
+		return
+	}
+	switch err := s.st.BuySkin(r.Context(), p.ID, k); {
+	case errors.Is(err, store.ErrNoFunds), errors.Is(err, store.ErrSkinOwned):
+		writeErr(w, http.StatusConflict, err.Error())
+	case err != nil:
+		s.internal(w, err)
+	default:
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	}
+}
+
+func (s *Server) wearSkin(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	switch err := s.st.WearSkin(r.Context(), p.ID, r.PathValue("id")); {
+	case errors.Is(err, store.ErrSkinLock):
+		writeErr(w, http.StatusForbidden, err.Error())
+	case err != nil:
+		s.internal(w, err)
+	default:
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	}
+}

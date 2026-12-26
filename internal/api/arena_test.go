@@ -1,0 +1,168 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/BleronMexhuani/koda-ninja-duel/internal/game"
+	"github.com/BleronMexhuani/koda-ninja-duel/internal/store"
+)
+
+type settled struct {
+	mode, winner string
+	ranked       bool
+	seats        []store.DuelSeat
+}
+
+func testArena(t *testing.T) (*arena, chan settled) {
+	t.Helper()
+	out := make(chan settled, 4)
+	a := newArena(func(_ context.Context, mode, winner string, ranked bool, _ int, seats []store.DuelSeat) error {
+		out <- settled{mode, winner, ranked, seats}
+		return nil
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	a.turn, a.anim, a.bot = 20*time.Millisecond, 0, time.Millisecond
+	t.Cleanup(a.close)
+	return a, out
+}
+
+func testSeat(id int64) *seat {
+	return &seat{playerID: id, name: "p", skin: "koda", rating: 1000, moves: []game.MoveSlot{{ID: "strike", Rank: 1}, {ID: "guard", Rank: 1}}}
+}
+
+func (a *arena) locked(fn func()) { a.mu.Lock(); defer a.mu.Unlock(); fn() }
+
+func wait(t *testing.T, ch chan settled) settled {
+	t.Helper()
+	select {
+	case s := <-ch:
+		return s
+	case <-time.After(20 * time.Second):
+		t.Fatal("duel never settled")
+		return settled{}
+	}
+}
+
+func TestQuickMatchPairsAndPlaysOut(t *testing.T) {
+	a, out := testArena(t)
+	a.turn = time.Hour // nobody times out: the players move themselves
+	a.locked(func() {
+		r1, err := a.quick("1v1", testSeat(1))
+		if err != nil || r1.state != "lobby" {
+			t.Fatalf("first player: %v", err)
+		}
+		if _, err := a.quick("1v1", testSeat(1)); err != errInRoom {
+			t.Fatalf("same player twice: %v", err)
+		}
+		if other, _ := a.quick("2v2", testSeat(3)); other == r1 {
+			t.Fatal("modes must not mix")
+		}
+		r2, err := a.quick("1v1", testSeat(2))
+		if err != nil || r2 != r1 || r1.state != "play" {
+			t.Fatalf("second player should start the duel: %v", err)
+		}
+	})
+	if err := a.move(2, "strike", "a1"); err != game.ErrNotYourTurn {
+		t.Fatalf("out of turn: %v", err)
+	}
+	var wg sync.WaitGroup // both clients hammer the server at once
+	for _, id := range []int64{1, 2} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 100000; i++ {
+				if a.move(id, "strike", "") == errNotIn {
+					return
+				}
+			}
+		}()
+	}
+	s := wait(t, out)
+	wg.Wait()
+	if !s.ranked || len(s.seats) != 2 {
+		t.Fatalf("settled %+v", s)
+	}
+	if s.seats[0].Rating+s.seats[1].Rating != 0 || s.seats[0].Rating == 0 {
+		t.Fatalf("ratings should mirror each other: %+v", s.seats)
+	}
+	for _, p := range s.seats {
+		if p.Won != (p.Rating > 0) || p.Won != (p.Ryo == 140) {
+			t.Fatalf("payout: %+v", p)
+		}
+	}
+}
+
+func TestPrivateRoomBotsAreUnranked(t *testing.T) {
+	a, out := testArena(t)
+	a.locked(func() {
+		r, err := a.create("2v2", true, testSeat(1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if q, _ := a.quick("2v2", testSeat(9)); q == r {
+			t.Fatal("quick match must not enter private rooms")
+		}
+		if err := a.join(r, testSeat(2)); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.start(r); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.join(r, testSeat(4)); err != errLobby {
+			t.Fatalf("late join: %v", err)
+		}
+	})
+	s := wait(t, out) // both people sleep; bots finish the fight for them
+	if s.ranked {
+		t.Fatal("bot duel must not be ranked")
+	}
+	for _, p := range s.seats {
+		if p.Rating != 0 || p.Ryo > 40 {
+			t.Fatalf("payout: %+v", p)
+		}
+	}
+}
+
+func TestLeavingForfeits(t *testing.T) {
+	a, out := testArena(t)
+	a.turn = time.Hour
+	var r *room
+	ch := make(chan []byte, 8)
+	a.locked(func() {
+		a.quick("1v1", testSeat(1))
+		r, _ = a.quick("1v1", testSeat(2))
+		r.seatOf(2).subs[ch] = true
+	})
+	if err := a.leave(1); err != nil {
+		t.Fatal(err)
+	}
+	s := wait(t, out)
+	if s.winner != "b" || s.seats[0].Ryo != 0 || s.seats[0].Rating >= 0 || s.seats[1].Ryo != 140 {
+		t.Fatalf("settled %+v", s)
+	}
+	last := map[string]any{}
+	for last["type"] != "reward" {
+		select {
+		case b := <-ch:
+			last = map[string]any{}
+			if err := json.Unmarshal(b, &last); err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("winner was never told")
+		}
+	}
+	if err := a.leave(2); err != nil {
+		t.Fatal(err)
+	}
+	a.locked(func() {
+		if len(a.rooms) != 0 || len(a.where) != 0 {
+			t.Fatalf("room not cleaned up: %d rooms, %d players", len(a.rooms), len(a.where))
+		}
+	})
+}

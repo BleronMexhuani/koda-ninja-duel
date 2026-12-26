@@ -119,7 +119,12 @@ type Player struct {
 	XPInto   int    `json:"xpInto"`
 	XPNeed   int    `json:"xpNeed"`
 	MaxHP    int    `json:"maxHp"`
-	hash     string
+
+	Skin       string `json:"skin"`
+	Rating     int    `json:"rating"`
+	DuelWins   int    `json:"duelWins"`
+	DuelLosses int    `json:"duelLosses"`
+	hash       string
 }
 
 func (p *Player) derive() {
@@ -156,11 +161,11 @@ func (s *Store) CreatePlayer(ctx context.Context, username, hash string) (*Playe
 	return s.PlayerByID(ctx, id)
 }
 
-const playerCols = `id, username, password_hash, ryo, xp, wins, losses`
+const playerCols = `players.id, username, password_hash, ryo, xp, wins, losses, skin, rating, duel_wins, duel_losses`
 
 func scanPlayer(row interface{ Scan(...any) error }) (*Player, error) {
 	p := &Player{}
-	if err := row.Scan(&p.ID, &p.Username, &p.hash, &p.Ryo, &p.XP, &p.Wins, &p.Losses); err != nil {
+	if err := row.Scan(&p.ID, &p.Username, &p.hash, &p.Ryo, &p.XP, &p.Wins, &p.Losses, &p.Skin, &p.Rating, &p.DuelWins, &p.DuelLosses); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -184,8 +189,8 @@ func (s *Store) CreateSession(ctx context.Context, tokenHash []byte, playerID in
 }
 
 func (s *Store) PlayerBySession(ctx context.Context, tokenHash []byte) (*Player, error) {
-	return scanPlayer(s.DB.QueryRowContext(ctx, `SELECT p.id, p.username, p.password_hash, p.ryo, p.xp, p.wins, p.losses
-		FROM sessions s JOIN players p ON p.id = s.player_id WHERE s.token_hash = $1 AND s.expires_at > now()`, tokenHash))
+	return scanPlayer(s.DB.QueryRowContext(ctx, `SELECT `+playerCols+`
+		FROM sessions s JOIN players ON players.id = s.player_id WHERE s.token_hash = $1 AND s.expires_at > now()`, tokenHash))
 }
 
 func (s *Store) DeleteSession(ctx context.Context, tokenHash []byte) error {
@@ -489,12 +494,14 @@ type LeaderRow struct {
 	XP       int    `json:"xp"`
 	Wins     int    `json:"wins"`
 	Clears   int    `json:"clears"`
+	Rating   int    `json:"rating"`
+	Duels    int    `json:"duelWins"`
 }
 
 func (s *Store) Leaderboard(ctx context.Context, limit int) ([]LeaderRow, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT p.username, p.xp, p.wins,
+	rows, err := s.DB.QueryContext(ctx, `SELECT p.username, p.xp, p.wins, p.rating, p.duel_wins,
 			(SELECT count(*) FROM mission_progress mp WHERE mp.player_id = p.id AND mp.clears > 0)
-		FROM players p ORDER BY p.xp DESC, p.wins DESC, p.id LIMIT $1`, limit)
+		FROM players p ORDER BY p.rating DESC, p.xp DESC, p.wins DESC, p.id LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -502,7 +509,7 @@ func (s *Store) Leaderboard(ctx context.Context, limit int) ([]LeaderRow, error)
 	var out []LeaderRow
 	for rows.Next() {
 		var r LeaderRow
-		if err := rows.Scan(&r.Username, &r.XP, &r.Wins, &r.Clears); err != nil {
+		if err := rows.Scan(&r.Username, &r.XP, &r.Wins, &r.Rating, &r.Duels, &r.Clears); err != nil {
 			return nil, err
 		}
 		r.Level, _, _ = game.LevelFromXP(r.XP)

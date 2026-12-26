@@ -57,15 +57,17 @@ func run(log *slog.Logger) error {
 		SecureCookies: os.Getenv("COOKIE_SECURE") == "true",
 		TrustProxy:    os.Getenv("TRUST_PROXY") == "true",
 	}
+	handler := api.New(st, cfg, web.Static(), log)
 	addr := ":" + envOr("PORT", "8080")
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           api.New(st, cfg, web.Static(), log),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
+	srv.RegisterOnShutdown(handler.Close)
 	errc := make(chan error, 1)
 	go func() {
 		log.Info("listening", "addr", addr)

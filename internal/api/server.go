@@ -26,6 +26,7 @@ type Server struct {
 	cfg     Config
 	log     *slog.Logger
 	authLim *limiter
+	arena   *arena
 	mux     *http.ServeMux
 }
 
@@ -36,6 +37,7 @@ const playerKey ctxKey = 1
 // New builds the router. static serves the web client.
 func New(st *store.Store, cfg Config, static fs.FS, log *slog.Logger) *Server {
 	s := &Server{st: st, cfg: cfg, log: log, authLim: newLimiter(10, 10), mux: http.NewServeMux()}
+	s.arena = newArena(st.SettleDuel, log)
 	m := s.mux
 
 	m.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
@@ -59,6 +61,14 @@ func New(st *store.Store, cfg Config, static fs.FS, log *slog.Logger) *Server {
 	m.HandleFunc("GET /api/battles/active", s.auth(s.activeBattle))
 	m.HandleFunc("POST /api/battles/{id}/turn", s.auth(s.turn))
 	m.HandleFunc("POST /api/battles/{id}/forfeit", s.auth(s.forfeit))
+	m.HandleFunc("POST /api/skins/{id}/buy", s.auth(s.buySkin))
+	m.HandleFunc("POST /api/skins/{id}/wear", s.auth(s.wearSkin))
+	m.HandleFunc("POST /api/arena/enter", s.auth(s.arenaEnter))
+	m.HandleFunc("POST /api/arena/start", s.auth(s.arenaStart))
+	m.HandleFunc("POST /api/arena/switch", s.auth(s.arenaSwitch))
+	m.HandleFunc("POST /api/arena/move", s.auth(s.arenaMove))
+	m.HandleFunc("POST /api/arena/leave", s.auth(s.arenaLeave))
+	m.HandleFunc("GET /api/arena/stream", s.auth(s.arenaStream))
 	m.HandleFunc("GET /api/leaderboard", s.auth(s.leaderboard))
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeErr(w, http.StatusNotFound, "no such endpoint") })
 
@@ -70,12 +80,15 @@ func New(st *store.Store, cfg Config, static fs.FS, log *slog.Logger) *Server {
 	return s
 }
 
+// Close ends live connections so the HTTP server can shut down cleanly.
+func (s *Server) Close() { s.arena.close() }
+
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("X-Frame-Options", "DENY")
 	// 'unsafe-eval' lets the strategy script tab run the player's own code in their own browser.
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' blob:")
 	if strings.HasPrefix(r.URL.Path, "/api/") {
 		w.Header().Set("Cache-Control", "no-store")
 		// Every state-changing request must be JSON. Browsers can't send that
@@ -102,6 +115,9 @@ type statusRecorder struct {
 }
 
 func (r *statusRecorder) WriteHeader(code int) { r.code = code; r.ResponseWriter.WriteHeader(code) }
+
+// Unwrap lets http.ResponseController reach the real connection.
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
 func (s *Server) auth(next func(http.ResponseWriter, *http.Request, *store.Player)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

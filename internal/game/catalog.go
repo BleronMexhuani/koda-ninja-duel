@@ -16,6 +16,8 @@ type Technique struct {
 	Cooldown int    `json:"cooldown"`
 	Attack   bool   `json:"attack"`
 	Melee    bool   `json:"melee"`
+	Area     string `json:"area,omitempty"`    // "enemies" or "team" when it reaches more than one fighter
+	Element  string `json:"element,omitempty"` // colours the shop card
 
 	// Shop data. Only techniques with Shop=true can be owned by players.
 	Shop       bool   `json:"shop"`
@@ -24,6 +26,10 @@ type Technique struct {
 	ReqLevel   int    `json:"reqLevel"`
 	ReqMission string `json:"reqMission,omitempty"`
 }
+
+// Focus is the breather every fighter can take, so nobody is ever stuck
+// without a legal move.
+const Focus = "focus"
 
 // MaxRank is the highest upgrade rank of a technique.
 const MaxRank = 3
@@ -61,19 +67,80 @@ var Techniques = map[string]Technique{
 	"thunderpalm": {ID: "thunderpalm", Name: "Thunder Palm", Short: "28–34 melee, stun 30%", Desc: "Strike with a lightning-charged palm. Breaks storm charges and may stun.",
 		Style: "ninja", Cost: 40, Attack: true, Melee: true, Shop: true, Price: 1800, ReqLevel: 5, ReqMission: "varga"},
 
-	// Storm-monk school (monk rig, enemies only)
+	"frostlance": {ID: "frostlance", Name: "Frost Lance", Short: "3 × 7–9, may freeze", Desc: "Three spears of ice slip past most of a guard. The last has a 25% chance to freeze the target for a turn.",
+		Style: "ninja", Cost: 30, Attack: true, Shop: true, Price: 700, ReqLevel: 2},
+	"springrain": {ID: "springrain", Name: "Spring Rain", Short: "Team heals 24, cleanse", Desc: "Warm rain falls on your side of the arena. Heals you and your partner and washes Burn away.",
+		Style: "ninja", Cost: 40, Cooldown: 3, Area: "team", Shop: true, Price: 900, ReqLevel: 3},
+	"stonefang": {ID: "stonefang", Name: "Stone Fang", Short: "20–25 to all foes", Desc: "Slam the ground and send fangs of rock through every opponent. Shatters Guard and breaks storms.",
+		Style: "ninja", Cost: 45, Attack: true, Area: "enemies", Shop: true, Price: 1000, ReqLevel: 3},
+	"mirage": {ID: "mirage", Name: "Mirage Rush", Short: "5 × 7–8 from all sides", Desc: "Split into afterimages and cut through the target five times before any of them fade.",
+		Style: "ninja", Cost: 50, Attack: true, Shop: true, Price: 1500, ReqLevel: 4},
+	"tidewyrm": {ID: "tidewyrm", Name: "Tide Wyrm", Short: "32–38 to all foes, −10 energy", Desc: "Call a wyrm of living water. It crashes through every opponent and drags 10 energy out of each.",
+		Style: "ninja", Cost: 70, Cooldown: 2, Attack: true, Area: "enemies", Shop: true, Price: 2200, ReqLevel: 5},
+	"voidlotus": {ID: "voidlotus", Name: "Void Lotus", Short: "58–66, pierces all", Desc: "A black lotus opens around the target and closes on nothing. Ignores guard. The strongest technique money can buy.",
+		Style: "ninja", Cost: 100, Cooldown: 3, Attack: true, Shop: true, Price: 4000, ReqLevel: 7},
+	Focus: {ID: Focus, Name: "Focus", Short: "+20 energy", Desc: "Steady your breath and gather energy. Always available.", Style: "ninja", Gain: 20},
+
+	// Storm-monk school. Bolt and Orbs are taught to players; the rest is enemies only.
 	"staff": {ID: "staff", Name: "Staff Strike", Short: "9–12 melee", Desc: "Glides in and cracks the staff down. Builds 10 energy.",
 		Style: "monk", Gain: 10, Attack: true, Melee: true},
 	"bolt": {ID: "bolt", Name: "Lightning Strike", Short: "18–24, −20 energy, may stun", Desc: "Calls a bolt down. Drains 20 energy and has a 25% chance to stun.",
-		Style: "monk", Cost: 35, Attack: true},
+		Style: "monk", Cost: 35, Attack: true, Shop: true, Price: 950, ReqLevel: 3, ReqMission: "varga"},
 	"orbs": {ID: "orbs", Name: "Void Orbs", Short: "3 × 5–7, heals half", Desc: "Three orbs curve in from different angles. Heals the caster for half the damage.",
-		Style: "monk", Cost: 20, Attack: true},
+		Style: "monk", Cost: 20, Attack: true, Shop: true, Price: 650, ReqLevel: 2, ReqMission: "acolyte"},
 	"barrier": {ID: "barrier", Name: "Barrier", Short: "−70% damage, +15", Desc: "Raises a ward until the caster's next turn.",
 		Style: "monk", Gain: 15},
 	"storm": {ID: "storm", Name: "Gather Storm", Short: "Next turn: Thunderfall", Desc: "Spends the turn charging. Next turn five bolts fall. Shuriken or Thunder Palm breaks it; other melee gets shocked.",
 		Style: "monk", Cost: 30},
 	"thunderfall": {ID: "thunderfall", Name: "Thunderfall", Short: "40–48 over five bolts", Desc: "The storm lands.", Style: "monk", Attack: true},
 	"mend":        {ID: "mend", Name: "Dark Mend", Short: "Heal 22", Desc: "Draws the night into the caster's wounds.", Style: "monk", Cost: 25, Cooldown: 3},
+}
+
+func init() {
+	elements := map[string]string{
+		"strike": "steel", "shuriken": "steel", "guard": "steel", "mirage": "steel", "staff": "steel",
+		"fireball": "fire", "phoenix": "fire", "windblade": "wind", "smoke": "wind",
+		"thunderpalm": "storm", "bolt": "storm", "storm": "storm", "thunderfall": "storm",
+		"frostlance": "water", "tidewyrm": "water", "stonefang": "earth",
+		"meditate": "spirit", "springrain": "spirit", "mend": "spirit", "barrier": "spirit", Focus: "spirit",
+		"orbs": "void", "voidlotus": "void",
+	}
+	for id, t := range Techniques {
+		t.Element = elements[id]
+		Techniques[id] = t
+	}
+}
+
+// Skin is a character a player can fight as. Skins change looks, not strength.
+type Skin struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Title string `json:"title"`
+	Style string `json:"style"`
+	Price int    `json:"price"`
+}
+
+// DefaultSkin is owned by every player.
+const DefaultSkin = "koda"
+
+// Skins in shop order.
+var Skins = []Skin{
+	{ID: "koda", Name: "Koda", Title: "Wanderer of the storm road", Style: "ninja"},
+	{ID: "bandit", Name: "Gorou", Title: "Road bandit", Style: "ninja", Price: 400},
+	{ID: "acolyte", Name: "Sen", Title: "Ash acolyte", Style: "monk", Price: 600},
+	{ID: "kunoichi", Name: "Mirei", Title: "Reed-marsh kunoichi", Style: "ninja", Price: 900},
+	{ID: "varga", Name: "Varga", Title: "Storm-monk of the pass", Style: "monk", Price: 1800},
+	{ID: "ikaru", Name: "Ikaru", Title: "The Thunder Sage", Style: "monk", Price: 3500},
+}
+
+// SkinByID looks a skin up.
+func SkinByID(id string) (Skin, bool) {
+	for _, k := range Skins {
+		if k.ID == id {
+			return k, true
+		}
+	}
+	return Skin{}, false
 }
 
 // ShopTechniques returns the techniques players can own, cheapest first.
