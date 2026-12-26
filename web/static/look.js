@@ -5,7 +5,7 @@ import * as THREE from "./vendor/three.module.js";
 export const SLOT = Object.fromEntries([..."CSHABTLMEWGKDXFNPV"].map((k, i) => [k, i]));
 const N = 18;
 //            C    S    H    A    B    T    L    M    E    W    G    K    D    X    F    N    P    V
-const ROUGH = [.86, .55, .60, .82, .82, .58, .55, .30, .12, .10, .60, .88, .62, .24, .80, .95, .22, .48];
+const ROUGH = [.86, .55, .60, .82, .82, .58, .55, .30, .12, .10, .60, .88, .62, .24, .80, .95, .36, .48];
 const METAL = [0,   0,   0,   0,   0,   .15, 0,   .92, 0,   0,   0,   0,   0,   0,   0,   0,   0,   .05];
 const BUMP  = [.8, .22, .9, 1.0, 1.0, .70, .85, .22, 0,   0,   0,   1.5, .8,  .05, .5,  1.3, .06, .35];
 const KIND  = [0,   1,   2,   0,   0,   0,   3,   1,   1,   1,   1,   1,   2,   1,   1,   1,   1,   2]; // weave, pores, strands, hide
@@ -35,14 +35,14 @@ function detailTexture() {
 /* A physically based material that reads its surface type from the vertex colour's alpha.
    scale: size of the detail texture in metres. */
 export const wind = { value: 0 };
-export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, strands = false, share = null } = {}) {
+export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, strands = false, share = null, solid = false, moss = false } = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, side: THREE.DoubleSide, flatShading: flat, map });
   if (map) m.alphaToCoverage = true;
-  if (strands) m.defines.STRANDS = 1; else if (map) m.defines.SKINMAP = 1;
+  if (strands) m.defines.STRANDS = 1; else if (map) m.defines.SKINMAP = 1; if (quality.lite) m.defines.LITE = 1; if (solid) m.defines.SOLID = 1; if (moss) m.defines.MOSS = 1; // every surface pays only for what it uses
   const u = m.userData.u = {
     uDye: { value: Array.from({ length: N }, () => new THREE.Color(1, 1, 1)) }, uDetail: { value: detailTexture() }, uScale: { value: scale },
     uRim: { value: new THREE.Color("#ffffff") }, uRimK: { value: rim }, uFlash: { value: new THREE.Color(0, 0, 0) }, uGlow: { value: 2.2 },
-    uWind: wind, uFrost: { value: 0 }, uStone: { value: 0 }, uBurnt: { value: 0 }, uGone: { value: 0 }, uGoneC: { value: new THREE.Color("#000000") }, uSway: { value: new THREE.Vector3() }, uTuck: { value: 0 },
+    uWind: wind, uFrost: { value: 0 }, uStone: { value: 0 }, uBurnt: { value: 0 }, uGone: { value: 0 }, uGoneC: { value: new THREE.Color("#000000") }, uSway: { value: new THREE.Vector3() }, uTuck: { value: 0 }, uAside: { value: 0 }, uTaint: { value: new THREE.Color("#000000") }, uTaintK: { value: 0 }, uWet: { value: 0 }, uMoss: { value: 0 },
   };
   if (share) for (const k in u) if (k !== "uScale") u[k] = share.userData.u[k]; // one set of dyes and effects for a whole fighter
   m.onBeforeCompile = s => {
@@ -64,17 +64,24 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
       if (vSlot == ${SLOT.F}) { float s = sin(uWind * 1.6 + position.x * .7 + position.z * .5) + .5 * sin(uWind * 4.3 + position.x * 5. + position.y * 7.); transformed += vec3(.020, .012, .014) * s * clamp(position.y + .8, 0., 2.); }`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
       varying vec3 vRest; varying vec3 vRestN; varying vec3 vHairT; flat varying int vSlot;
-      uniform vec3 uDye[${N}]; uniform sampler2D uDetail; uniform float uScale, uRimK, uGlow, uFrost, uStone, uBurnt, uGone; uniform vec3 uRim, uFlash, uGoneC;
+      uniform vec3 uDye[${N}]; uniform sampler2D uDetail; uniform float uScale, uRimK, uGlow, uFrost, uStone, uBurnt, uGone, uMoss, uAside, uTaintK, uWet; uniform vec3 uRim, uFlash, uGoneC, uTaint;
       const float ROUGH[${N}] = float[${N}](${arr(ROUGH)}); const float METAL[${N}] = float[${N}](${arr(METAL)}); const float BUMP[${N}] = float[${N}](${arr(BUMP)}); const int KIND[${N}] = int[${N}](${KIND.join(",")});
+      #ifdef LITE
+      vec4 tri(vec3 p, vec3 n, float k){ vec3 a = abs(n); return texture2D(uDetail, (a.y > a.x && a.y > a.z ? p.xz : a.x > a.z ? p.zy : p.xy) * k); } // one look instead of three
+      #else
       vec4 tri(vec3 p, vec3 n, float k){ vec3 w = pow(abs(n), vec3(4.)); w /= w.x + w.y + w.z; return texture2D(uDetail, p.zy * k) * w.x + texture2D(uDetail, p.xz * k) * w.y + texture2D(uDetail, p.xy * k) * w.z; }
+      #endif
       float hh, broad;`)
       .replace("#include <color_fragment>", `
         vec4 dt = tri(vRest, normalize(vRestN), uScale), db = tri(vRest + .37, normalize(vRestN), uScale * .17);
         hh = dt[KIND[vSlot]]; broad = db.g; 
+        #ifndef SOLID
         if (uGone > 0.) { float g = db.g * .6 + dt.g * .4 + (vRest.y - 1.) * .12; if (g < uGone) discard; if (g < uGone + .05) hh = 0.; }
+        #endif
         #ifdef STRANDS
+          if (uAside > .5 && vSlot == 2 && dot(vRest, vec3(.905, -.407, .127)) > -.632) { vec2 o = vec2(dot(vRest, vec3(-.139, 0., .990)) - .008, dot(vRest, vec3(.4027, .9135, .0566)) - 1.560) / vec2(.080, .108); if (dot(o, o) < 1.) discard; } // hair lies flat under a mask worn on the side
           { vec4 h = texture2D(map, vMapUv); vec2 px = fwidth(vMapUv) * vec2(1024., 1024.); float lod = log2(max(1., max(px.x, px.y * .5))); float a = min(1., h.a * (1. + lod * .30)); a = clamp((a - .22) * 3.2, 0., 1.); float root = step(.757, vMapUv.x) * step(vMapUv.x, .915); if (root > .5) { float soft = texture2D(map, vMapUv, 4.).a, d = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))); a = clamp(soft * soft * 1.15 * mix(.55, 1., h.a) + (d - .5) * .22 * step(soft, .93), 0., 1.); h.r = mix(h.r, .62, .6); } // the roots thin out softly at the hairline
-            if (a < .1) discard; diffuseColor.a = a; diffuseColor.rgb = vec3(.42 + .88 * h.r); hh = h.r; broad = .5; }
+            if (a < .1) discard; diffuseColor.a = a; diffuseColor.rgb = vec3(.42 + .88 * h.r) * mix(.52, 1., smoothstep(.01, .16, dot(uDye[2], vec3(.3, .55, .15)))); hh = h.r; broad = .5; }
         #endif
         vec3 dyeC = uDye[vSlot];
         #ifdef SKINMAP
@@ -103,14 +110,21 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
           diffuseColor.rgb *= mix(1., .62 + .62 * hh, BUMP[vSlot] > .6 ? .5 : .18) * mix(1., .80 + .4 * broad, .6);
         #endif
         if (!gl_FrontFacing && vSlot != 2 && vSlot != 17 && vSlot != 14) diffuseColor.rgb *= .5; // the inside of clothes
+        #ifdef MOSS
+        if (uMoss > 0. && vSlot == 15) { // river stone: layers, lichen, and moss where rain settles
+          vec4 d1 = tri(vRest + .11, normalize(vRestN), 1.7), d2 = tri(vRest, normalize(vRestN), 6.5); float lay = .5 + .5 * sin(vRest.y * 46. + d1.g * 9. + vRest.x * 11.); diffuseColor.rgb *= .70 + .22 * lay + .55 * d2.g; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.46, .47, .38), smoothstep(.66, .74, d1.g + .20 * d2.g) * .55);
+          float up = normalize(vRestN).y, ms = smoothstep(.62, .74, up * .55 + d1.g * .50 + d2.g * .22); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.035, .070, .012), vec3(.150, .215, .045), d2.g * dt.g * 2.1), ms); }
+        #endif
+        if (vSlot == 16) diffuseColor.rgb *= vec3(.76, .75, .72); // lacquer, not a lamp
+        diffuseColor.rgb *= 1. - .34 * uWet; if (uTaintK > .01) diffuseColor.rgb = mix(diffuseColor.rgb, uTaint * (.35 + .9 * hh), uTaintK * (vSlot == 2 ? .10 : .05 + .46 * smoothstep(.50, .64, broad + .09 * sin(vRest.y * 7. + vRest.x * 4.)))); // poison, blood and decay show on the body
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .60, .84) * (.45 + .6 * hh), uFrost);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .31, .28) * (.5 + .9 * dt.g), uStone);
         diffuseColor.rgb *= 1. - .82 * uBurnt * smoothstep(.75, .35, broad + .2 * (1. - uBurnt));`)
-      .replace("#include <roughnessmap_fragment>", `float roughnessFactor = clamp(ROUGH[vSlot] + (broad - .5) * .28 * step(.15, ROUGH[vSlot]) + (.5 - hh) * .16 * BUMP[vSlot], .06, 1.); roughnessFactor = mix(roughnessFactor, .18, uFrost); roughnessFactor = mix(roughnessFactor, .95, uStone);`)
+      .replace("#include <roughnessmap_fragment>", `float roughnessFactor = clamp(ROUGH[vSlot] + (broad - .5) * .28 * step(.15, ROUGH[vSlot]) + (.5 - hh) * .16 * BUMP[vSlot], .06, 1.); roughnessFactor = mix(roughnessFactor, .20, max(uFrost * 1.1 * step(uWet, uFrost), uWet * .75)); roughnessFactor = mix(roughnessFactor, .95, uStone);`)
       .replace("#include <metalnessmap_fragment>", `float metalnessFactor = METAL[vSlot] * (1. - uFrost) * (1. - uStone);`)
       .replace("#include <normal_fragment_maps>", `
         if (vSlot == ${SLOT.F}) normal = normalize(vNormal); // leaves are lit from both sides
-        #ifndef STRANDS
+        #if !defined(STRANDS) && !defined(LITE)
         { float b = BUMP[vSlot] * .0011 * (7. / uScale); vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition); float w = KIND[vSlot] == 0 ? .0016 : 0.; float hx = dFdx(hh) * b + dFdx(broad) * w, hy = dFdy(hh) * b + dFdy(broad) * w; vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
           float fade = 1. - smoothstep(3., 9., length(vViewPosition)); vec3 g = sign(det) * (hx * r1 + hy * r2); if (abs(det) > 1e-12) normal = normalize(abs(det) * normal - g * fade); }
         #endif`)
@@ -124,14 +138,15 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
           if (vSlot == 2) { // light runs along the strands in two bands
             vec3 T = normalize(vHairT), V = normalize(vViewPosition); outgoingLight -= totalSpecular * .85;
             for (int i = 0; i < min(2, NUM_DIR_LIGHTS); i++) { vec3 H = normalize(directionalLights[i].direction + V); float a = dot(normalize(T + normal * (hh - .5) * .5), H), b = dot(normalize(T + normal * (.25 + (hh - .5) * .6)), H), k = clamp(dot(normal, directionalLights[i].direction) * .7 + .4, 0., 1.);
-              outgoingLight += directionalLights[i].color * k * (pow(max(0., 1. - a * a), 90.) * .045 + diffuseColor.rgb * pow(max(0., 1. - b * b), 24.) * .55); }
+              outgoingLight += directionalLights[i].color * k * (pow(max(0., 1. - a * a), 90.) * (.012 + .030 * hh * hh) * mix(.35, 1., clamp(dot(diffuseColor.rgb, vec3(2.2)), 0., 1.)) + diffuseColor.rgb * pow(max(0., 1. - b * b), 24.) * .55); }
           }
         #endif
+        outgoingLight += uTaint * uTaintK * pow(max(0., 1. - ndv), 2.8) * (vSlot == 2 ? .22 : .85);
         outgoingLight += uRim * pow(max(0., 1. - ndv), 3.2) * uRimK * (.35 + .65 * smoothstep(-.3, .8, normal.y)) + uFlash * (.025 + 1.05 * pow(max(0., 1. - ndv), 2.4));
         if (uGone > 0.) outgoingLight = mix(outgoingLight, uGoneC, step(hh, 0.));
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => "koda-surface" + (strands ? "-hair" : map ? "-skin" : "");
+  m.customProgramCacheKey = () => "koda-surface" + (strands ? "-hair" : map ? "-skin" : "") + Object.keys(m.defines).join("");
   return m;
 }
 
@@ -151,18 +166,38 @@ export function parsePart(buf) {
   }) };
 }
 export const quality = { lite: false }; // phones load the lighter copies
-const ONLY_FULL = /^(face_|hair_|arena|props).*\.bin$/; // these have no lighter copy
+const ONLY_FULL = /^((face_|props).*\.bin|(mark|iris)_.*)$/; // these have no lighter copy
 const get = (name, f) => { const k = (quality.lite && !ONLY_FULL.test(name) ? "lite/" : "") + name; if (!cache.has(k)) cache.set(k, f(`parts/${k}`).catch(e => { cache.delete(k); throw e; })); return cache.get(k); };
 const texture = url => new THREE.TextureLoader().loadAsync(url).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
 export const picture = name => get(name + ".webp", texture);
-export function part(name) {
-  return get(name + ".bin", url => fetch(url).then(r => { if (!r.ok) throw Error(`${name}: ${r.status}`); return r.arrayBuffer(); }).then(b => { const p = parsePart(b), g = p.geos[0]; g.userData.head = p.head; g.userData.all = p.geos; return g; }));
+const raw = url => fetch(url).then(r => { if (!r.ok) throw Error(`${url}: ${r.status}`); return r.arrayBuffer(); });
+// The light face: the same points and expressions, drawn with fewer triangles
+const lightFace = name => get(name + ".idx", url => Promise.all([raw(url), full(name)]).then(([b, g0]) => { const n = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), g = new THREE.BufferGeometry(); Object.assign(g, { attributes: g0.attributes, morphAttributes: g0.morphAttributes, morphTargetsRelative: true, name: g0.name }); g.userData = { keep: true, head: { ...g0.userData.head, zones: h.zones }, all: [g] }; g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, 4 + n, h.i), 1)); return g; }));
+export const part = name => quality.lite && name.startsWith("face_") ? lightFace(name) : full(name);
+function full(name) {
+  return get(name + ".bin", url => raw(url).then(b => { const p = parsePart(b), g = p.geos[0]; g.userData.head = p.head; g.userData.all = p.geos; p.geos.forEach((x, i) => { x.userData.share = p.head.meshes[i].share || 1; }); return g; }));
+}
+
+/* ---------- painted faces: scars, war paint and eye patterns go onto a copy of the face picture ---------- */
+// [colour, strength]: a colour of the look, a fixed colour, or a tint of the skin itself
+export const MARKS = { scar: [[.98, .50, .45], .9], claws: [[.98, .48, .42], .9], band: ["a", .88], kabuki: ["#a8121b", .92], tears: ["a", .92], fang: ["a", .92], moon: ["a", .95], runes: ["#141018", .88], flame: ["#141018", .85], freckles: [[.66, .42, .32], .9], plaster: ["#efe6d6", .97], shade: ["#0e0b10", .85], stubble: ["hairC", .62], mole: ["#2a1712", .95] };
+const enc = v => (v = Math.min(1, Math.max(0, v)), Math.round(255 * (v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055)));
+async function painted(L) {
+  const base = await picture("face_" + L.face); if (!L.mark && !L.iris) return base;
+  const [mark, iris] = await Promise.all([L.mark && MARKS[L.mark] ? picture("mark_" + L.mark).catch(() => null) : null, L.iris ? picture("iris_" + L.iris).catch(() => null) : null]), im = base.image, W = im.width, H = im.height, k = W / 1024;
+  const cv = Object.assign(document.createElement("canvas"), { width: W, height: H }), g = cv.getContext("2d"); g.drawImage(im, 0, 0); g.globalCompositeOperation = "source-atop";
+  if (mark) {
+    const [c, a] = MARKS[L.mark], skin = new THREE.Color(SKINS[L.skin] || L.skin), t = Array.isArray(c) ? c : new THREE.Color(L[c] || c).toArray().map((v, i) => v / Math.max(.05, skin.toArray()[i])), m = mark.image, tint = Object.assign(document.createElement("canvas"), { width: m.width, height: m.height }), q = tint.getContext("2d");
+    q.drawImage(m, 0, 0); q.globalCompositeOperation = "source-in"; q.fillStyle = `rgb(${t.map(v => enc(v * .5)).join(",")})`; q.fillRect(0, 0, m.width, m.height); g.globalAlpha = a; g.drawImage(tint, 0, 0, 754 * k, 1414 * k); g.globalAlpha = 1;
+  }
+  if (iris) g.drawImage(iris.image, 764 * k, 0, 250 * k, 506 * k);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.userData = { own: true }; return tex;
 }
 
 export const SKINS = { ivory: "#f3cdb0", sand: "#e2ae86", honey: "#c98d60", bronze: "#9c6440", umber: "#6b4029", ash: "#c3b7b4" };
-export const FEMALE = new Set(["sharp", "gentle", "bold"]);
+export const FEMALE = new Set(["sharp", "gentle", "bold", "fair", "soft", "wise", "fiery"]);
 export const DEFAULT_LOOK = { face: "calm", hair: "spiky", outfit: "wanderer", gear: "", back: "scarf", weapon: "katana", skin: "sand", hairC: "#2a1c16", eyes: "#7a4a1e", a: "#8f3526", b: "#2a3247", t: "#b98d4c", build: 1 };
-const NO_HAIR = new Set(["hood", "kabuto"]), LOW_HAIR = { straw: "shaved" };
+const NO_HAIR = new Set(["hood", "kabuto", "wrap"]), LOW_HAIR = { straw: "shaved", bandana: "shaved" };
 export const STAVES = new Set(["staff", "ringstaff"]);
 
 export function partList(L) {
@@ -170,12 +205,13 @@ export function partList(L) {
   if (NO_HAIR.has(L.gear)) out.push("hair_shaved"); else if (LOW_HAIR[L.gear] && !["long", "braid", "bob", "shaved"].includes(L.hair)) out.push("hair_" + LOW_HAIR[L.gear]); else out.push("hair_" + L.hair);
   if (L.gear) out.push("gear_" + L.gear);
   if (L.back) out.push("back_" + L.back);
+  if (L.extra) out.push(...L.extra); // the giants wear pieces nobody can buy
   if (L.weapon) { out.push("hold_" + L.weapon); if (!STAVES.has(L.weapon)) out.push("worn_" + L.weapon); }
   return out;
 }
 // A look from the server leaves out an empty head or back slot
 export const fullLook = L => (L ? { ...DEFAULT_LOOK, back: "", ...L } : { ...DEFAULT_LOOK });
-export const loadLook = L => Promise.all(partList(fullLook(L)).map(part));
+export const loadLook = L => { L = fullLook(L); return Promise.all([...partList(L).map(part), picture("face_" + L.face), ...(L.mark ? [picture("mark_" + L.mark).catch(() => {})] : []), ...(L.iris ? [picture("iris_" + L.iris).catch(() => {})] : [])]); };
 
 export function dye(mat, L) {
   const d = mat.userData.u.uDye.value, set = (k, c) => d[SLOT[k]].set(c);
@@ -207,7 +243,7 @@ const HANDS = {
   throw: [h("blade", .4, .3), h("sword", .9)], cast: [h("claw", .9, 1.0), h("claw", .9, 1.0)], slash: [h("blade", .4, .2), h("blade", 1.0)], slam: [h("open", 1.3, .9), h("open", 1.3, .9)],
   summon: [h("claw", -.6, .4), h("claw", -.6, .4)], crush: [h("fist", .3), h("claw", .6, .5)], backflip: FISTS, leap: FISTS, dive: [h("blade", .3), h("fist", 1.0)], guard: FISTS, block: FISTS,
   hurt: [h("relax", .3), h("relax", .3)], hurt2: [h("relax", .3), h("relax", .3)], dodge: [h("blade", .4), h("blade", .4)], stagger: [h("relax", .3), h("relax", .3)], stun: [h("relax"), h("relax")], meditate: [h("relax", -1.2), h("relax", -1.2)],
-  ko: [h("relax"), h("relax")], victory: [h("fist"), h("fist")], m_idle: [h("blade", 0, .2), GRIP], m_glide: [h("relax"), GRIP], m_swing: [GRIP, GRIP], m_raise: [h("claw", -.4, .3), GRIP], m_cast: [h("claw", .9, .8), GRIP], m_guard: [GRIP, GRIP],
+  ko: [h("relax"), h("relax")], victory: [h("fist"), h("fist")], proud: [h("fist"), h("relax", .2)], m_idle: [h("blade", 0, .2), GRIP], m_glide: [h("relax"), GRIP], m_swing: [GRIP, GRIP], m_raise: [h("claw", -.4, .3), GRIP], m_cast: [h("claw", .9, .8), GRIP], m_guard: [GRIP, GRIP],
 };
 /* Hand signs are placed in front of the chest instead of following the clip: where the wrist goes, where the fingers point and where the palm faces,
    each as [out to the hand's own side, forward, up]. Without a place the arm keeps the clip's pose and only the hand turns. */
@@ -217,8 +253,14 @@ const PRAY = [sign("flat", [.030, .25, -.15], UP, IN), sign("flat", [.030, .25, 
 const TIGER = [sign("tiger", [.030, .25, -.145], UP, IN), sign("tiger", [.030, .25, -.155], UP, IN)];
 const CROSS = [sign("sword", [.012, .24, -.14], [0, .05, 1], IN), sign("sword", [.125, .292, .0], [-1, 0, .10], BACK)];
 const PALM = [sign("flat", [.036, .25, -.13], UP, IN), sign("fist", [.115, .25, -.045], [-1, 0, .05], BACK)];
+HANDS.pray = PRAY;
 const SIGNS = [[PRAY, CROSS, TIGER], [PALM, PRAY, TIGER], [CROSS, PALM, TIGER]], BEAT = .2; // three signs in quick succession, then the last one is held
 HANDS.idle = [sign("ready", null, [-.22, .72, .62], [-.90, .10, -.30]), sign("fist", null, [-.42, .84, .30], [-.86, -.40, -.10])];
+HANDS.step = HANDS.stepb = HANDS.idle;
+for (const c of ["k_idle", "k_hit", "o_idle", "o_hit", "m_hit"]) HANDS[c] = [GRIP, GRIP];
+HANDS.d_idle = HANDS.d_hit = [LEFT, GRIP]; HANDS.f_idle = [h("relax", -.4), GRIP]; HANDS.f_hit = [h("blade", .3, .3), GRIP]; HANDS.s_idle = [h("blade", .5, .3), GRIP]; HANDS.s_hit = [h("open", .3, .2), GRIP]; HANDS.w_guard = HANDS.w_block = [h("flat", .8, .5), GRIP];
+// Where the second hand holds a long weapon, measured along it from the first, and during which movements
+const SECOND = { katana: -.125, odachi: -.20, staff: -.34, ringstaff: -.34 }, BOTH = new Set(["k_idle", "k_hit", "o_idle", "o_hit", "m_swing", "m_hit", "m_guard"]);
 HANDS.m_idle = [sign("blade", [.015, .22, -.17], [-.05, .16, 1], IN), GRIP];
 
 const T = { m: new THREE.Matrix4(), n: new THREE.Matrix4() }; for (const k of "abcdegsw") T[k] = new THREE.Vector3(); T.k = new THREE.Vector3(); for (const k of ["q", "p", "cq"]) T[k] = new THREE.Quaternion();
@@ -290,9 +332,23 @@ export class Hand {
     const y = T.a.copy(this.dir).normalize(), z = T.b.copy(this.palm); z.addScaledVector(y, -z.dot(y)).normalize(); T.q.setFromRotationMatrix(T.n.makeBasis(T.c.copy(y).cross(z), y, z)).premultiply(T.cq).multiply(this.fromBone);
     this.bone.quaternion.slerp(T.q.premultiply(T.p.setFromRotationMatrix(T.n.extractRotation(this.fore.matrixWorld)).invert()), this.w);
   }
-  aim(bone, from, to) {
+  /* Closes the left hand around the weapon the right hand carries: reach for the handle, then turn the knuckles along it. */
+  grab(staff, along, on, dt) {
+    this.gw = (this.gw || 0) + ((on ? 1 : 0) - (this.gw || 0)) * (1 - Math.exp(-dt * 18)); if (this.gw < .01) return; if (on) this.along = along;
+    this.arm.parent.updateWorldMatrix(true, false); staff.updateWorldMatrix(true, false); this.arm.updateWorldMatrix(false, true);
+    const H = T.g.set(0, this.along, 0).applyMatrix4(staff.matrixWorld), d = T.d.set(0, 1, 0).transformDirection(staff.matrixWorld), S = T.s.setFromMatrixPosition(this.arm.matrixWorld); T.cq.setFromRotationMatrix(T.n.extractRotation(this.chest.matrixWorld));
+    const elbow = T.c.set(.20, -.30, -.02).applyQuaternion(T.cq).add(S), y = T.k.copy(H).sub(elbow); y.addScaledVector(d, -y.dot(d)).normalize(); // fingers point away from the elbow
+    const palm = T.w.copy(d).cross(y).multiplyScalar(-this.sign).normalize(), q = T.q2 ||= new THREE.Quaternion(), M = T.n.makeBasis(T.a.copy(y).cross(palm), y, palm); q.setFromRotationMatrix(M).multiply(this.fromBone); const want = (T.q3 ||= new THREE.Quaternion()).copy(q);
+    const k = this.bone.getWorldScale(T.a).x, G = (T.v ||= new THREE.Vector3()).copy(H).sub(T.b.copy(this.hold).multiplyScalar(k).applyQuaternion(want)); // where the wrist has to be
+    const E = T.e.setFromMatrixPosition(this.fore.matrixWorld), W = T.w.setFromMatrixPosition(this.bone.matrixWorld), a = E.distanceTo(S), b = W.distanceTo(E), n = T.b.copy(G).sub(S), L = Math.min(n.length(), (a + b) * .995); n.normalize(); G.copy(S).addScaledVector(n, L);
+    const x = (a * a + L * L - b * b) / (2 * a * L), pole = T.c.set(.55 * this.sign, -.80, -.15).applyQuaternion(T.cq); pole.addScaledVector(n, -pole.dot(n)).normalize(); const K = T.k.copy(S).addScaledVector(n, a * x).addScaledVector(pole, a * Math.sqrt(Math.max(0, 1 - x * x)));
+    this.aim(this.arm, T.a.copy(E).sub(S), T.d.copy(K).sub(S), this.gw); this.arm.updateWorldMatrix(false, true);
+    E.setFromMatrixPosition(this.fore.matrixWorld); W.setFromMatrixPosition(this.bone.matrixWorld); this.aim(this.fore, T.a.copy(W).sub(E), T.d.copy(G).sub(E), this.gw); this.fore.updateWorldMatrix(true, false);
+    this.bone.quaternion.slerp(T.q.copy(want).premultiply(T.p.setFromRotationMatrix(T.n.extractRotation(this.fore.matrixWorld)).invert()), this.gw);
+  }
+  aim(bone, from, to, w = this.wAt) {
     T.q.setFromRotationMatrix(T.n.extractRotation(bone.matrixWorld)).premultiply(T.p.setFromUnitVectors(from.normalize(), to.normalize()));
-    bone.quaternion.slerp(T.q.premultiply(T.p.setFromRotationMatrix(T.n.extractRotation(bone.parent.matrixWorld)).invert()), this.wAt);
+    bone.quaternion.slerp(T.q.premultiply(T.p.setFromRotationMatrix(T.n.extractRotation(bone.parent.matrixWorld)).invert()), w);
   }
 }
 
@@ -340,7 +396,7 @@ const NAILTONE = new THREE.Color("#f0b0a4"), NAILTIP = new THREE.Color("#fff1e6"
 /* Dress a skeleton: returns { root, bones, held, worn, meshes }. rig is the scene of anims.glb. */
 export async function dress(rig, look, clone, mat) {
   const L = fullLook(look), names = partList(L);
-  const [geos, skin, strands] = await Promise.all([Promise.all(names.map(part)), picture("face_" + L.face), picture("strands")]);
+  const [geos, skin, strands] = await Promise.all([Promise.all(names.map(part)), painted(L), picture("strands")]);
   const root = clone(rig), bones = {}; let base = null;
   root.traverse(o => { if (o.isBone) bones[o.name] = o; if (o.isSkinnedMesh) base = o; });
   const sk = base.skeleton, face = geos[0], info = face.userData.head;
@@ -352,9 +408,9 @@ export async function dress(rig, look, clone, mat) {
   }
   const hands = { L: new Hand("L", bones, inv, info.joints), R: new Hand("R", bones, inv, info.joints) };
   const skeleton = new THREE.Skeleton(JOINTS.map(n => bones[n]), JOINTS.map(n => inv[n]));
-  const skinMat = surfaceMaterial({ scale: 9, map: skin, share: mat }), hairMat = surfaceMaterial({ map: strands, strands: true, share: mat });
+  const skinMat = surfaceMaterial({ scale: 9, map: skin, share: mat }), hairMat = surfaceMaterial({ map: strands, strands: true, share: mat }); if (skin.userData?.own) skinMat.addEventListener("dispose", () => skin.dispose());
   mat.userData.u.uTuck.value = { wanderer: .020, kimono: .046, crow: .046 }[L.outfit] || 0;
-  dye(mat, L); const held = [], worn = [], meshes = [], zones = new Set(geos[1].userData.head.skin || ["head", "neck", "hand"]); let head = null;
+  mat.userData.u.uAside.value = /_side$/.test(L.gear || "") ? 1 : 0; dye(mat, L); const held = [], worn = [], meshes = [], zones = new Set(geos[1].userData.head.skin || ["head", "neck", "hand"]); let head = null;
   geos.forEach((g0, i) => {
     let g = g0;
     if (i === 0) { // only the skin that shows
@@ -368,12 +424,13 @@ export async function dress(rig, look, clone, mat) {
   if (zones.has("hand")) { const m = new THREE.SkinnedMesh(nailGeometry(nails(geos[0], info.joints), L.skin), mat); m.name = "nails"; m.bind(skeleton, base.bindMatrix); m.frustumCulled = false; m.receiveShadow = true; base.parent.add(m); meshes.push(m); }
   base.removeFromParent();
   /* Call after the mixer: poses hands and fingers and keeps the face alive. */
-  let was = "", since = 0, turn = 0; const HEADS = new Set(["idle", "m_idle", "guard", "m_guard", "run", "meditate", "m_raise", "seal"]);
+  let was = "", since = 0, turn = 0; const HEADS = new Set(["idle", "m_idle", "guard", "m_guard", "run", "step", "stepb", "proud", "meditate", "m_raise", "seal", "k_idle", "o_idle", "d_idle", "f_idle", "s_idle", "w_guard"]);
   const live = (t, { shout = 0, asleep = false, clip = "idle", grip = false, dt = 1, gaze = null, pain = 0 } = {}) => {
     if (clip !== was) { was = clip; since = t; if (clip === "seal") turn++; }
     let pose = HANDS[clip] || HANDS.idle;
     if (clip === "seal" && !grip) { const run = SIGNS[turn % SIGNS.length], at = (t - since) / BEAT, i = Math.min(run.length - 1, Math.floor(at)), f = Math.min(1, (at - i) * 2.4); pose = run[i]; for (const p of pose) p.part = i ? .045 * Math.sin(Math.PI * f) : 0; } // the hands part a little between two signs
     hands.L.pose(grip && L.weapon === "daggers" ? LEFT : pose[0], dt); hands.R.pose(grip ? GRIP : pose[1], dt);
+    hands.L.grab(bones.staff, SECOND[L.weapon] || 0, grip && !!SECOND[L.weapon] && BOTH.has(clip), dt);
     if (head.morphTargetInfluences) { const k = (t * .27 + L.hair.length * .13) % 1, b = k < .035 ? Math.sin(k / .035 * Math.PI) : 0; head.morphTargetInfluences[0] = asleep ? 1 : Math.max(b, Math.min(.75, pain * 1.3)); head.morphTargetInfluences[1] = Math.max(shout, pain * .55); }
     turnHead(t, asleep ? null : gaze, HEADS.has(clip) ? 1 : 0, dt);
   };
@@ -398,5 +455,8 @@ export async function dress(rig, look, clone, mat) {
     const I = g.index.array, z = info.zones.hand, end = z ? z[0] + z[1] : I.length; for (let i = z ? z[0] : 0; i < end; i += 3) { const t = [I[i], I[i + 1], I[i + 2]]; if (t.every(big)) out.push(...t.map(at)); }
     H.joints.forEach((j, i) => j.b.quaternion.copy(keep[i])); H.bone.quaternion.copy(own); root.updateMatrixWorld(true); return out;
   };
-  return { root, bones, held, worn, meshes, look: L, live, undo, fist, head, hands, mats: [mat, skinMat, hairMat] };
+  const EDGE = { katana: [[.11, 0], [.79, 0]], odachi: [[.15, 0], [1.17, 0]], daggers: [[.07, 0], [.34, 0]], fan: [[.10, 0], [.50, 0]], scythe: [[.80, .06], [.60, .53]], staff: [[.45, 0], [1.00, 0]], ringstaff: [[.45, 0], [1.10, 0]] }[L.weapon] || [[.1, 0], [.8, 0]];
+  const grip0 = new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(inv.staff).invert()), edges = [{ bone: bones.staff, ends: EDGE.map(([f, u]) => new THREE.Vector3(0, -u, f).add(grip0).applyMatrix4(inv.staff)) }];
+  if (L.weapon === "daggers") { const d = new THREE.Vector3(0, 0, -1).transformDirection(inv.handL); edges.push({ bone: bones.handL, ends: EDGE.map(([f]) => hands.L.hold.clone().addScaledVector(d, f)) }); }
+  return { edges, root, bones, held, worn, meshes, look: L, live, undo, fist, head, hands, mats: [mat, skinMat, hairMat] };
 }

@@ -26,7 +26,7 @@ func testArena(t *testing.T) (*arena, chan settled) {
 		out <- settled{mode, winner, ranked, seats}
 		return nil
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	a.turn, a.anim, a.bot = 20*time.Millisecond, 0, time.Millisecond
+	a.turn, a.anim, a.bot, a.fill = 20*time.Millisecond, 0, time.Millisecond, time.Hour
 	t.Cleanup(a.close)
 	return a, out
 }
@@ -163,6 +163,28 @@ func TestLeavingForfeits(t *testing.T) {
 	a.locked(func() {
 		if len(a.rooms) != 0 || len(a.where) != 0 {
 			t.Fatalf("room not cleaned up: %d rooms, %d players", len(a.rooms), len(a.where))
+		}
+	})
+}
+
+func TestBotsTakeTheFreeSeats(t *testing.T) {
+	a, out := testArena(t)
+	a.fill = 10 * time.Millisecond
+	a.locked(func() {
+		r, err := a.quick("2v2", testSeat(1))
+		if err != nil || r.view(1).FillIn == 0 {
+			t.Fatalf("a public room should say when bots come: %v", err)
+		}
+		if p, _ := a.create("1v1", true, testSeat(2)); p.view(2).FillIn != 0 {
+			t.Fatal("a private room waits for friends")
+		}
+	})
+	if s := wait(t, out); s.ranked || len(s.seats) != 4 || s.seats[0].PlayerID != 1 {
+		t.Fatalf("settled %+v", s)
+	}
+	a.locked(func() {
+		if r := a.where[2]; r == nil || r.state != "lobby" {
+			t.Fatal("the private room should still be waiting")
 		}
 	})
 }

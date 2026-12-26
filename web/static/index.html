@@ -27,6 +27,8 @@
 <!-- Auth -->
 <section id="authView" class="auth">
   <h1>Koda<small>Path of the Storm</small></h1>
+  <div class="play"><button class="primary big" id="playNow" type="button">Play now</button><p id="playHint"></p></div>
+  <details id="account" class="account"><summary>I have an account, or want one</summary>
   <form class="card" id="authForm" novalidate>
     <div class="seg" role="tablist">
       <button type="button" role="tab" id="modeLogin" aria-selected="true">Log in</button>
@@ -39,7 +41,7 @@
     <p class="dim" id="authHint"></p>
     <p class="error" id="authError" role="alert"></p>
     <button class="primary big" id="authSubmit" type="submit">Log in</button>
-  </form>
+  </form></details>
 </section>
 
 <!-- Hub -->
@@ -48,18 +50,20 @@
     <div class="who"><span class="lv" id="meLevel" title="Level">1</span><div><b id="meName"></b><span class="bar xp"><i id="meXp"></i></span></div></div>
     <div class="purse"><span class="cash ryo" title="Ryo"><i></i><b id="meRyo">0</b></span><span class="cash tokens" title="Tokens"><i></i><b id="meTokens">0</b></span></div>
     <details class="menu"><summary aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary><div class="card">
-      <button type="button" id="mute">Sound on</button><button type="button" id="gfx">Graphics</button><button type="button" id="logout">Log out</button>
+      <button type="button" id="mute">Sound on</button><button type="button" id="gfx">Graphics</button><button type="button" id="saveMe" hidden>Save my fighter</button><button type="button" id="logout">Log out</button>
     </div></details>
   </header>
   <nav class="rail" role="tablist">
     <button role="tab" data-tab="fight" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11M20 4L9 15M4 20l4-4M20 20l-4-4M6 14l4 4M18 14l-4 4"/></svg><span>Fight</span></button>
     <button role="tab" data-tab="techniques" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2.5-7 1.5 1 2.5 2 3 3.5C12.5 8.5 12.5 6 12 3z"/></svg><span>Techniques</span></button>
+    <button role="tab" data-tab="training" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 6.6-3.4 10.6H6.4L3 9.6zM12 8.5l4 3-1.5 4.7h-5L8 11.5z"/></svg><span>Training</span></button>
     <button role="tab" data-tab="wardrobe" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4l4 4 4-4 5 3-2 5-3-1v9H8v-9l-3 1-2-5zM12 8v12"/></svg><span>Wardrobe</span></button>
     <button role="tab" data-tab="rewards" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4zM3 6.5h18V10H3zM12 6.5V20M12 6.5C10 2 5.5 3 7 6.5M12 6.5C14 2 18.5 3 17 6.5"/></svg><span>Rewards</span></button>
     <button role="tab" data-tab="ranking" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V12h5v8M9 20V5h6v15M15 20V9h5v11M2 20h20"/></svg><span>Ranking</span></button>
   </nav>
   <main class="panel" id="panel"></main>
   <aside class="detail" id="detail" hidden></aside>
+  <aside class="tray" id="tray" hidden></aside>
 </section>
 
 <!-- Battle -->
@@ -67,6 +71,7 @@
   <header class="hud"><div class="side" id="hudL"></div><div class="vs"><b id="turnNo"></b><span id="clock"></span></div><div class="side foe" id="hudR"></div></header>
   <div class="tools"><button type="button" id="logBtn" aria-expanded="false">Log</button><button type="button" id="autoBtn" aria-expanded="false">Autoplay</button><button type="button" id="muteB">Sound on</button><button type="button" id="forfeitBtn">Give up</button></div>
   <div class="tip card" id="tip" hidden></div>
+  <div class="coach card" id="coach" role="status" aria-live="polite" hidden></div>
   <footer class="deck" id="deck">
     <p class="prompt" id="prompt" role="status" aria-live="polite"></p>
     <div class="moves" id="moves"></div>
@@ -83,5 +88,12 @@
     <div class="row"><button class="primary big" id="endBack" type="button">Continue</button><button class="soft big" id="endAgain" type="button">Fight again</button></div>
   </div></div>
 </section>
+
+<dialog class="card keeper" id="keepDialog"><form id="keepForm" novalidate>
+  <h2>Keep this fighter</h2><p class="dim">Everything you earned stays. With a name and a password you can play on any device.</p>
+  <label for="keepName">Name</label><input id="keepName" autocomplete="username" autocapitalize="off" spellcheck="false" minlength="3" maxlength="20" required>
+  <label for="keepPass">Password, 8 or more characters</label><input id="keepPass" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+  <p class="error" id="keepError" role="alert"></p><div class="row"><button class="primary big" id="keepGo" type="submit">Save</button><button class="soft big" id="keepLater" type="button">Later</button></div>
+</form></dialog>
 </body>
 </html>

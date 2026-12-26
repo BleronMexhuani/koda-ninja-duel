@@ -126,6 +126,7 @@ type Player struct {
 	Rating     int       `json:"rating"`
 	DuelWins   int       `json:"duelWins"`
 	DuelLosses int       `json:"duelLosses"`
+	Guest      bool      `json:"guest,omitempty"` // no name or password yet
 	hash       string
 }
 
@@ -137,12 +138,28 @@ func (p *Player) derive() {
 // PasswordHash exposes the stored hash for login checks.
 func (p *Player) PasswordHash() string { return p.hash }
 
-// CreatePlayer inserts a player with starting ryo and the starter techniques equipped.
-func (s *Store) CreatePlayer(ctx context.Context, username, hash string) (*Player, error) {
+// NameGuest gives a guest a real name and password. Everything they earned stays.
+func (s *Store) NameGuest(ctx context.Context, playerID int64, username, hash string) (*Player, error) {
+	res, err := s.DB.ExecContext(ctx, `UPDATE players SET username = $2, password_hash = $3, guest = FALSE WHERE id = $1 AND guest`, playerID, username, hash)
+	if pqErr, ok := err.(*pq.Error); ok && pqErr.Code == "23505" {
+		return nil, ErrUsernameTaken
+	}
+	if err != nil {
+		return nil, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, ErrNotFound
+	}
+	return s.PlayerByID(ctx, playerID)
+}
+
+// CreatePlayer inserts a player with starting ryo and the starter techniques
+// equipped. A guest has no password, so nobody can log in as one.
+func (s *Store) CreatePlayer(ctx context.Context, username, hash string, guest bool) (*Player, error) {
 	var id int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, `INSERT INTO players (username, password_hash, ryo) VALUES ($1, $2, $3) RETURNING id`,
-			username, hash, game.StartingRyo).Scan(&id)
+		err := tx.QueryRowContext(ctx, `INSERT INTO players (username, password_hash, ryo, guest) VALUES ($1, $2, $3, $4) RETURNING id`,
+			username, hash, game.StartingRyo, guest).Scan(&id)
 		if pqErr, ok := err.(*pq.Error); ok && pqErr.Code == "23505" {
 			return ErrUsernameTaken
 		}
@@ -163,12 +180,12 @@ func (s *Store) CreatePlayer(ctx context.Context, username, hash string) (*Playe
 	return s.PlayerByID(ctx, id)
 }
 
-const playerCols = `players.id, username, password_hash, ryo, tokens, xp, wins, losses, look, rating, duel_wins, duel_losses`
+const playerCols = `players.id, username, password_hash, ryo, tokens, xp, wins, losses, look, rating, duel_wins, duel_losses, guest`
 
 func scanPlayer(row interface{ Scan(...any) error }) (*Player, error) {
 	p := &Player{Look: game.DefaultLook}
 	var look []byte
-	if err := row.Scan(&p.ID, &p.Username, &p.hash, &p.Ryo, &p.Tokens, &p.XP, &p.Wins, &p.Losses, &look, &p.Rating, &p.DuelWins, &p.DuelLosses); err != nil {
+	if err := row.Scan(&p.ID, &p.Username, &p.hash, &p.Ryo, &p.Tokens, &p.XP, &p.Wins, &p.Losses, &look, &p.Rating, &p.DuelWins, &p.DuelLosses, &p.Guest); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -206,9 +223,14 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash []byte) error {
 	return err
 }
 
-// PurgeSessions removes expired sessions.
+// PurgeSessions removes expired sessions, and guests nobody can return to: a
+// guest without a session has no way back in.
 func (s *Store) PurgeSessions(ctx context.Context) error {
-	_, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= now()`)
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= now()`); err != nil {
+		return err
+	}
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM players p WHERE p.guest AND p.created_at < now() - interval '1 day'
+		AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.player_id = p.id)`)
 	return err
 }
 
@@ -540,7 +562,7 @@ type LeaderRow struct {
 func (s *Store) Leaderboard(ctx context.Context, limit int) ([]LeaderRow, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT p.username, p.xp, p.wins, p.rating, p.duel_wins, COALESCE((p.progress->>'paid')::int, 0),
 			(SELECT count(*) FROM mission_progress mp WHERE mp.player_id = p.id AND mp.clears > 0)
-		FROM players p ORDER BY p.rating DESC, p.xp DESC, p.wins DESC, p.id LIMIT $1`, limit)
+		FROM players p WHERE NOT p.guest ORDER BY p.rating DESC, p.xp DESC, p.wins DESC, p.id LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
 	}

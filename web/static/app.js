@@ -1,22 +1,31 @@
 // Starts the game: loading, signing in, and the settings menu.
 import "./engine.js";
-import { $, api, fail, show, S } from "./ui.js";
-import { enterHub, loadMe, wire } from "./hub.js";
+import { $, api, fail, show, toast, S } from "./ui.js";
+import { enterHub, loadMe, refresh, wire } from "./hub.js";
 import { startMission, resumeMission, enterRoom, leaveLobby, openStream } from "./battle.js";
 const Engine = window.KodaEngine, HERO = { face: "calm", hair: "spiky", outfit: "crow", back: "scarf", weapon: "katana", skin: "sand", hairC: "#15131a", eyes: "#c0161a", a: "#1a1b22", b: "#8f1f2c", t: "#b9a26a" };
 wire({ mission: startMission, resume: resumeMission, room: enterRoom, leave: leaveLobby });
 Engine.mount($("stage")); Engine.start();
 
 /* ---------- signing in ---------- */
-let fresh = false;
+let fresh = false; const invited = () => (location.hash.match(/^#join=([a-z0-9]{4,8})$/i) || [])[1]?.toUpperCase();
 function mode(isNew) { fresh = isNew; $("modeLogin").setAttribute("aria-selected", !isNew); $("modeRegister").setAttribute("aria-selected", isNew); $("authSubmit").textContent = isNew ? "Create my ninja" : "Log in"; $("authHint").textContent = isNew ? "Choose a name with 3 to 20 letters or numbers, and a password with 8 or more characters." : ""; $("password").autocomplete = isNew ? "new-password" : "current-password"; $("authError").textContent = ""; }
 $("modeLogin").addEventListener("click", () => mode(false)); $("modeRegister").addEventListener("click", () => mode(true));
-function showAuth() { S.me = S.fight = S.room = null; mode(false); show("auth"); const tall = innerHeight > innerWidth; Engine.setInset(tall ? { bottom: innerHeight * .5 } : { left: innerWidth * .34 }); Engine.showcase(HERO, { theme: "dusk" }); }
+function showAuth() { S.me = S.fight = S.room = null; mode(false); const code = invited(); $("playNow").textContent = code ? "Join the duel" : "Play now"; $("playHint").textContent = code ? `A friend is waiting for you in room ${code}. No account needed.` : "No account needed. You can save your fighter later."; $("account").open = false; show("auth"); const tall = innerHeight > innerWidth; Engine.setInset(tall ? { bottom: innerHeight * .5 } : { left: innerWidth * .34 }); Engine.showcase(HERO, { theme: "dusk" }); }
 $("authForm").addEventListener("submit", async e => {
   e.preventDefault(); $("authError").textContent = ""; $("authSubmit").disabled = true;
-  try { await api("POST", fresh ? "/api/auth/register" : "/api/auth/login", { username: $("username").value.trim(), password: $("password").value }); $("password").value = ""; await begin(); } catch (x) { $("authError").textContent = x.message; } finally { $("authSubmit").disabled = false; }
+  try { await api("POST", fresh ? "/api/auth/register" : "/api/auth/login", { username: $("username").value.trim(), password: $("password").value }); $("password").value = ""; await begin(fresh); } catch (x) { $("authError").textContent = x.message; } finally { $("authSubmit").disabled = false; }
 });
-$("logout").addEventListener("click", async () => { try { await api("POST", "/api/auth/logout"); document.querySelector(".menu").open = false; showAuth(); } catch (e) { fail(e); } });
+$("playNow").addEventListener("click", async () => { $("authError").textContent = ""; $("playNow").disabled = true; try { await api("POST", "/api/auth/guest"); await begin(true); } catch (x) { $("account").open = true; $("authError").textContent = x.message; } finally { $("playNow").disabled = false; } });
+$("saveMe").addEventListener("click", () => { document.querySelector(".menu").open = false; $("keepError").textContent = ""; $("keepDialog").showModal(); }); $("keepLater").addEventListener("click", () => $("keepDialog").close());
+$("keepForm").addEventListener("submit", async e => {
+  e.preventDefault(); $("keepError").textContent = ""; $("keepGo").disabled = true;
+  try { await api("POST", "/api/auth/keep", { username: $("keepName").value.trim(), password: $("keepPass").value }); $("keepPass").value = ""; $("keepDialog").close(); await refresh(); toast(`Saved. Your name is ${S.me.player.username}.`); } catch (x) { $("keepError").textContent = x.message; } finally { $("keepGo").disabled = false; }
+});
+$("logout").addEventListener("click", async () => {
+  if (S.me?.player.guest) { document.querySelector(".menu").open = false; $("keepError").textContent = "If you log out as a guest, this fighter is gone. Save it first."; $("keepDialog").showModal(); return; }
+  try { await api("POST", "/api/auth/logout"); document.querySelector(".menu").open = false; showAuth(); } catch (e) { fail(e); }
+});
 
 /* ---------- settings ---------- */
 const NAMES = ["Lowest", "Low", "High", "Highest"], store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
@@ -26,7 +35,11 @@ $("gfx").addEventListener("click", () => { Engine.setQuality((Engine.quality + 1
 document.addEventListener("pointerdown", e => { const m = document.querySelector(".menu"); if (m.open && !m.contains(e.target)) m.open = false; });
 
 /* ---------- start ---------- */
-async function begin() { await loadMe(); await enterHub(location.hash.slice(1) || "fight"); Engine.preload(); if (S.me.inRoom) openStream(); }
+async function begin(newcomer) {
+  const code = invited(); await loadMe(); if (code) history.replaceState(null, "", "#fight"); await enterHub(location.hash.slice(1) || "fight"); Engine.preload(); if (S.me.inRoom) { openStream(); return; }
+  if (code) await enterRoom({ code }); else if (newcomer) { const m = S.me.missions.find(x => x.id === "lesson" && !x.clears); if (m) await startMission(m); }
+}
+addEventListener("hashchange", () => { const code = invited(); if (!code || !S.me || S.fight || S.room) return; history.replaceState(null, "", "#fight"); enterRoom({ code }); });
 (async () => {
   const q = store.get("koda-gfx"); if (q !== null && !location.search.includes("q=")) Engine.setQuality(+q); labels();
   try { await Engine.load(p => { $("bootBar").style.width = Math.round(p * 100) + "%"; }); } catch (e) { console.error(e); $("bootMsg").textContent = "The game could not be loaded. Check your connection and reload the page."; return; }

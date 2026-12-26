@@ -66,6 +66,20 @@ func (s *Store) Claim(ctx context.Context, playerID int64, kind, id string) (ryo
 	return ryo, tokens, err
 }
 
+// Train stores how a player splits their nature points.
+func (s *Store) Train(ctx context.Context, p *Player, split map[string]int) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		rec, err := lockRecord(ctx, tx, p.ID)
+		if err != nil {
+			return err
+		}
+		if err := rec.Train(p.Level, split); err != nil {
+			return err
+		}
+		return saveRecord(ctx, tx, p.ID, rec)
+	})
+}
+
 // Items returns the wardrobe pieces a player has bought.
 func (s *Store) Items(ctx context.Context, playerID int64) (map[string]bool, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT item_id FROM player_items WHERE player_id = $1`, playerID)

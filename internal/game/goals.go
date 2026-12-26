@@ -133,7 +133,8 @@ type Progress struct {
 	Streak  int             `json:"streak"`
 	Floor   int             `json:"floor"` // tower floors cleared in this climb
 	TowerHP int             `json:"towerHp"`
-	Paid    int             `json:"paid"` // highest floor that has paid its first-time reward
+	Paid    int             `json:"paid"`            // highest floor that has paid its first-time reward
+	Paths   map[string]int  `json:"paths,omitempty"` // nature training
 }
 
 // Today turns a time into the key a day is stored under.

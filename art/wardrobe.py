@@ -259,7 +259,321 @@ def gear_kabuto():
     return m
 
 
-GEAR = {"headband": gear_headband, "halfmask": gear_halfmask, "oni": gear_oni, "fox": gear_fox, "crow": gear_crow, "straw": gear_straw, "hood": gear_hood, "kabuto": gear_kabuto}
+# ---------- porcelain animal masks: a shell over the face, painted by hand ----------
+def G2(x, z, cx, cz, sx, sz):
+    return math.exp(-((x - cx) / sx) ** 2 - ((z - cz) / sz) ** 2)
+
+
+_PROFILE = {}
+
+
+def skull_at(a, z):
+    """How far the face reaches from the head's axis, at angle a and height z."""
+    k = a / .02; i = math.floor(k); f = k - i
+    def col(i):
+        if i not in _PROFILE:
+            out = [0.0] * 121; last = None  # heights from -1.4 to 1.0
+            for j in range(181):
+                b, _ = scalp(i * .02, .05 + 2.95 * j / 180); q = b - HC; h, r = q.z / HR[2], math.hypot(q.x, q.y)
+                if last:
+                    lo, hi = sorted((h, last[0]))
+                    for n in range(max(0, math.ceil((lo + 1.4) * 50)), min(120, math.floor((hi + 1.4) * 50)) + 1):
+                        t = ((n / 50 - 1.4) - last[0]) / ((h - last[0]) or 1e-9); out[n] = max(out[n], lerp(last[1], r, t))
+                last = (h, r)
+            _PROFILE[i] = out
+        return _PROFILE[i]
+    t = max(0, min(119.999, (z + 1.4) * 50)); n = int(t); g = lambda c: lerp(c[n], c[n + 1], t - n)
+    return lerp(g(col(i)), g(col(i + 1)), f)
+
+
+class Mask:
+    """x and z are in head radii (x: -1..1 across, z: -1 chin .. 1 crown); relief(x, z) pushes the face outward in millimetres."""
+    TOP, BOT, WIDE = .60, -1.13, 1.30
+
+    def __init__(self, relief, eyes=(.40, -.060, .150, .062, .30), base="P#f1ebe0", paint="T", top=None, bot=None):
+        self.m, self.relief, self.e, self.base, self.paint = Mesh(), relief, eyes, base, paint
+        self.top, self.bot = top or self.TOP, bot or self.BOT
+
+    def at(self, a, z, lift=0.0):
+        """a: angle around the head, z: height; returns the point on the outer surface and its normal."""
+        def q(a, z):
+            sx, cx = math.sin(a), math.cos(a); jaw = smooth((-.30 - z) / .85); ex, ey = lerp(.0800, .0590, jaw), lerp(.1060, .1020, jaw) * (1 - .13 * smooth((z - .05) / .75))   # an even oval, narrower at the chin
+            rs, re = skull_at(a, max(z, -1.02)) * (1 - .16 * smooth((-1.0 - z) / .16)) + .0045, 1 / math.sqrt((sx / ex) ** 2 + (cx / ey) ** 2); d = rs - re; r = re + (d + math.sqrt(d * d + 1.4e-5)) / 2
+            x = math.sin(a); r += self.relief(x, z) * .001 * max(0, math.cos(a * .8)) + self.socket(x, z)
+            return HC + V(sx * r, cx * r, z * HR[2])
+        p = q(a, z); du, dv = q(a + .02, z) - q(a - .02, z), q(a, z + .02) - q(a, z - .02); n = dv.cross(du).normalized()
+        n = n if n.dot(p - HC) > 0 else -n
+        return p + n * lift, n
+
+    def socket(self, x, z):
+        cx, cz, w, h, tilt = self.e; u = (abs(x) - cx) / w; v = (z - cz - (abs(x) - cx) * tilt) / h; d = math.hypot(u, v)
+        return .0016 * math.exp(-((d - 1.35) / .35) ** 2) - .0034 * smooth((1.35 - d) / .6)
+
+    def shell(self, n=68, k=54):
+        rows, back, m = [], [], self.m
+        for j in range(k + 1):
+            z = lerp(self.bot, self.top, j / k); t = j / k
+            half = self.WIDE * math.sqrt(max(.02, 1 - (max(0, .40 - t) / .408) ** 2.1)) * math.sqrt(max(.05, 1 - (max(0, t - .74) / .285) ** 2.4))
+            A = [half * math.sin(PI / 2 * (2 * i / n - 1) * .999) * .5 + half * (2 * i / n - 1) * .5 for i in range(n + 1)]
+            rows.append([m.vert(self.at(a, z)[0], "head") for a in A]); back.append([m.vert(self.at(a, z, -.0036)[0], "head") for a in A])
+        for a, b in zip(rows, rows[1:]):
+            for i in range(n):
+                m.face((a[i], a[i + 1], b[i + 1], b[i]), self.base)
+        for a, b in zip(back, back[1:]):
+            for i in range(n):
+                m.face((b[i], b[i + 1], a[i + 1], a[i]), "C#1a1614")
+        rim = [r[0] for r in rows] + rows[-1][1:] + [r[-1] for r in reversed(rows[:-1])] + list(reversed(rows[0][1:-1]))
+        rin = [r[0] for r in back] + back[-1][1:] + [r[-1] for r in reversed(back[:-1])] + list(reversed(back[0][1:-1]))
+        for i in range(len(rim)):
+            j = (i + 1) % len(rim); m.face((rim[j], rim[i], rin[i], rin[j]), self.base)
+        return self
+
+    def ang(self, x):
+        return math.asin(max(-.98, min(.98, x)))
+
+    def stroke(self, pts, w, col=None, n=12, both=True, taper=1.0):
+        """A brush stroke through pts (x, z): thick in the middle, thin where the brush lifts."""
+        col = col or self.paint
+        for q in ((1, -1) if both else (1,)):
+            row = []
+            for i in range(n + 1):
+                t = i / n * (len(pts) - 1); k = min(int(t), len(pts) - 2); f = t - k; P0, P1, P2, P3 = pts[max(0, k - 1)], pts[k], pts[k + 1], pts[min(len(pts) - 1, k + 2)]
+                x, z = [.5 * (2 * P1[c] + (P2[c] - P0[c]) * f + (2 * P0[c] - 5 * P1[c] + 4 * P2[c] - P3[c]) * f * f + (3 * P1[c] - P0[c] - 3 * P2[c] + P3[c]) * f ** 3) for c in (0, 1)]
+                p, nn = self.at(self.ang(q * x), z, .0006); u = i / n; row.append((p, nn, max(.0006, w * lerp(1, math.sin(PI * min(1, u * .86 + .10)) ** .7, taper))))
+            self.m.strip(row, w, "head", col, thick=.0007)
+        return self
+
+    def dot(self, x, z, r, col=None, both=True, squash=1.0):
+        for q in ((1, -1) if both else (1,)):
+            p, nn = self.at(self.ang(q * x), z, .0002); s = nn.cross(V(0, 0, 1)).normalized(); u = s.cross(nn); c = self.m.vert(p + nn * .0010, "head")
+            ring = [self.m.vert(p + s * r * math.cos(b) + u * r * squash * math.sin(b) + nn * .0004, "head") for b in [math.tau * i / 16 for i in range(16)]]
+            for i in range(16):
+                self.m.face((c, ring[i], ring[(i + 1) % 16]), col or self.paint)
+        return self
+
+    def eyes(self, shape="almond", glow=None):
+        cx, cz, w, h, tilt = self.e
+        for q in (1, -1):
+            pts = []
+            for i in range(28):
+                b = math.tau * i / 28; u, v = math.cos(b), math.sin(b)
+                if shape == "almond":
+                    v *= (1 - .55 * abs(u) ** 1.5) * (1.0 if v > 0 else .80); v += .20 * u
+                elif shape == "round":
+                    pass
+                elif shape == "slit":
+                    v *= .55 * (1 - .8 * u * u)
+                pts.append((cx + u * w * .92, cz + v * h * .95 + u * w * tilt))
+            def lay(pts, lift, col):
+                c = self.at(self.ang(q * cx), cz, lift)[0]; mid = self.m.vert(c, "head"); ring = [self.m.vert(self.at(self.ang(q * x), z, lift)[0], "head") for x, z in pts]
+                for i in range(len(ring)):
+                    self.m.face((mid, ring[i], ring[(i + 1) % len(ring)]), col)
+            lay(pts, .0009, "W#030303")
+            if glow:
+                lay([(cx + math.cos(b) * w * .30, cz + math.sin(b) * h * .55) for b in [math.tau * i / 16 for i in range(16)]], .0014, glow)
+        return self
+
+    def ear(self, x, z, dx, dz, dy, w, inner=None, thick=.40, col=None):
+        for q in (1, -1):
+            b, nn = self.at(self.ang(q * x), z, -.006); t = b + V(q * dx, dy, dz)
+            self.m.spike(b, t, w, "head", col or self.base, thick=thick, n=14, segs=9, hint=V(1, 0, 0))
+            if inner:
+                self.m.spike(b.lerp(t, .10) + V(0, .0055, 0), b.lerp(t, .80) + V(0, .0035, 0), w * .62, "head", inner, thick=.26, n=12, segs=7, hint=V(1, 0, 0))
+        return self
+
+    def cord(self):
+        a = len(self.m.v)
+        self.m.loft([(P(0, -.02, u), HR[0] * r, HR[1] * r, "head") for u, r in ((.045, 1.03), (.055, 1.075), (.105, 1.075), (.115, 1.03))], "T:.8", n=40, caps=(False, False)); self.m.cord = set(range(a, len(self.m.v)))
+        for q in (1, -1):
+            self.m.ball(self.at(q * 1.17, .08)[0], (.0045, .0045, .0045), "head", "M#b99b5a", n=10, m=7)
+        return self
+
+
+def mask_cat():
+    k = Mask(lambda x, z: 13 * G2(x, z, 0, -.40, .22, .15) + 7 * G2(abs(x), z, .15, -.47, .14, .11) + 3 * G2(abs(x), z, .62, -.24, .22, .20) + 4 * G2(abs(x), z, .34, .16, .24, .08), eyes=(.41, -.060, .165, .078, .42)).shell()
+    k.eyes(); k.ear(.60, .50, .014, .070, .004, .031, "T"); k.cord(); k.dot(0, -.33, .0062, "C#141012", False, .75)
+    for i in range(3):
+        k.stroke([(.40, -.36 - i * .095), (.60, -.34 - i * .11), (.86, -.27 - i * .13)], .0066)
+    k.stroke([(.18, .10), (.38, .20), (.62, .30), (.80, .28)], .0110).stroke([(.0, .54), (.01, .36), (0, .16)], .0110, both=False).stroke([(.17, .52), (.15, .40), (.10, .28)], .0080)
+    return k.stroke([(0, -.42), (.07, -.52), (.17, -.52)], .0034, "C#1c1214").stroke([(.24, -.13), (.42, -.17), (.60, -.09)], .0040, "C#1c1214")
+
+
+def mask_fox():
+    k = Mask(lambda x, z: 33 * G2(x, z, 0, -.40, .19, .155) + 9 * G2(x, z, 0, -.16, .16, .16) + 3 * G2(abs(x), z, .60, -.16, .20, .16) + 4 * G2(abs(x), z, .32, .15, .22, .08) - 5 * G2(abs(x), z, .50, -.62, .22, .22), eyes=(.41, -.045, .175, .058, .62)).shell(72, 58)
+    k.eyes("slit"); k.ear(.52, .50, .020, .092, .002, .033, "T"); k.cord(); k.dot(0, -.335, .0068, "C#141012", False, .75)
+    for i in range(3):
+        k.stroke([(.38, -.30 - i * .105), (.60, -.26 - i * .125), (.88, -.16 - i * .15)], .0068 - i * .0006)
+    k.stroke([(.16, .06), (.36, .15), (.60, .31), (.74, .46)], .0125).stroke([(.24, -.14), (.44, -.13), (.66, .06), (.78, .15)], .0062)
+    k.stroke([(0, .55), (.055, .42), (0, .28)], .0080, both=False).stroke([(0, .55), (-.055, .42), (0, .28)], .0080, both=False)
+    return k.stroke([(0, -.46), (.10, -.60), (.26, -.56), (.34, -.47)], .0050, "T")
+
+
+def mask_wolf():
+    k = Mask(lambda x, z: 27 * G2(x, z, 0, -.42, .25, .17) + 8 * G2(x, z, 0, -.14, .18, .18) + 5 * G2(abs(x), z, .34, .14, .24, .09) + 4 * G2(abs(x), z, .66, -.20, .18, .22), eyes=(.42, -.050, .150, .056, .50), base="P#dfe1e4").shell(72, 58)
+    k.eyes(); k.ear(.58, .50, .018, .068, -.004, .034, "C#3b3f48"); k.cord(); k.dot(0, -.33, .0088, "C#111013", False, .8)
+    k.stroke([(.12, .02), (.32, .12), (.56, .24), (.78, .24)], .0150, "C#3b3f48").stroke([(0, .58), (0, .38), (0, .02)], .0150, "C#3b3f48", both=False).stroke([(.24, .56), (.22, .42), (.16, .30)], .0090, "C#3b3f48")
+    k.stroke([(.42, -.17), (.44, -.42), (.38, -.78)], .0110).stroke([(.66, -.12), (.70, -.34), (.60, -.60)], .0080)
+    k.stroke([(0, -.44), (.10, -.60), (.30, -.62), (.42, -.50)], .0040, "C#141012")
+    for q in (1, -1):
+        for x, z in ((.13, -.605), (.28, -.62)):
+            p, n = k.at(k.ang(q * x), z, .0006); k.m.spike(p, p + n * .004 + V(0, 0, -.0125), .0042, "head", "P#fbf6ea", thick=.8, n=8)
+    return k
+
+
+def mask_bear():
+    k = Mask(lambda x, z: 21 * G2(x, z, 0, -.44, .29, .20) + 5 * G2(abs(x), z, .36, .15, .26, .10) + 5 * G2(abs(x), z, .66, -.30, .22, .25), eyes=(.39, -.040, .110, .072, .20)).shell()
+    k.eyes("round"); k.cord(); k.dot(0, -.33, .0110, "C#171214", False, .72)
+    for q in (1, -1):
+        c = k.at(q * .82, .55, .004)[0] + V(q * .004, -.004, .016); k.m.ball(c, (.027, .013, .026), "head", "P#f1ebe0", n=22, m=14); k.m.ball(c + V(0, .0075, -.001), (.017, .009, .016), "head", "T", n=18, m=12)
+    k.stroke([(.40, .24), (.24, .10), (.20, -.10), (.34, -.24), (.56, -.20), (.66, -.02), (.58, .16), (.40, .24)], .0100, n=30, taper=0).stroke([(0, .58), (0, .44), (0, .28)], .0180, both=False)
+    k.stroke([(.52, -.42), (.66, -.48), (.80, -.46)], .0090).stroke([(.48, -.58), (.60, -.66), (.70, -.66)], .0080)
+    return k.stroke([(0, -.44), (0, -.55), (.14, -.66), (.26, -.62)], .0040, "C#1c1214")
+
+
+def mask_hawk():
+    k = Mask(lambda x, z: (52 * G2(x, z, 0, -.32, .135, .17) + 14 * G2(x, z, 0, -.08, .17, .16)) * (1 if z > -.52 else .6) + 7 * G2(abs(x), z, .34, .12, .26, .085) - 4 * G2(abs(x), z, .45, -.60, .25, .20), eyes=(.42, -.070, .145, .066, .55)).shell(76, 60)
+    k.eyes(glow="G#ffb23c"); k.cord()
+    p, n = k.at(0, -.36, -.003); k.m.spike(p + V(0, -.010, .010), p + V(0, .014, -.040), .0135, "head", "C#1c1a1e", bend=V(0, .012, .004), thick=.9, n=14, segs=10)
+    k.stroke([(.10, .06), (.32, .13), (.60, .30), (.86, .34)], .0140).stroke([(.46, -.18), (.52, -.40), (.44, -.72)], .0100, "C#2a2730").stroke([(.62, -.10), (.74, -.30), (.70, -.50)], .0070, "C#2a2730")
+    k.stroke([(0, .56), (0, .36), (0, .14)], .0085, both=False).stroke([(.13, .54), (.12, .42), (.08, .28)], .0070)
+    for q in (1, -1):  # a crest of feathers
+        for i in range(5):
+            b = k.at(q * (.10 + .20 * i), .55 - .02 * i, -.002)[0]; k.m.spike(b, b + V(q * (.006 + .012 * i), -.022 - .004 * i, .056 - .007 * i), .0105, "head", ("V" if i % 2 else "T"), thick=.25, n=8, segs=6, hint=V(1, 0, 0))
+    return k
+
+
+def mask_rabbit():
+    k = Mask(lambda x, z: 11 * G2(x, z, 0, -.42, .20, .13) + 6 * G2(abs(x), z, .13, -.48, .12, .10) + 4 * G2(abs(x), z, .60, -.32, .24, .22), eyes=(.41, -.050, .118, .088, .22)).shell()
+    k.eyes("round"); k.cord(); k.dot(0, -.36, .0050, "T", False, .7)
+    for q in (1, -1):
+        b = k.at(q * .40, .56, -.004)[0]; t = b + V(q * .020, -.018, .165)
+        k.m.loft([(b.lerp(t, u) + V(q * .010 * math.sin(PI * u), .010 * math.sin(PI * u), 0), .0205 * w, .0085 * w, "head") for u, w in ((0, .62), (.18, .88), (.42, 1), (.66, .92), (.86, .60), (.97, .22), (1, .04))], k.base, n=18, hint=V(1, 0, 0))
+        k.m.loft([(b.lerp(t, u) + V(q * .010 * math.sin(PI * u), .010 * math.sin(PI * u) + .0058, 0), .0118 * w, .0050 * w, "head") for u, w in ((.10, .5), (.24, .9), (.45, 1), (.68, .9), (.86, .3))], "T", n=14, hint=V(1, 0, 0))
+    k.dot(.66, -.34, .0135).stroke([(.24, .12), (.40, .19), (.58, .17)], .0070).stroke([(0, .52), (0, .40), (0, .30)], .0080, both=False)
+    return k.stroke([(0, -.40), (0, -.49), (.09, -.55), (.18, -.52)], .0032, "C#1c1214")
+
+
+def mask_monkey():
+    k = Mask(lambda x, z: 19 * G2(x, z, 0, -.56, .36, .20) + 8 * G2(abs(x), z, .30, .13, .30, .075) + 6 * G2(abs(x), z, .58, -.16, .16, .15), eyes=(.36, -.055, .120, .070, .05)).shell()
+    k.eyes("round"); k.cord()
+    face = "C#b5473a"; k.stroke([(0, .16), (.34, .19), (.62, .06), (.64, -.20), (.46, -.32), (.20, -.26), (0, -.24)], .0090, face, 34, taper=0).stroke([(.06, -.05), (.16, -.20), (.12, -.30)], .0085, face)
+    for x in (.045,):
+        k.dot(x, -.36, .0036, "C#141012", True, .8)
+    for i in range(3):
+        k.stroke([(.10, .28 + i * .10), (.30, .30 + i * .10), (.48, .24 + i * .10)], .0070)
+    k.stroke([(0, -.64), (.24, -.66), (.44, -.54)], .0055, "C#1c1214").stroke([(.60, -.44), (.72, -.52), (.74, -.66)], .0085)
+    for q in (1, -1):
+        c = k.at(q * 1.22, -.05, .004)[0]; k.m.ball(c, (.008, .017, .022), "head", k.base, n=18, m=12); k.m.ball(c + V(q * .005, .003, 0), (.005, .010, .014), "head", face, n=14, m=10)
+    return k
+
+
+def mask_hollow():
+    """No face at all: smooth white, one tear of paint."""
+    k = Mask(lambda x, z: 5 * G2(x, z, 0, -.24, .13, .26), eyes=(.40, -.045, .160, .040, .10)).shell()
+    k.eyes("slit"); k.cord(); k.stroke([(.40, -.15), (.41, -.46), (.38, -.92)], .0090, both=False).stroke([(.40, .06), (.42, .24), (.40, .50)], .0070, both=False)
+    for i in range(4):
+        k.stroke([(-.20 + .13 * i, -.60), (-.195 + .13 * i, -.66), (-.20 + .13 * i, -.72)], .0036, "C#1c1214", 6, False)
+    return k.stroke([(-.26, -.66), (0, -.668), (.26, -.66)], .0032, "C#1c1214", 10, False)
+
+
+def turned(f):
+    """The same mask pushed off the face, to the side of the head and a little up."""
+    def g():
+        k = f(); m = k.m; a, t = math.radians(82), math.radians(-24); R = Matrix.Rotation(a, 3, "Z") @ Matrix.Rotation(t, 3, "X"); push = R @ V(0, 1, 0) * .012 + V(0, -.012, .050)
+        ring = m.cord
+        for i, p in enumerate(m.v):
+            if i not in ring:
+                m.v[i] = HC + R @ (Vector(p) - HC) * .97 + push
+        return m
+    return g
+
+
+MASKS = {"fox": mask_fox, "cat": mask_cat, "wolf": mask_wolf, "bear": mask_bear, "hawk": mask_hawk, "rabbit": mask_rabbit, "monkey": mask_monkey, "hollow": mask_hollow}
+
+
+# ---------- more headgear ----------
+def gear_goggles():
+    m = Mesh()
+    m.loft([(P(0, -.02, u), HR[0] * r, HR[1] * r, "head") for u, r in ((.50, 1.00), (.51, 1.09), (.70, 1.03), (.71, .94))], "L#4a3322", n=44, caps=(False, False))
+    for q in (1, -1):
+        d = Vector(V(q * .36, .86, .36)).normalized(); c = P(q * .40, .90, .58); s = d.cross(V(0, 0, 1)).normalized(); u = s.cross(d)
+        ring = lambda r, h: (c + d * h, r, r, "head")
+        m.loft([ring(.0260, -.010), ring(.0285, .002), ring(.0285, .013), ring(.0250, .016), ring(.0225, .013)], ["M#8e6b3a", "M#b58a48", "M#caa05a", "M#8e6b3a"], n=26, hint=s)
+        m.loft([(c + d * .0125, .0228, .0228, "head"), (c + d * .0150, .0160, .0160, "head"), (c + d * .0160, .0020, .0020, "head")], "W#1d5a66", n=26, hint=s)
+        for i in range(6):
+            b = math.tau * i / 6; m.ball(c + d * .0145 + (s * math.cos(b) + u * math.sin(b)) * .0262, (.0017,) * 3, "head", "M#6b4d28", n=6, m=5)
+    m.loft([(P(-.10, 1.02, .58), .0048, .0048, "head"), (P(.10, 1.02, .58), .0048, .0048, "head")], "M#b58a48", n=10)
+    return m
+
+
+def gear_bandana():
+    m = Mesh()
+    def f(x, y, z):
+        a = head_shape(x, y, z, .3); line = .30 if y > 0 else lerp(.30, -.12, smooth(-y / .8)); k = 1.105 + .012 * math.sin(x * 21 + z * 9) * smooth((z - .2) / .3) if z > line else .90
+        return tuple(v * k for v in a)
+    m.ball(HC, HR, "head", "A", n=64, m=48, shape=f)
+    m.strip([(P(math.sin(a) * 1.125, math.cos(a) * 1.125, .345 - .20 * smooth((abs(a) - 1.4) / 1.6)), V(math.sin(a), math.cos(a), .15), .017) for a in [lerp(-PI, PI, i / 44) for i in range(45)]], .017, "head", "T", thick=.003)
+    k = P(0, -1.10, .10); m.ball(k, (.016, .012, .014), "head", "A:.85", n=14, m=10)
+    for q in (1, -1):
+        m.strip([(k + V(q * (.008 + .020 * t), -.006 - .016 * math.sin(t * 2.4), -.115 * t), V(q * .4, -1, .1), .022 + .012 * t, "head" if t < .4 else {"head": 1 - (t - .4), "chest": t - .4}) for t in [i / 9 for i in range(10)]], .03, "head", "A:.9", thick=.0025)
+    for i in range(9):  # printed diamonds along the front
+        a = lerp(-1.0, 1.0, i / 8); d = V(math.sin(a), math.cos(a), 0); m.ball(P(d.x * 1.128, -d.y * 1.128, .47), (.0052, .0022, .0052), "head", "T", n=4, m=4)
+    return m
+
+
+def gear_wrap():
+    """Cloth wound around head and face; only the eyes stay free."""
+    m = Mesh()
+    def f(x, y, z):
+        a = head_shape(x, y, z, .3); open_ = y > .10 and -.20 < z < .20 and abs(x) < .92; k = .88 if open_ else 1.10 + .014 * math.sin(z * 34 + x * 5) + (.03 * smooth(-z - .3) if y > 0 else 0)
+        return tuple(v * k for v in a)
+    m.ball(HC, HR, "head", "B", n=72, m=60, shape=f)
+    for z0, tilt, w in ((.30, .10, .030), (.50, -.12, .032), (-.30, .08, .034), (-.52, -.10, .036)):
+        m.strip([(P(math.sin(a) * 1.13 * math.sqrt(max(.2, 1 - (z0 * .7) ** 2)), math.cos(a) * 1.13 * math.sqrt(max(.2, 1 - (z0 * .7) ** 2)), z0 + tilt * math.sin(a)), V(math.sin(a), math.cos(a), z0 * .6), w) for a in [lerp(-PI, PI, i / 40) for i in range(41)]], w, "head", "B:.82", thick=.0032)
+    m.loft([(V(0, -.012, 1.40), .080, .076, {"chest": 1}), (V(0, -.008, 1.455), .066, .066, {"neck": 1}), (V(0, -.004, 1.52), .062, .068, {"head": 1})], "B:.9", n=28, caps=(False, False))
+    k = P(-.75, -.86, .30); m.ball(k, (.013, .011, .012), "head", "B:.85", n=12, m=9)
+    for q in (0, 1):
+        m.strip([(k + V(-.004 - .018 * t - q * .012 * t, -.010 - .030 * t, -.150 * t - .012 * q), V(-.5, -1, .1), .020 + .008 * t, "head" if t < .35 else {"head": 1.35 - t, "chest": t - .35}) for t in [i / 9 for i in range(10)]], .025, "head", "B:.85", thick=.0025)
+    m.strip([(P(math.sin(a) * 1.150, math.cos(a) * 1.150, .33), V(math.sin(a), math.cos(a), .15), .024) for a in [lerp(-.50, .50, i / 10) for i in range(11)]], .024, "head", "M#a7adb6", thick=.0035)
+    return m
+
+
+def gear_blossom():
+    """Festival hairpins: silk flowers over one ear, with a hanging string."""
+    m = Mesh(); rnd = random.Random(4)
+    def flower(c, d, r, col, n=5):
+        d = Vector(d).normalized(); s = d.cross(V(0, 0, 1)).normalized(); u = s.cross(d)
+        for ly, k in ((0, 1.0), (1, .66)):
+            for i in range(n):
+                b = math.tau * (i + ly * .5) / n; e = s * math.cos(b) + u * math.sin(b); p0 = c + d * (.003 * ly); m.spike(p0, p0 + e * r * k + d * (.004 + .005 * ly), r * .46 * k, "head", col if ly == 0 else col + ":1.2" if ":" not in col else col, thick=.20, n=10, segs=6, bend=d * .003, hint=s)
+        m.ball(c + d * .006, (.0035,) * 3, "head", "M#e2bb5c", n=8, m=6)
+    side = lambda a, z, k: P(math.sin(a) * k * math.sqrt(max(.1, 1 - z * z * .6)), math.cos(a) * k * math.sqrt(max(.1, 1 - z * z * .6)), z)
+    flower(side(1.18, .52, 1.36), V(1, .35, .35), .030, "A"); flower(side(1.62, .36, 1.36), V(1, -.1, .2), .024, "T"); flower(side(1.42, .80, 1.34), V(.8, .1, .7), .021, "P#f5efe6")
+    for j in range(3):
+        c = side(1.36 + .13 * j, .22, 1.38)
+        for i in range(8 - j):
+            m.ball(c + V(.002 * i, 0, -.0115 * i), (.0036, .0036, .0048), "head", "P#f5efe6" if i % 3 else "A", n=8, m=6)
+    for z, a in ((.70, 2.5), (.58, 2.75)):
+        b = side(a, z, 1.0); t = b + V(.105, -.055, .040); m.loft([(b, .0016, .0016, "head"), (t, .0022, .0022, "head")], "M#d6ae58", n=8); m.ball(t, (.0065,) * 3, "head", "T", n=12, m=8)
+    return m
+
+
+def gear_horns():
+    m = Mesh()
+    m.loft([(P(0, 0, u), HR[0] * r, HR[1] * r, "head") for u, r in ((.36, 1.02), (.37, 1.085), (.50, 1.065), (.51, .99))], "B", n=44, caps=(False, False))
+    for i in range(13):
+        a = lerp(-1.25, 1.25, i / 12); m.ball(P(math.sin(a) * 1.095, math.cos(a) * 1.095, .43), (.0042, .0030, .0042), "head", "M#c9a052", n=10, m=7)
+    for q in (1, -1):
+        b = P(q * .48, .82, .52); m.loft([(b - V(0, .004, .004), .0160, .0160, "head"), (b + V(q * .003, .005, .012), .0135, .0135, "head")], "M#c9a052", n=16)
+        c, r = b, .0125; rings = []
+        for i in range(15):
+            t = i / 14; rings.append((b + V(q * (.030 * math.sin(t * 1.9)), .012 * math.sin(t * 2.6) - .012 * t, .105 * t), lerp(.0125, .0012, t ** 1.2) * (1 + .06 * math.sin(i * 2.6)), lerp(.0125, .0012, t ** 1.2), "head"))
+        m.loft(rings, ["X#2b2226" if i > 8 else "P#7d6a58" if i > 5 else "P#cdbb9d" for i in range(14)], n=14, hint=V(1, 0, 0))
+    return m
+
+
+GEAR = {"goggles": gear_goggles, "bandana": gear_bandana, "wrap": gear_wrap, "blossom": gear_blossom, "horns": gear_horns, "headband": gear_headband, "halfmask": gear_halfmask, "oni": gear_oni, "fox": gear_fox, "crow": gear_crow, "straw": gear_straw, "hood": gear_hood, "kabuto": gear_kabuto}
+GEAR.update({k: (lambda f=f: f().m) for k, f in MASKS.items()}); GEAR.update({k + "_side": turned(f) for k, f in MASKS.items()})
 
 
 # ---------- back pieces ----------

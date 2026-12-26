@@ -38,7 +38,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, err)
 		return
 	}
-	p, err := s.st.CreatePlayer(r.Context(), c.Username, hash)
+	p, err := s.st.CreatePlayer(r.Context(), c.Username, hash, false)
 	if errors.Is(err, store.ErrUsernameTaken) {
 		writeErr(w, http.StatusConflict, err.Error())
 		return
@@ -48,6 +48,77 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.startSession(w, r, p)
+}
+
+// guestNames are followed by four digits.
+var guestNames = []string{"Ronin", "Wanderer", "Drifter", "Stray", "Nameless", "Pilgrim"}
+
+// guest lets somebody play at once. They can choose a name and password later.
+func (s *Server) guest(w http.ResponseWriter, r *http.Request) {
+	rng := newRNG()
+	for range 12 {
+		name := fmt.Sprintf("%s_%04d", guestNames[rng.IntN(len(guestNames))], rng.IntN(10000))
+		p, err := s.st.CreatePlayer(r.Context(), name, "", true)
+		if errors.Is(err, store.ErrUsernameTaken) {
+			continue
+		}
+		if err != nil {
+			s.internal(w, err)
+			return
+		}
+		s.startSession(w, r, p)
+		return
+	}
+	writeErr(w, http.StatusServiceUnavailable, "too many guests right now, try again in a moment")
+}
+
+// keep turns a guest into an account with a name and a password.
+func (s *Server) keep(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	var c credentials
+	if err := readJSON(r, &c); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	c.Username = strings.TrimSpace(c.Username)
+	if err := validateCredentials(c.Username, c.Password); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	hash, err := hashPassword(c.Password)
+	if err != nil {
+		s.internal(w, err)
+		return
+	}
+	p, err = s.st.NameGuest(r.Context(), p.ID, c.Username, hash)
+	switch {
+	case errors.Is(err, store.ErrUsernameTaken):
+		writeErr(w, http.StatusConflict, err.Error())
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusConflict, "this fighter already has a name")
+	case err != nil:
+		s.internal(w, err)
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"player": p})
+	}
+}
+
+// train stores how a player splits their nature points.
+func (s *Server) train(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	var body struct {
+		Split map[string]int `json:"split"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	switch err := s.st.Train(r.Context(), p, body.Split); {
+	case errors.Is(err, game.ErrPoints):
+		writeErr(w, http.StatusConflict, err.Error())
+	case err != nil:
+		s.internal(w, err)
+	default:
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	}
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +132,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, err)
 		return
 	}
-	if p == nil {
+	if p == nil || p.Guest { // guests have no password
 		checkPassword(dummyHash, c.Password)
 		writeErr(w, http.StatusUnauthorized, "wrong username or password")
 		return
@@ -255,6 +326,8 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		"gift":  map[string]any{"taken": rec.Gift, "day": day, "ryo": giftRyo, "tokens": giftTokens},
 		"tower": map[string]any{"next": at.mission(game.TowerFloor(rec.Floor + 1)), "hp": rec.TowerHP, "best": rec.Paid},
 		"hunts": map[string]any{"list": hunts, "left": game.HuntsPerDay - rec.Hunts},
+		"paths": map[string]any{"points": game.PointsFor(p.Level), "split": rec.Paths, "list": game.PathList, "mastery": game.Mastery, "duel": game.DuelPoints},
+		"pets":  game.Pets,
 		"stats": rec.Stats, "conditions": game.Conditions, "allTechniques": game.Techniques,
 		"maxSlots": game.MaxSlots, "maxRank": game.MaxRank,
 	})
@@ -454,7 +527,7 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 	var b *game.Battle
 	var refused error
 	id, err := s.st.StartBattle(ctx, p.ID, func(rec *game.Progress) (*game.State, error) {
-		hero := game.Hero{Name: p.Username, Level: p.Level, Look: p.Look, Moves: loadout}
+		hero := game.Hero{Name: p.Username, Level: p.Level, Look: p.Look, Moves: loadout, Paths: rec.Training()}
 		if refused = rec.Enter(m); refused == nil {
 			if m.Mode == "tower" {
 				hero.HP = rec.TowerHP

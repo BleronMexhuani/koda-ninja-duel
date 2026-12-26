@@ -26,6 +26,7 @@ const (
 	turnTime     = 30 * time.Second
 	perEventTime = 3200 * time.Millisecond // room for the client to animate a move
 	botDelay     = 900 * time.Millisecond
+	fillAfter    = 25 * time.Second // how long a public room waits for people before bots sit down
 	roomIdle     = 15 * time.Minute
 	maxMissed    = 2 // turns a player may sleep through before a bot takes over
 )
@@ -40,7 +41,7 @@ type arena struct {
 	log    *slog.Logger
 	closed bool
 
-	turn, anim, bot time.Duration // overridable in tests
+	turn, anim, bot, fill time.Duration // overridable in tests
 }
 
 type seat struct {
@@ -51,6 +52,7 @@ type seat struct {
 	level    int
 	rating   int
 	moves    []game.MoveSlot
+	paths    game.Paths
 	bot      bool // nobody behind it, or its player left or fell asleep
 	left     bool
 	missed   int
@@ -68,12 +70,13 @@ type room struct {
 	state    string // "lobby", "play" or "over"
 	withBots bool
 	deadline time.Time
-	step     int // bumps on every change of turn, so stale timers do nothing
+	fillAt   time.Time // when bots take the free seats of a public room
+	step     int       // bumps on every change of turn, so stale timers do nothing
 	touched  time.Time
 }
 
 func newArena(settle settleFunc, log *slog.Logger) *arena {
-	a := &arena{rooms: map[string]*room{}, where: map[int64]*room{}, settle: settle, log: log, turn: turnTime, anim: perEventTime, bot: botDelay}
+	a := &arena{rooms: map[string]*room{}, where: map[int64]*room{}, settle: settle, log: log, turn: turnTime, anim: perEventTime, bot: botDelay, fill: fillAfter}
 	go func() {
 		for range time.Tick(time.Minute) {
 			if !a.sweep() {
@@ -145,6 +148,7 @@ type roomView struct {
 	Seats    []*seatView `json:"seats"`
 	Duel     *game.Duel  `json:"duel,omitempty"`
 	TimeLeft int64       `json:"timeLeft,omitempty"` // ms
+	FillIn   int64       `json:"fillIn,omitempty"`   // ms until bots take the free seats
 }
 
 func (r *room) view(playerID int64) roomView {
@@ -159,6 +163,9 @@ func (r *room) view(playerID int64) roomView {
 		}
 		v.Seats = append(v.Seats, &seatView{Side: s.side, Name: s.name, Look: s.look, Level: s.level, Rating: s.rating,
 			Bot: s.bot, Host: s.playerID != 0 && s.playerID == r.host, Online: len(s.subs) > 0})
+	}
+	if r.state == "lobby" && !r.fillAt.IsZero() {
+		v.FillIn = max(1, time.Until(r.fillAt).Milliseconds())
 	}
 	if r.state == "play" {
 		v.TimeLeft = max(0, time.Until(r.deadline).Milliseconds())
@@ -296,7 +303,11 @@ func (a *arena) quick(mode string, s *seat) (*room, error) {
 		}
 	}
 	if best == nil {
-		return a.create(mode, false, s)
+		r, err := a.create(mode, false, s)
+		if err == nil {
+			a.fillLater(r)
+		}
+		return r, err
 	}
 	if err := a.join(best, s); err != nil {
 		return nil, err
@@ -305,6 +316,22 @@ func (a *arena) quick(mode string, s *seat) (*room, error) {
 		return best, a.start(best)
 	}
 	return best, nil
+}
+
+// fillLater starts a public room with bots if nobody else has come by then, so
+// nobody waits for long. The caller holds the lock.
+func (a *arena) fillLater(r *room) {
+	r.fillAt = time.Now().Add(a.fill)
+	time.AfterFunc(a.fill, func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.rooms[r.code] != r || r.state != "lobby" {
+			return
+		}
+		if err := a.start(r); err != nil {
+			a.log.Error("fill room", "err", err)
+		}
+	})
 }
 
 var botNames = []string{"Ash Echo", "Reed Echo", "Pine Echo", "Rain Echo"}
@@ -358,7 +385,7 @@ func (a *arena) start(r *room) error {
 			r.withBots = true
 		}
 		s := r.seats[i]
-		entries[i] = game.DuelEntry{Name: s.name, Look: s.look, Moves: s.moves}
+		entries[i] = game.DuelEntry{Name: s.name, Look: s.look, Moves: s.moves, Paths: s.paths}
 	}
 	d, events, err := game.NewDuel(r.mode, entries, rng)
 	if err != nil {
@@ -578,7 +605,11 @@ func (s *Server) seatFor(ctx context.Context, p *store.Player) (*seat, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &seat{playerID: p.ID, name: p.Username, look: p.Look, level: p.Level, rating: p.Rating, moves: moves}, nil
+	rec, err := s.st.Record(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &seat{playerID: p.ID, paths: rec.Training(), name: p.Username, look: p.Look, level: p.Level, rating: p.Rating, moves: moves}, nil
 }
 
 // arenaEnter handles the three ways into a room.

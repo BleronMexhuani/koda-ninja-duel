@@ -3,6 +3,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { NOISE, rnd, pick, clamp, smooth, easeOut, easeIn, v3, col, TAU } from "./fx.js";
 import { surfaceMaterial } from "./look.js";
+import { GREAT } from "./greats.js";
 
 const FIRE = ["#ff6a1f", "#ffb347", "#ff3d1a", "#ffe1a0"];
 const up = (v, y) => v.clone().setY(y);
@@ -22,22 +23,26 @@ const aura = (S, f, c, d, n = 3) => S.fx.item({ dur: d, step: () => { for (let i
 // Seal, sigil and title card shared by every cast technique
 // Openings differ from technique to technique: which side the camera takes, how low and how near
 const OPENING = [{ side: 1, dist: 2.35, h: .72 }, { side: .55, dist: 2.0, h: 1.42 }, { side: 1.25, dist: 2.6, h: .45 }, { side: .8, dist: 1.8, h: 1.05 }];
+// These are announced with the caster's face
+const GRAND = new Set(["warlord", "ashcolossus", "dawnguardian", "starfall", "tidewyrm", "mountainfist", "voidlotus", "thunderhawk", "crowstorm", "nightmaregate"]);
 async function cast(S, m, c, { d = .62, big = false, clip = "seal", hands = big } = {}) {
+  if (big && GRAND.has(m.ev.move)) { const { a } = m; S.letterbox(true); S.G.dimT = .5; a.play(a.monk && clip === "seal" ? "m_raise" : clip, { loop: true, fade: .08 }); aura(S, a, c, 1.1, 2); await S.cutin(a, c[0], m.name()); S.closeup(a, OPENING[m.ev.move.length % OPENING.length]); S.fx.sigil(a.pos, c[0], 2.2, 1); S.fx.light(a.chest().add(v3(a.dir * .9, .3, 1.1)), c[0], 6, .5); gather(S, () => a.hand(), c, .4, 1.5); S.lines(a.chest(), .7); S.sfx("charge"); await S.wait(.42); return; }
   const { a } = m, signs = !a.monk && clip === "seal", angle = OPENING[[...m.ev.move].reduce((n, x) => n + x.charCodeAt(0), 0) % OPENING.length]; hands = hands && signs; a.play(a.monk && clip === "seal" ? "m_raise" : clip, { loop: true, fade: .08 }); S.sfx("charge"); if (hands && !big) S.handshot(a); S.fx.sigil(a.pos, c[0], big ? 2.2 : 1.35, d + (big ? .9 : .5));
   if (big) { S.letterbox(true); if (hands) S.handshot(a, { side: angle.side > 1 ? -1 : 1 }); else S.closeup(a, angle); S.title(m.name(), c[0]); S.G.dimT = .6; aura(S, a, c, d, 2); S.fx.light(a.chest().add(v3(a.dir * .9, .3, 1.1)), c[0], 6, d); }
   gather(S, () => a.hand(), c, d, big ? 1.5 : 1);
   for (let i = 0; i < 3; i++) { if (!a.monk && clip === "seal") { S.sfx("seal"); const p = a.hand(); S.fx.ring(p, c[0], .26, .20, { w: .04, gain: 1.1 }); S.fx.flare(p, c[0], .34, .12); } if (i === 2 && hands) S.closeup(a, { cut: true, ...angle }); if (i === 2 && big) S.lines(a.chest(), .7); await S.wait(i === 2 && hands ? d / 3 + .16 : d / 3); }
 }
 
-// How each weapon moves: reach, then two cuts of [clip, start, moment of impact, tilt]
+// How each weapon fights: reach, its combination, the two moments that count, when the blade cuts air, and what else happens
+const gust = (S, a, d, c) => { const dir = v3(d.pos.x - a.pos.x, 0, d.pos.z - a.pos.z).normalize(); for (const [r, w, k] of [[1.5, .7, .3], [1.15, .5, -.35]]) S.fx.arc(d.chest().addScaledVector(dir, -.5), dir, c, { r, w, spin: k, d: .34, gain: .9 }); S.fx.spray(d.chest(), 14, { kind: 3, c: ["#c2452a", "#d98a34"], s0: 1.5, s1: 5, size: .1, life: 1.1, grav: 1, spin: 8, gain: 1 }); };
 const STYLE = {
-  katana:    { far: 1.35, rate: 1.35, r: 1.35, cuts: [["slash", 0, .33, .45], ["slash", .12, .33, -.6]] },
-  odachi:    { far: 1.65, rate: 1.05, r: 1.75, w: .5, gap: .16, low: 1, cuts: [["slash", 0, .33, .25], ["slam", .10, .40, 1.45]], also: (S, a, d, last) => { if (last) { S.fx.shock(ground(d), "#d8c8b0", 1.8); S.sfx("rock"); S.shake(.08); } } },
-  daggers:   { far: 1.05, rate: 1.7, r: .95, w: .20, gap: .02, twin: 1, cuts: [["slash", .08, .33, .8], ["slash", .16, .33, 1.1]] },
-  fan:       { far: 1.25, rate: 1.4, r: 1.3, w: .6, c: "#c9fff6", burst: "wind", cuts: [["slash", 0, .33, .1], ["slash", .12, .33, -.3]], also: (S, a, d) => S.fx.spray(d.chest(), 8, { kind: 3, c: ["#c2452a", "#d98a34"], s0: 1, s1: 4, size: .1, life: 1, grav: 1, spin: 8, gain: 1 }) },
-  scythe:    { far: 1.65, rate: 1.15, r: 1.9, w: .6, c: "#d0b8ff", gain: 1.2, cuts: [["slash", 0, .33, .15], ["slash", .10, .33, -1.0]] },
-  staff:     { far: 1.45, rate: 1.25, r: 1.5, w: .3, c: "#8fc8ff", burst: "bolt", gap: .12, cuts: [["m_swing", 0, .40, .9], ["m_swing", .20, .40, .3]] },
-  ringstaff: { far: 1.45, rate: 1.2, r: 1.55, w: .34, c: "#ffe0a0", gap: .12, cuts: [["m_swing", 0, .40, .9], ["m_swing", .20, .40, .3]] },
+  katana:    { far: 1.35, rate: 1.12, clip: "k_hit", at: [.29, .76], cut: [[.20, .47], [.62, .90]] },
+  odachi:    { far: 1.60, rate: 1.08, clip: "o_hit", at: [.43, 1.09], cut: [[.32, .64], [.86, 1.16]], also: (S, a, d, last) => { if (last) { const g = up(d.pos, .04).lerp(up(a.pos, .04), .35); S.fx.shock(g, "#d8c8b0", 2.2); S.fx.puff(g.clone().setY(.15), 10, ["#a59c92", "#c8bfae"], .8); S.fx.spray(g.clone().setY(.1), 14, { kind: 4, solid: true, c: ["#7d766c", "#a59c92"], s0: 2, s1: 6, up: 2, size: .12, life: .9, grav: 13, floor: true, spin: 9, gain: 1 }); S.sfx("rock"); S.shake(.14); } } },
+  daggers:   { far: 1.05, rate: 1.10, clip: "d_hit", at: [.18, .71], also: () => {}, nick: [.32, .42], cut: [[.09, .48], [.60, .80]] },
+  fan:       { far: 1.30, rate: 1.12, clip: "f_hit", at: [.34, 1.01], cut: [[.22, .46], [.50, .84], [.86, 1.08]], burst: "wind", c: "#c9fff6", also: (S, a, d, last) => { if (last) gust(S, a, d, "#c9fff6"); } },
+  scythe:    { far: 1.60, rate: 1.10, clip: "s_hit", at: [.44, 1.20], cut: [[.32, .98], [1.02, 1.40]], also: (S, a, d, last) => { if (last) S.fx.cut(d.chest().add(v3(-.25, .95, .1)), d.chest().add(v3(.15, -.95, .1)), "#e9ddff", { w: .12, d: .3 }); } },
+  staff:     { far: 1.45, rate: 1.10, clip: "m_hit", at: [.51, .84], cut: [[.05, .58], [.76, .92]], burst: "bolt", c: "#8fc8ff" },
+  ringstaff: { far: 1.45, rate: 1.10, clip: "m_hit", at: [.51, .84], cut: [[.05, .58], [.76, .92]], c: "#ffe0a0" },
 };
 // The camera on the eyes, and the eyes lighting up
 function eyeShot(S, a) { const f = v3(Math.sin(a.yaw), 0, Math.cos(a.yaw)), h = a.bone("head"), p = h.clone().add(v3(0, .085, 0)); S.shot(p.clone().addScaledVector(f, 1.25).add(v3(f.z * -.18, .0, f.x * .18)), p, { cut: true, fov: 13, k: 1.4 }); S.cam.posT.addScaledVector(f, -.30); }
@@ -52,17 +57,22 @@ function moonMap() {
 const crackle = (S, at, c, d) => S.fx.item({ dur: d, step: it => { if (it.t > (it.n || 0)) { it.n = it.t + .045; const p = at(); S.fx.bolt(p, p.clone().add(v3(rnd(-.8, .8), rnd(-1.1, .8), rnd(-.6, .6))), { c, w: .03, d: .09, amp: .16, branches: 1, seg: 3 }); S.fx.light(p, c, 6, .1); } } });
 const glowMat = (c, i) => { const m = surfaceMaterial({ scale: 3 }); m.emissive.set(c); m.emissiveIntensity = i; m.userData.shared = true; return m; };
 
+export { up, ground, mid, fly, gather, aura, cast, eyeShot, eyes, crackle, glowMat, gust };
 export const MOVES = {
+  ...GREAT,
   /* ---------- steel ---------- */
-  // Two hits with whatever the fighter carries
+  // Two hits with whatever the fighter carries, inside one flowing combination
   async strike(S, m) {
-    const { a, d } = m, W = STYLE[a.wears.weapon] || STYLE.katana, c = W.c || "#e6edf7"; a.arm(true); S.over(a, d, { k: 4 }); await a.dash(a.near(d, W.far)); S.on(d, { dist: 4.0, k: 7 }); const dir = v3(d.pos.x - a.pos.x, 0, d.pos.z - a.pos.z).normalize();
-    for (let i = 0; i < 2; i++) {
-      const [clip, from, t, spin] = W.cuts[i], last = i === 1; a.play(clip, { fade: .05, from, rate: W.rate, hold: true }).catch(() => {}); await S.wait(Math.max(.03, (t - from) / W.rate - .05)); S.sfx("whoosh");
-      if (W.r) for (const s of W.twin ? [spin, -spin] : [spin]) S.fx.arc(a.chest().lerp(d.chest(), .35).add(v3(0, W.low && last ? -.15 : 0, .05)), dir, c, { r: W.r * m.k, w: W.w || .34, spin: s, back: i % 2 === 1, d: .24, gain: W.gain || 1.1 });
-      await S.wait(.05); if (m.hits.some(h => !h.done && !h.miss)) { S.fx.burst(d.chest(), W.burst || "impact", last ? .85 : .55); if (W.burst !== "wind") S.sfx("star"); } W.also?.(S, a, d, last); m.hit({ kind: last ? "stagger" : "hurt", soft: !last }); await S.wait(last ? .34 : W.gap ?? .10);
-    }
-    a.arm(a.monk); S.wide(); await a.goHome();
+    const { a, d } = m, W = STYLE[a.wears.weapon] || STYLE.katana, c = W.c && !a.stance ? W.c : a.edgeColour(), r = W.rate; S.over(a, d, { k: 4 }); await a.dash(a.near(d, W.far)); S.on(d, { dist: 4.1, k: 7 });
+    const done = a.play(W.clip, { fade: .07, rate: r, hold: true }), T = [];
+    W.cut.forEach(([from, to], i) => T.push([from - .01, () => { a.swing((to - from) / r, W.c ? c : null, i === W.cut.length - 1 ? 1.4 : 1.05); S.sfx("whoosh"); }]));
+    for (const t of W.nick || []) T.push([t, () => { if (m.hits.some(h => !h.done && !h.miss)) { S.fx.spray(d.chest(), 7, { kind: 1, c: ["#ffffff", "#ffd48a"], s0: 3, s1: 8, size: .07, life: .22, gain: 2.2 }); S.sfx("star", .4); d.jolt = .07; } }]);
+    W.at.forEach((t, i) => T.push([t, () => {
+      const last = i === 1; if (m.hits.some(h => !h.done && !h.miss)) { S.fx.burst(d.chest(), W.burst || "impact", last ? .95 : .55); S.fx.spray(d.chest(), last ? 18 : 9, { kind: 1, c: ["#ffffff", c], s0: 3, s1: 11, size: .08, life: .3, gain: 2 }); if (W.burst !== "wind") S.sfx("star"); if (last) S.hitstop(.05); }
+      W.also?.(S, a, d, last); m.hit({ kind: last ? "stagger" : "hurt", soft: !last });
+    }]));
+    T.sort((x, y) => x[0] - y[0]); let at = 0; for (const [t, go] of T) { if (t > at) { await S.wait((t - at) / r); at = t; } go(); }
+    await done.catch(() => {}); a.idle(.12); S.wide(); await a.goHome();
   },
   async staff(S, m) {
     const { a, d } = m; S.over(a, d, { k: 4 }); await a.dash(a.near(d, 1.35)); S.on(d, { dist: 4.2, k: 7 });
@@ -134,8 +144,8 @@ export const MOVES = {
   // Inner strength bursts out around the body and lifts dust and pebbles
   async focus(S, m) {
     const { a } = m, c = a.look.glow, tint = "#" + col(c).clone().multiplyScalar(.42).lerp(new THREE.Color("#2f7bff"), .35).getHexString(); S.closeup(a, { cut: false, dist: 2.9, h: .7 }); a.play(a.monk ? "m_raise" : "seal", { loop: true }); S.sfx("charge"); gather(S, () => a.chest(), [c, "#ffffff"], .4, 1.5); await S.wait(.42); a.shout = .7; S.sfx("boom", .5); S.shake(.07); S.lines(a.chest(), .5); S.fx.shock(ground(a), c, 2.6); S.fx.light(a.chest().add(v3(0, 0, .9)), c, 16, .7);
-    S.fx.pillar(a.pos, tint, { r: .62, h: 3.4, d: 1.05, gain: 2.2 }); S.fx.pillar(a.pos, c, { r: .40, h: 2.7, d: .95, gain: .55 });
-    S.fx.item({ dur: .85, step: (it, dt, u) => { for (let i = 0; i < 4; i++) { const q = rnd(0, TAU), r = rnd(.36, .66); S.fx.emit({ kind: 1, x: a.pos.x + Math.cos(q) * r, y: rnd(0, 1), z: a.pos.z + Math.sin(q) * r, vy: rnd(3, 7), life: rnd(.2, .4), size: rnd(.07, .15), alpha: .8 * (1 - u * u), gain: 1.8, c: i % 2 ? c : tint }); } if (Math.random() < .6) { const q = rnd(0, TAU), r = rnd(.6, 1.3); S.fx.emit({ kind: 4, x: a.pos.x + Math.cos(q) * r, y: .05, z: a.pos.z + Math.sin(q) * r, vy: rnd(.7, 2), life: .8, size: rnd(.05, .11), size1: .05, spin: rnd(-6, 6), gain: 1, c: pick(["#8c8592", "#6b6673"]) }); } } });
+    S.fx.pillar(a.pos, tint, { r: .66, h: 3.4, d: 1.05, gain: 1.35 }); S.fx.pillar(a.pos, c, { r: .46, h: 2.7, d: .95, gain: .22 });
+    S.fx.item({ dur: .85, step: (it, dt, u) => { for (let i = 0; i < 4; i++) { const q = rnd(0, TAU), r = rnd(.36, .66); S.fx.emit({ kind: 1, x: a.pos.x + Math.cos(q) * r, y: rnd(0, 1), z: a.pos.z + Math.sin(q) * r, vy: rnd(3, 7), life: rnd(.2, .4), size: rnd(.06, .12), alpha: .6 * (1 - u * u), gain: 1.5, c: i % 2 ? c : tint }); } if (Math.random() < .6) { const q = rnd(0, TAU), r = rnd(.6, 1.3); S.fx.emit({ kind: 4, x: a.pos.x + Math.cos(q) * r, y: .05, z: a.pos.z + Math.sin(q) * r, vy: rnd(.7, 2), life: .8, size: rnd(.05, .11), size1: .05, spin: rnd(-6, 6), gain: 1, c: pick(["#8c8592", "#6b6673"]) }); } } });
     a.floated = S.floater(a, "Focus", "note blue"); await S.wait(.85); a.shout = 0;
   },
   async meditate(S, m) {
@@ -270,15 +280,6 @@ export const MOVES = {
   },
 
   /* ---------- water and ice ---------- */
-  async frostlance(S, m) {
-    const { a, d } = m, L = []; await cast(S, m, ["#b8ecff", "#7fc4ee", "#ffffff"], { d: .5 }); S.over(a, d, { k: 5 }); a.play("summon", { from: .2, fade: .08 }); S.sfx("ice");
-    for (let i = 0; i < 3; i++) { const o = S.prop("IceLance"), p = a.head().add(v3(-a.dir * .25, .45 + (i === 1 ? .35 : 0), (i - 1) * .75)), t = d.chest().add(v3(0, (i - 1) * .16, 0)); o.position.copy(p); o.quaternion.setFromUnitVectors(v3(0, 1, 0), v3().subVectors(t, p).normalize()); S.scene.add(o); L.push([o, p, t]); S.fx.item({ dur: .5, step: (it, dt, u) => { o.scale.setScalar(m.k * .95 * easeOut(u * 1.6)); S.fx.emit({ x: p.x + rnd(-.3, .3), y: p.y + rnd(-.3, .3), z: p.z + rnd(-.3, .3), life: .5, size: .2, c: "#e6faff" }); } }); await S.wait(.09); }
-    await S.wait(.38); a.play("cast", { from: .16, fade: .06 }); const fl = [];
-    for (const [i, [o, p, t]] of L.entries()) { S.scene.remove(o); S.sfx("star"); fl.push(fly(S, p, t, .24, { obj: o, ease: u => u * u, trail: q => { if (!o.parent) S.scene.add(o); for (let j = 0; j < 3; j++) S.fx.emit({ x: q.x, y: q.y, z: q.z, vx: rnd(-.6, .6), vy: rnd(-.6, .6), vz: rnd(-.6, .6), life: .4, size: .26, c: "#b8ecff" }); } }).then(() => { S.fx.burst(t, "ice", .9); S.sfx("ice"); m.hit({ soft: i < 2, flash: "#b8ecff" }); })); S.scene.add(o); await S.wait(.13); }
-    await Promise.all(fl);
-    if (m.hits.some(h => h.stun)) { for (let i = 0; i < 7; i++) { const o = S.prop("IceLance"), q = i / 7 * TAU, r = .42; o.position.set(d.pos.x + Math.cos(q) * r, .3, d.pos.z + Math.sin(q) * r); o.rotation.set(Math.sin(q) * .4, 0, -Math.cos(q) * .4); S.fx.mesh(o, 1.3, (it, dt, u) => o.scale.setScalar(rnd(.98, 1) * easeOut(u * 6) * (1 - easeIn(clamp(u * 3 - 2, 0, 1))))); } S.sfx("ice"); await S.wait(.6); }
-    await S.wait(.4);
-  },
   async tidewyrm(S, m) {
     const { a, d, ds } = m, c = ["#5cc3ee", "#e9fbff", "#1f86c9"]; await cast(S, m, c, { big: true, d: .9 }); a.play("summon", { fade: .08, hold: true }); S.sfx("water"); S.shake(.1);
     const c0 = mid(ds), dir = a.dir, b = v3(a.pos.x - dir * 1.8, -1.2, a.pos.z - 1.6), far = c0.clone().add(v3(dir * 2.4, 0, 0));
@@ -323,7 +324,7 @@ export const MOVES = {
     S.fx.mesh(g, 3.3, (it, dt) => { if (ph === 0) { const k = easeOut(it.t * 1.9); g.position.y = -5.6 * (1 - k); g.rotation.z = dir * .22 * k + Math.sin(it.t * 34) * .008; if (k < .97 && Math.random() < .6) debris(base, 4, .6); } else if (ph === 1) { u0 += dt; g.rotation.z = dir * (.22 - 1.80 * Math.pow(clamp(u0 / .22, 0, 1), 2.2)); } else { u0 += dt; g.position.y = -3.4 * easeIn(clamp((u0 - .75) / .7, 0, 1)); } });
     S.fx.shock(base, c[0], 3); debris(base, 26); await S.wait(.30); S.sfx("boom", .7); await S.wait(.55); S.sfx("whoosh"); ph = 1; u0 = 0; await S.wait(.21); ph = 2; u0 = 0;
     S.on(d, { dist: 6.4, h: 1.3, fov: 46, k: 9 }); S.sfx("boom", 1.5); S.sfx("rock"); S.shake(.42); S.flash("#ffe2b0", .5); S.slowmo(.18); S.fx.burst(d.chest(), "earth", 2.2 * m.k); S.fx.shock(ground(d), "#ffcf8a", 5.4); S.fx.shock(ground(d), "#ffffff", 3); debris(ground(d), 46, 1.15); m.hit({ kind: "stagger", flash: "#ffe2b0" }); d.move(v3(d.home.x + dir * .9, 0, d.home.z + .5), .16, easeOut).catch(() => {}); S.G.dimT = .1;
-    await S.wait(1.05); if (d.hp > 0) d.move(d.home, .4).catch(() => {}); await S.wait(.45);
+    await S.wait(1.05); if (d.hp > 0) d.stepTo(d.home, .4).catch(() => {}); await S.wait(.45);
   },
 
   /* ---------- void ---------- */
@@ -366,8 +367,8 @@ export const MOVES = {
   async thunderstep(S, m) {
     const { a, d } = m, c = "#9fc4ff"; S.over(a, d, { k: 5 }); a.play("seal", { loop: true, fade: .05 }); S.sfx("zap"); const it = crackle(S, () => a.chest(), c, .45); await S.wait(.42); S.fx.kill(it);
     const from = a.chest(), to = v3(d.pos.x - d.dir * 1.15, 0, d.pos.z), end = to.clone().setY(1.2); a.gone = 1; S.sfx("thunder"); S.flash("#dfe9ff", .5); S.fx.shock(ground(a), c, 1.8); for (let i = 0; i < 3; i++) S.fx.bolt(from, end, { c, w: .10 * m.k - i * .02, d: .34, amp: .55, branches: 3 }); S.on(d, { cut: true, dist: 4.4, h: 1.3 });
-    a.pos.copy(to); a.face(d.pos); a.yaw = a.yawT; a.arm(true); await S.wait(.09); a.gone = 0; a.play("slash", { fade: .02, from: .16, rate: 1.5 }).catch(() => {}); S.fx.arc(d.chest(), v3(-a.dir, 0, 0), c, { r: 1.6 * m.k, spin: .5, gain: 2.2 }); S.fx.burst(d.chest(), "bolt", 1.4 * m.k); S.fx.shock(ground(d), c, 2.6); S.shake(.16); m.hit({ kind: "stagger", flash: "#cfe0ff" }); await S.wait(.42);
-    a.arm(a.monk); a.gone = 1; S.fx.bolt(a.chest(), a.home.clone().setY(1.2), { c, w: .06, d: .26, amp: .45 }); S.sfx("zap"); a.pos.copy(a.home); a.faceHome(); a.yaw = a.yawT; S.wide(6); await S.wait(.1); a.gone = 0; m.buff(); a.idle(.05); await S.wait(.35);
+    a.pos.copy(to); a.face(d.pos); a.yaw = a.yawT; a.rearm(); await S.wait(.09); a.gone = 0; a.play("slash", { fade: .02, from: .16, rate: 1.5 }).catch(() => {}); S.fx.arc(d.chest(), v3(-a.dir, 0, 0), c, { r: 1.6 * m.k, spin: .5, gain: 2.2 }); S.fx.burst(d.chest(), "bolt", 1.4 * m.k); S.fx.shock(ground(d), c, 2.6); S.shake(.16); m.hit({ kind: "stagger", flash: "#cfe0ff" }); await S.wait(.42);
+    a.rearm(); a.gone = 1; S.fx.bolt(a.chest(), a.home.clone().setY(1.2), { c, w: .06, d: .26, amp: .45 }); S.sfx("zap"); a.pos.copy(a.home); a.faceHome(); a.yaw = a.yawT; S.wide(6); await S.wait(.1); a.gone = 0; m.buff(); a.idle(.05); await S.wait(.35);
   },
   async glaciertomb(S, m) {
     const { a, d } = m, c = ["#e6faff", "#9bd8f7"]; await cast(S, m, c, { big: true, d: .6 }); a.play("crush", { hold: true }).catch(() => {}); S.shot(v3(d.pos.x - a.dir * 1.5, .7, d.pos.z + 4.7), v3(d.pos.x, 1.15, d.pos.z), { cut: true, fov: 40 }); S.cam.posT.z -= .7; S.cam.k = .9; S.G.dimT = .4;
@@ -384,12 +385,6 @@ export const MOVES = {
       for (let i = 0; i < 6; i++) { const q0 = i / 6 * TAU + .3, sd = i % 2 ? 1 : -1, joint = ["shinL", "shinR", "thighL", "thighR", "shinL", "handL"][i]; S.fx.cord(t => { const e = easeOut((t - i * .05) * 1.7), b = f.bone(joint), P = []; for (let k = 0; k < 14; k++) { const u = k / 13, q = q0 + sd * u * 3.2, r = (1 - u) * 1.05 + .10; P.push(v3(f.home.x + (b.x - f.home.x) * u + Math.cos(q) * r * (1 - u * .5), .02 + (b.y * u * u + Math.sin(u * Math.PI) * .22) * e, f.home.z + (b.z - f.home.z) * u + Math.sin(q) * r * (1 - u * .5) * .8 + .04)); } return P; }, 2.0, { c: i % 2 ? "#41311f" : "#584530", w: .045, grow: 2.2 }); } f.move(v3(f.home.x, -.42, f.home.z), 1.0, smooth).catch(() => {}); f.play("stagger", { rate: .55, hold: true }).catch(() => {}); }
     S.fx.item({ dur: 1.7, step: () => { for (const f of ds) { const q = rnd(0, TAU), r = rnd(.2, 1.5); if (Math.random() < .6) S.fx.emit({ solid: true, x: f.home.x + Math.cos(q) * r, y: .04, z: f.home.z + Math.sin(q) * r, vy: rnd(.6, 2.4), grav: 8, life: .7, size: rnd(.06, .16), size1: .05, c: pick(["#2c1f13", "#46331f"]), gain: 1, floor: true }); if (Math.random() < .25) S.fx.ring(v3(f.home.x + Math.cos(q) * r, .05, f.home.z + Math.sin(q) * r), "#6b523a", .28, .5, { flat: true, w: .14, r0: .02, gain: .9 }); } } });
     await S.wait(1.0); S.sfx("rock"); S.shake(.1); for (const f of ds) { S.fx.burst(ground(f), "earth", 1.1 * m.k); m.hitOn(f, { kind: "hurt2", flash: "#8c725c" }); } await S.wait(.6); for (const f of ds) f.move(f.home, .4, easeOut).catch(() => {}); await S.wait(.5);
-  },
-  async dunegrave(S, m) {
-    const { a, d } = m, sand = ["#b59a78", "#917656", "#6d563c"]; await cast(S, m, ["#e8c98a", "#b98c4a"], { big: true, d: .5 }); a.play("crush", { rate: .62, hold: true }).catch(() => {}); S.shot(v3(d.pos.x - a.dir * 1.9, .9, d.pos.z + 4.8), v3(d.pos.x, 1.25, d.pos.z), { cut: true, fov: 42 }); S.G.dimT = .25; S.sfx("smoke"); let r = 1.7; d.play("stun", { loop: true }).catch(() => {});
-    S.fx.shade(d.pos, 2.2 * m.k, 2.3, { c: "#6f5a40", a: .8 }); const pour = S.fx.item({ dur: 1.35, step: (it, dt, u) => { r = 1.7 - 1.25 * smooth(u); d.stone = u * .7; const top = .3 + 2.0 * smooth(u * 1.3); for (let i = 0; i < 13; i++) { const q = rnd(0, TAU), y = rnd(0, top); S.fx.emit({ kind: pick([2, 2, 4]), x: d.pos.x + Math.cos(q) * r, y, z: d.pos.z + Math.sin(q) * r, vy: rnd(.2, 1.4), swirl: 5 + u * 5, cx: d.pos.x, cz: d.pos.z, life: rnd(.35, .7), size: rnd(.12, .34), size1: rnd(.1, .4), alpha: .92, gain: 1, fade: .4, c: pick(sand), spin: 3 }); } } });
-    for (let i = 0; i < 4; i++) { S.sfx("smoke"); await S.wait(.32); } a.play("crush", { from: .78, hold: true }).catch(() => {}); await S.wait(.08); S.sfx("rock"); S.sfx("boom", 1.1); S.shake(.26); S.slowmo(.15); d.stone = 0;
-    S.fx.burst(d.chest(), "earth", 2.2 * m.k); S.fx.puff(d.chest(), 34, sand, 1.5); S.fx.spray(d.chest(), 60, { kind: 4, c: sand, s0: 2, s1: 9, size: .14, life: 1.2, grav: 12, floor: true, spin: 9, gain: 1 }); S.fx.shock(ground(d), "#e8c98a", 4); m.hit({ kind: "stagger", flash: "#e8c98a" }); await S.wait(.85);
   },
 
   /* ---------- spirit and void ---------- */
@@ -419,13 +414,6 @@ export const MOVES = {
     S.fx.item({ dur: 1.0, step: (it, dt, u) => { k = u < .55 ? 1 : 1 - (u - .55) / .45; for (let i = 0; i < 7; i++) { const q = i / 7 * TAU + S.G.time * 5, h = a.chest(); S.fx.emit({ solid: true, x: h.x + Math.cos(q) * .85 * k, y: h.y + Math.sin(q * 2) * .22, z: h.z + Math.sin(q) * .85 * k, life: .28, size: .10, size1: .02, c: "#a00d18", gain: 1.3 }); S.fx.emit({ x: h.x + Math.cos(q) * .85 * k, y: h.y + Math.sin(q * 2) * .22, z: h.z + Math.sin(q) * .85 * k, life: .12, size: .16, c: "#ff2a3a", alpha: .35 }); } } });
     S.fx.shade(a.pos, 1.5, 1.7, { c: "#3a0408", a: .8 }); await S.wait(1.0); a.shout = 1; a.play("summon", { from: .2, hold: true }).catch(() => {}); S.flash("#c01020", .4); S.sfx("boom", .9); S.shake(.16); S.fx.ring(a.chest(), "#ff2a3a", 2.8, .5); S.fx.shock(ground(a), "#c01020", 3); aura(S, a, ["#ff2a3a", "#8f0d12", "#ff7a4a"], .7, 6); m.buff(); if (ev.gain) S.floater(a, `+${ev.gain} energy`, "note blue"); await S.wait(.75); a.shout = 0;
   },
-  async inkseal(S, m) {
-    const { a, d } = m; a.play("cast", { rate: .8, hold: true }).catch(() => {}); S.closeup(a, { cut: false, dist: 3 }); await S.wait(.15); const o = a.chest().add(v3(a.dir * .75, .05, .1)), g = new THREE.Group(), K = [[[-.3, .28], [.32, .33]], [[0, .42], [-.06, -.35], [-.2, -.42]], [[-.32, .02], [.30, .06]], [[.04, .02], [.18, -.22], [.36, -.36]]];
-    const ink = (p, big) => { S.fx.emit({ kind: 2, x: p.x, y: p.y, z: p.z, life: big ? 1 : .8, size: .13, size1: .09, alpha: 1, gain: 1, fade: .3, c: "#050308" }); S.fx.emit({ x: p.x, y: p.y, z: p.z - .02, life: .5, size: .12, c: "#8a3ad0", alpha: .35 }); };
-    for (const st of K) { S.sfx("whoosh"); S.fx.item({ dur: .13, step: (it, dt, u) => { for (let i = 0; i < 5; i++) { const q = clamp(u - i * .06, 0, .999) * (st.length - 1), j = Math.floor(q), f = q - j, x = st[j][0] + (st[j + 1][0] - st[j][0]) * f, y = st[j][1] + (st[j + 1][1] - st[j][1]) * f; ink(v3(o.x, o.y + y, o.z - x * a.dir)); } } }); await S.wait(.14); }
-    const mk = (c, gain) => new THREE.Mesh(new THREE.PlaneGeometry(1, 1), gain ? S.fx.basic(c, { gain, mat: { map: S.fx.sigil_ } }) : new THREE.MeshBasicMaterial({ map: S.fx.sigil_, color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide })); const e = mk("#8a3ad0", 1.4); e.scale.setScalar(1.07); g.add(e, mk("#050308")); g.rotation.y = Math.PI / 2 * a.dir; S.over(a, d, { k: 6 }); S.sfx("dash");
-    await fly(S, o, d.chest(), .30, { obj: g, spin: (x, dt) => { x.children.forEach(c => { c.rotation.z += dt * 9; }); x.scale.setScalar(m.k); }, trail: p => ink(p, 1) }); S.fx.burst(d.chest(), "void", 1.1 * m.k); S.fx.spray(d.chest(), 30, { kind: 0, solid: true, c: "#07040b", s0: 1, s1: 5, size: .13, life: .8, grav: 8, floor: true, gain: 1 }); S.sfx("block"); m.hit({ flash: "#5a1f8a" }); S.on(d, { dist: 4 }); await S.wait(.6);
-  },
   async shadowbind(S, m) {
     const { a, d } = m; S.G.dimT = .62; a.play("seal", { loop: true }); S.shot(v3((a.pos.x + d.pos.x) / 2, 3.1, 6.4), v3((a.pos.x + d.pos.x) / 2, .4, 0), { k: 5, fov: 40 }); S.title(m.name(), "#a86ad8"); S.sfx("void"); await S.wait(.3); S.fx.shade(a.pos, .85, 2.9, { c: "#020104", a: .95, to: d.pos.clone(), w: .55, wob: .22 }); await S.wait(.45); S.fx.shade(d.pos, 1.25 * m.k, 2.2, { c: "#020104", a: .95, wob: .25 });
     S.shot(v3(d.pos.x - a.dir * 1.7, .8, d.pos.z + 4.2), v3(d.pos.x, 1.0, d.pos.z), { k: 6, fov: 38 }); d.play("stun", { loop: true }).catch(() => {});
@@ -438,11 +426,6 @@ export const MOVES = {
     const { a } = m; S.handshot(a); S.G.dimT = .30; a.play("seal", { loop: true }); S.sfx("charge"); await S.wait(.42); S.closeup(a, { cut: true, dist: 3.0, h: .8 }); S.fx.backlight(v3(a.pos.x, 1.5, a.pos.z), "#b8324a", { size: 8, d: 2.5, gain: .55 }); S.fx.backlight(v3(a.pos.x, 1.5, a.pos.z), "#ffd9c8", { size: 3.6, d: 2.3, gain: .45 }); S.title(m.name(), "#c01830"); S.sfx("crow"); const c = a.chest(); a.fade(1, .7).catch(() => {}); S.fx.item({ dur: .7, step: () => S.fx.feathers(v3(c.x, rnd(.2, 1.7), c.z), 1, .7) });
     S.fx.crows(110, 2.1, (i, t, p, v) => { const T = t - i * .012; if (T < 0) { p.set(0, -5, 0); return false; } const out = Math.sin(Math.min(1, T / 1.85) * Math.PI), q = i * 2.4 + T * (4.2 + (i % 5) * .35), r = .12 + out * (1.0 + (i % 6) * .26), y = .25 + (i % 11) * .15 + out * Math.sin(T * 3 + i) * .4 + out * .3; const ox = p.x, oy = p.y, oz = p.z; p.set(a.pos.x + Math.cos(q) * r, y, a.pos.z + Math.sin(q) * r); v.set(-Math.sin(q), .25 * Math.cos(T * 3 + i), Math.cos(q)); return T < 1.85; }, { size: .21 });
     await S.wait(1.35); a.fade(0, .55).catch(() => {}); S.sfx("crow"); S.fx.feathers(c, 16); m.buff(); await S.wait(.7); a.idle();
-  },
-  async foxlantern(S, m) {
-    const { a, d } = m; a.play("seal", { loop: true }); S.over(a, d, { k: 3 }); S.G.dimT = .78; S.title(m.name(), "#6fb0ff"); S.sfx("heal"); await S.wait(.3); const n = 11, home = a.chest(), Q = Array.from({ length: n }, () => home.clone());
-    S.fx.item({ dur: 2.7, step: it => { for (let i = 0; i < n; i++) { const T = clamp((it.t - i * .06) / 1.1, 0, 1), q = i / n * TAU + it.t * 1.5, e = smooth(T), r = .35 + .85 * e - clamp((it.t - 1.9) * 1.4, 0, 1) * .8, x = home.x + (d.pos.x - home.x) * e + Math.cos(q) * r, z = home.z + (d.pos.z - home.z) * e + Math.sin(q) * r, y = 1.1 + Math.sin(it.t * 2 + i * 1.7) * .4 + Math.sin(Math.PI * e) * .6, p = Q[i]; p.set(x, y, z); S.fx.emit({ kind: 7, x: x + rnd(-.02, .02), y: y - .08, z, vy: rnd(.7, 1.3), life: rnd(.16, .30), size: rnd(.24, .34), size1: .2, fade: .5, gain: 1, c: pick(["#3f8cff", "#5fb4ff"]), c1: "#2a3ad8" }); if (Math.random() < .5) S.fx.emit({ x, y, z, life: .16, size: .55, c: "#4f9cff", alpha: .28 }); if (Math.random() < .08) S.fx.emit({ x, y, z, vy: -.2, life: 1, size: .05, c: "#dff0ff", gain: 2 }); } if (Math.random() < .3) S.fx.light(Q[Math.floor(rnd(0, n))], "#5fa0ff", 6, .3); } });
-    await S.wait(1.0); S.on(d, { dist: 4.0, k: 2.4, h: 1.3 }); d.play("stagger", { rate: .32, hold: true }).catch(() => {}); S.G.warp = .35; await S.wait(1.0); S.sfx("void"); S.fx.ring(d.chest(), "#8fd0ff", 1.8, .8, { w: .05 }); S.fx.spray(d.head(), 24, { kind: 0, c: ["#8fd0ff", "#dff0ff"], s0: .3, s1: 1.4, size: .14, life: 1.1, grav: -.3 }); m.rest({ soft: true }); await S.wait(.8); S.G.warp = 0;
   },
   async puppetstrings(S, m) {
     const { a, d } = m, B = ["head", "handL", "handR", "shinL", "shinR", "chest"], F = ["i3", "m3", "r3", "p3", "i3", "m3"]; a.play("summon", { hold: true, rate: 1.1 }).catch(() => {}); S.over(a, d, { k: 3.2 }); S.G.dimT = .55; S.title(m.name(), "#ff7ad0"); S.sfx("star"); await S.wait(.2); let slack = 1;

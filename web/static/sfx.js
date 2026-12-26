@@ -56,6 +56,10 @@ const BANK = {
   breath: () => { noise({ f0: 350, f1: 1300, q: .7, a: .22, dur: .34, vol: .26 }); },
   roar: () => { noise({ type: "lowpass", f0: 500, f1: 1500, a: .15, dur: 1.3, vol: .7 }); noise({ f0: 900, f1: 380, q: .6, a: .1, dur: 1.2, vol: .3 }); tone({ type: "sawtooth", f0: 62, f1: 44, a: .1, dur: 1.2, vol: .22 }); },
   crow: () => { for (let i = 0; i < 3; i++) { tone({ type: "sawtooth", f0: 760 + Math.random() * 160, f1: 420, a: .01, dur: .16, vol: .07, delay: i * .11 + Math.random() * .05 }); noise({ f0: 1500, f1: 800, q: 3, dur: .14, vol: .16, delay: i * .11 }); } noise({ f0: 700, f1: 1900, q: .8, a: .08, dur: .5, vol: .2 }); },
+  thump: p => { noise({ type: "lowpass", f0: 420, f1: 90, dur: .2, vol: .6 * p }); tone({ f0: 95, f1: 40, dur: .24, vol: .6 * p }); },
+  bell: () => [1318, 2637, 3951, 5587].forEach((f, i) => tone({ f0: f, f1: f * .998, a: .004, dur: 1.8 - i * .35, vol: .12 / (i + 1) })),
+  tick: () => { tone({ type: "triangle", f0: 1900, f1: 1500, dur: .035, vol: .12 }); noise({ f0: 3400, f1: 2600, q: 5, dur: .03, vol: .12 }); },
+  growl: () => { tone({ type: "sawtooth", f0: 88, f1: 64, a: .08, dur: .7, vol: .16 }); noise({ type: "lowpass", f0: 340, f1: 180, a: .1, dur: .7, vol: .35 }); },
   click: () => tone({ type: "triangle", f0: 620, f1: 820, dur: .07, vol: .12 }),
   turn: () => { tone({ type: "triangle", f0: 660, dur: .3, vol: .15 }); tone({ type: "triangle", f0: 990, dur: .4, vol: .12, delay: .08 }); },
 };

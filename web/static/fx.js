@@ -50,7 +50,7 @@ void main(){
     float x = p.x + (w * 1.5 + w2 * .5) * y; float d = .66 * pow(max(0., 1. - y), .62) * smoothstep(-.02, .30, y) - abs(x); d -= (1. - min(1., vCol.a * 1.15)) * (.42 + w2 * .8) * (.45 + y);
     a = smoothstep(0., .05, d); if (a < .02) discard;
     if (vKind < 5.5) { float edge = (1. - smoothstep(.01, .085, d)) * smoothstep(.30, .75, y) * step(.35, fract(vSeed * 7.3)); c = mix(vec3(.0025, .0, .004), vCol.rgb * 1.6, edge); gl_FragColor = vec4(c, a * min(1., vCol.a * 6.)); return; }
-    float h = d * 1.9 + (1. - y) * .30 - (1. - vCol.a) * .35; c = vCol.rgb * vec3(.50, .26, .22); c = mix(c, vCol.rgb * .92, smoothstep(.12, .20, h)); c = mix(c, vCol.rgb * 1.25 + vec3(.55, .42, .10) * vCol.r, smoothstep(.44, .54, h)); c = mix(c, (vCol.rgb * .5 + vec3(.95, .85, .55)) * max(vCol.r, vCol.b), smoothstep(.80, .90, h));
+    float h = d * 1.9 + (1. - y) * .30 - (1. - vCol.a) * .35; c = vCol.rgb * vec3(.50, .26, .22); c = mix(c, vCol.rgb * .92, smoothstep(.12, .20, h)); c = mix(c, vCol.rgb * 1.25 + vec3(.55, .42, .10) * vCol.r, smoothstep(.44, .54, h)); c = mix(c, vCol.b > vCol.r * 1.05 ? vCol.rgb * 1.35 + .20 : (vCol.rgb * .5 + vec3(.95, .85, .55)) * max(vCol.r, vCol.b), smoothstep(.80, .90, h));
     gl_FragColor = vec4(c, a * min(1., vCol.a * 6.)); return; }
   else { a = step(abs(p.y) + p.x * p.x * .55, .42) * step(.03, abs(p.y) + max(0., p.x)); c *= .7 + .5 * step(0., p.y); }
   a *= vCol.a; if (a < .004) discard;
@@ -194,9 +194,11 @@ export class Effects {
   }
   // Expanding ring. flat = lying on the ground, otherwise facing the camera.
   ring(at, c, r1 = 2, d = .45, { flat = false, w = .16, r0 = .1, gain = 1.8 } = {}) {
-    const m = new THREE.Mesh(new THREE.RingGeometry(1 - w, 1, 64, 1), this.basic(c, { gain }));
+    // a bright thin front with a soft wake behind it, torn a little like dust or light
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uC: { value: col(c).clone().multiplyScalar(gain * .62) }, uW: { value: w }, uA: { value: 1 }, uS: { value: rnd(0, 40) }, uU: { value: 0 } }, vertexShader: "varying vec2 vU; void main(){ vU = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+      fragmentShader: NOISE + `varying vec2 vU; uniform vec3 uC; uniform float uW, uA, uS, uU; void main(){ float r = length(vU); if (r > 1.) discard; vec2 a = vU / max(r, .001); float n = sn(vec3(a * 2.6, uS + r * 1.5)), f = sn(vec3(a * 9., uS + r * 4.)); float wake = pow(smoothstep(1. - uW * (2.6 + n), 1., r), 2.4) * (.62 + .30 * n + .22 * f); float px = fwidth(r), t = .008 + uW * .05 + px; float front = exp(-pow((r - .985 + t) / t, 2.)); float al = wake * .55 + front * (.85 + .25 * n); gl_FragColor = vec4(uC * al * uA, 1.); }` }));
     m.position.copy(at); m.renderOrder = 11; if (flat) { m.rotation.x = -Math.PI / 2; m.position.y = Math.max(.04, at.y); }
-    return this.mesh(m, d, (it, _, u) => { m.scale.setScalar(r0 + (r1 - r0) * easeOut(u)); m.material.opacity = Math.pow(1 - u, 1.4); if (!flat) m.quaternion.copy(this.camera.quaternion); });
+    return this.mesh(m, d, (it, _, u) => { m.scale.setScalar(r0 + (r1 - r0) * easeOut(u)); m.material.uniforms.uA.value = Math.pow(1 - u, 1.5); if (!flat) m.quaternion.copy(this.camera.quaternion); });
   }
   sigil(at, c, r = 1.6, d = 1.2, gain = 1.5) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.basic(c, { gain, mat: { map: this.sigil_ } }));
@@ -204,26 +206,27 @@ export class Effects {
     return this.mesh(m, d, (it, dt, u) => { m.rotation.z += dt * 1.1; m.scale.setScalar(r * easeOut(Math.min(1, u * 4))); m.material.opacity = Math.min(1, u * 8) * Math.min(1, (1 - u) * 3.5) * .95; });
   }
   shock(at, c, r = 3, dust = true) {
-    this.ring(at, c, r, .5, { flat: true, w: .22 }); this.ring(at, "#ffffff", r * .7, .32, { flat: true, w: .08 });
+    this.ring(at, c, r, .55, { flat: true, w: .26, gain: 1.5 }); this.ring(at, "#ffffff", r * .72, .32, { flat: true, w: .10, gain: 1.1 });
     if (dust) for (let i = 0; i < 18; i++) { const a = i / 18 * TAU + rnd(-.1, .1), s = rnd(1.6, 3.6) * r / 3; this.emit({ kind: 2, x: at.x + Math.cos(a) * .3, y: .12, z: at.z + Math.sin(a) * .3, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: rnd(.2, .8), drag: 2.2, life: rnd(.6, 1.1), size: .35, size1: 1.2, alpha: .35, gain: 1, c: "#a79f98" }); }
   }
   // Jagged ribbon between two points, redrawn a few times while it lives.
   bolt(p0, p1, { c = "#9fc4ff", core = "#ffffff", w = .09, d = .28, amp = .35, branches = 2, seg = 5 } = {}) {
     const g = new THREE.Group(); g.renderOrder = 12; this.scene.add(g);
     const from = p0.isVector3 ? () => p0 : p0, to = p1.isVector3 ? () => p1 : p1;
-    const mats = [this.basic(c, { gain: 1.6 }), this.basic(core, { gain: 3 })];
-    const path = (a, b, disp, depth) => { let pts = [a, b]; for (let k = 0; k < depth; k++) { const n = [pts[0]]; for (let i = 1; i < pts.length; i++) { const m = pts[i - 1].clone().lerp(pts[i], .5); m.x += rnd(-disp, disp); m.y += rnd(-disp, disp); m.z += rnd(-disp, disp); n.push(m, pts[i]); } pts = n; disp *= .55; } return pts; };
-    const ribbon = (pts, wd, mat) => {
-      const pos = new Float32Array(pts.length * 6), idx = [], dir = v3(), side = v3(), eye = v3();
-      pts.forEach((p, i) => { dir.subVectors(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(i - 1, 0)]); eye.subVectors(this.camera.position, p); side.crossVectors(dir, eye).normalize().multiplyScalar(wd * (1 - .5 * i / pts.length) * Math.min(1, eye.length() / 3));
-        pos.set([p.x + side.x, p.y + side.y, p.z + side.z, p.x - side.x, p.y - side.y, p.z - side.z], i * 6); if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k, k - 1, k + 1); } });
-      const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx); const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 12; g.add(m);
+    // one ribbon carries both: a white-hot thread and the glow of the air around it
+    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uC: { value: col(c).clone() }, uH: { value: col(core).clone() }, uA: { value: 1 } }, vertexShader: "attribute vec3 uw; varying vec3 vU; void main(){ vU = uw; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "varying vec3 vU; uniform vec3 uC, uH; uniform float uA; void main(){ float y = vU.y * vU.y; float e = (1. - abs(vU.y)) * vU.z; gl_FragColor = vec4((uC * exp(-y * 7.) * .85 + mix(uC, uH, .75) * exp(-y * 120.) * 3.2) * e * uA, 1.); }" });
+    const path = (a, b, disp, depth) => { let pts = [a, b]; for (let k = 0; k < depth; k++) { const n = [pts[0]]; for (let i = 1; i < pts.length; i++) { const m = pts[i - 1].clone().lerp(pts[i], .5 + rnd(-.12, .12)); m.x += rnd(-disp, disp); m.y += rnd(-disp, disp); m.z += rnd(-disp, disp); n.push(m, pts[i]); } pts = n; disp *= .53; } return pts; };
+    const ribbon = (pts, wd, tail) => {
+      const N = pts.length, pos = new Float32Array(N * 6), uw = new Float32Array(N * 6), idx = [], dir = v3(), side = v3(), eye = v3();
+      pts.forEach((p, i) => { const t = i / (N - 1), k = tail ? 1 - t : Math.min(1, t * 14 + .25); dir.subVectors(pts[Math.min(i + 1, N - 1)], pts[Math.max(i - 1, 0)]); eye.subVectors(this.camera.position, p); side.crossVectors(dir, eye).normalize().multiplyScalar(wd * (tail ? .35 + .65 * k : .8 + .35 * Math.sin(i * 2.1)) * Math.min(1, eye.length() / 3));
+        pos.set([p.x + side.x, p.y + side.y, p.z + side.z, p.x - side.x, p.y - side.y, p.z - side.z], i * 6); uw.set([t, 1, k, t, -1, k], i * 6); if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k, k - 1, k + 1); } });
+      const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("uw", new THREE.BufferAttribute(uw, 3)); geo.setIndex(idx); const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 12; g.add(m);
     };
     const draw = () => { for (const m of [...g.children]) { m.geometry.dispose(); g.remove(m); }
-      const pts = path(from().clone(), to().clone(), amp, seg); ribbon(pts, w * 2.6, mats[0]); ribbon(pts, w * .8, mats[1]);
-      for (let b = 0; b < branches; b++) { const s = pick(pts), l = from().distanceTo(to()) * .28; ribbon(path(s, s.clone().add(v3(rnd(-l, l), rnd(-l, l * .3), rnd(-l, l))), amp * .4, 3), w * .5, mats[1]); } };
+      const A = from().clone(), B = to().clone(), pts = path(A, B, amp, seg); ribbon(pts, w * 3.3, false);
+      for (let b = 0; b < branches; b++) { const k = Math.floor(rnd(.1, .8) * (pts.length - 1)), s = pts[k], l = A.distanceTo(B) * rnd(.16, .34), fw = v3().subVectors(B, A).normalize().multiplyScalar(l * .8); ribbon(path(s, s.clone().add(fw).add(v3(rnd(-l, l), rnd(-l, l * .5), rnd(-l, l)).multiplyScalar(.75)), amp * .42, 3), w * 1.7, true); } };
     let next = 0;
-    return this.item({ m: g, dur: d, step: (it, dt, u) => { if (it.t >= next) { next = it.t + .05; draw(); } mats[0].opacity = 1 - u * u; mats[1].opacity = 1 - u * u; } });
+    return this.item({ m: g, dur: d, step: (it, dt, u) => { if (it.t >= next) { next = it.t + rnd(.035, .06); draw(); } mat.uniforms.uA.value = (1 - u * u) * (Math.random() < .12 ? .45 : 1); } });
   }
   // Living ball of fire, water or void
   orb(r, a, b, c, amp = .3) {
@@ -248,6 +251,24 @@ export class Effects {
     const x = v3().copy(dir).normalize(), y = v3(0, 1, 0).applyAxisAngle(x, spin), z = v3().crossVectors(x, y); y.crossVectors(z, x);
     m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); m.position.copy(at); m.renderOrder = 12;
     return this.mesh(m, d, (it, _, u) => { m.material.uniforms.uU.value = u; m.scale.setScalar(.9 + .22 * easeOut(u)); });
+  }
+  /* The path a blade leaves in the air. sample(base, tip) fills in where the two ends are now and returns false when the swing is over. */
+  blade(sample, c, { life = .15, gain = 1.2, d = 3 } = {}) {
+    const N = 72, g = new THREE.BufferGeometry(), P = new Float32Array(N * 6), A = new Float32Array(N * 4), ix = []; for (let i = 0; i < N - 1; i++) { const k = i * 2; ix.push(k, k + 1, k + 3, k, k + 3, k + 2); }
+    g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("aA", new THREE.BufferAttribute(A, 2)); g.setIndex(ix); g.setDrawRange(0, 0);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uC: { value: col(c).clone().multiplyScalar(gain) } }, vertexShader: "attribute vec2 aA; varying vec2 vA; void main(){ vA = aA; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+      fragmentShader: "varying vec2 vA; uniform vec3 uC; void main(){ float a = 1. - clamp(vA.x, 0., 1.), v = vA.y; float hair = .72 + .28 * sin(v * 46.) * sin(v * 17. + 2.); float k = a * a * smoothstep(0., .35, v) * hair, edge = smoothstep(.86, .97, v) * a; gl_FragColor = vec4(mix(uC, vec3(2.4), max(edge, smoothstep(.82, 1., a) * .6)), min(1., k * .62 + edge * .9)); }" }));
+    m.frustumCulled = false; m.renderOrder = 12; const pts = [], b = v3(), t = v3(), u0 = v3(), u1 = v3(), q = new THREE.Quaternion(), id = new THREE.Quaternion(), r = new THREE.Quaternion(); let last = null;
+    return this.mesh(m, d, (it, dt) => {
+      const on = sample(b, t);
+      if (on !== false && dt > 0) { // between two frames the blade turns, so fill in the arc and not the chord
+        const now = { b: b.clone(), t: t.clone(), at: it.t }; if (last && now.t.distanceTo(last.t) < 3.2) { const l0 = last.t.distanceTo(last.b), l1 = now.t.distanceTo(now.b); u0.subVectors(last.t, last.b).normalize(); u1.subVectors(now.t, now.b).normalize(); q.setFromUnitVectors(u0, u1); for (let i = 1; i < 5; i++) { const k = i / 5, x = last.b.clone().lerp(now.b, k), dir = u0.clone().applyQuaternion(r.copy(id).slerp(q, k)); pts.push({ b: x, t: x.clone().addScaledVector(dir, l0 + (l1 - l0) * k), at: last.at + (now.at - last.at) * k }); } }
+        pts.push(now); last = now;
+      } else if (on === false) last = null;
+      while (pts.length && (it.t - pts[0].at > life || pts.length > N)) pts.shift();
+      pts.forEach((p, i) => { p.b.toArray(P, i * 6); p.t.toArray(P, i * 6 + 3); const a = 1 - (1 - (it.t - p.at) / life) * clamp((p.at - (it.from ??= p.at)) / .07, 0, 1); A[i * 4] = A[i * 4 + 2] = a; A[i * 4 + 1] = 0; A[i * 4 + 3] = 1; });
+      g.attributes.position.needsUpdate = g.attributes.aA.needsUpdate = true; g.setDrawRange(0, Math.max(0, pts.length - 1) * 6); return on !== false || pts.length > 0;
+    });
   }
   // One straight cut, thin at both ends
   cut(p0, p1, c, { w = .12, d = .25 } = {}) {
@@ -290,7 +311,7 @@ export class Effects {
   // Light standing on the ground like a column
   pillar(at, c, { r = .9, h = 6, d = 1.2, gain = 1 } = {}) {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 40, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uC: { value: col(c).clone().multiplyScalar(gain) }, uT: { value: 0 }, uK: { value: 0 } }, vertexShader: "varying vec2 vU; varying vec3 vN, vV; void main(){ vU = uv; vec4 q = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -q.xyz; gl_Position = projectionMatrix * q; }",
-      fragmentShader: NOISE + "varying vec2 vU; varying vec3 vN, vV; uniform vec3 uC; uniform float uT, uK; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); float s = .5 + .5 * sn(vec3(vU.x * 26., vU.y * 1.2 - uT * 1.8, uT * .4)); gl_FragColor = vec4(uC * (.45 + .9 * s * s), pow(max(0., 1. - vU.y), 1.7) * smoothstep(0., .5, f) * uK * .55); }" }));
+      fragmentShader: NOISE + "varying vec2 vU; varying vec3 vN, vV; uniform vec3 uC; uniform float uT, uK; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); float s = .5 + .5 * sn(vec3(vU.x * 26., vU.y * 1.2 - uT * 1.8, uT * .4)); gl_FragColor = vec4(uC * (.45 + .9 * s * s), pow(max(0., 1. - vU.y), 1.7) * f * f * (.45 + .55 * smoothstep(-.6, .8, sn(vec3(vU.x * 9., vU.y * .4, uT * .5)))) * uK * .62); }" }));
     m.position.set(at.x, h / 2, at.z); m.renderOrder = 10; return this.mesh(m, d, (it, dt, u) => { const k = Math.min(1, it.t * 5) * Math.min(1, (1 - u) * 3); m.material.uniforms.uT.value = this.G.time; m.material.uniforms.uK.value = k; m.scale.set(.35 + .65 * easeOut(it.t * 3), 1, .35 + .65 * easeOut(it.t * 3)); });
   }
   // A glow far behind something dark, so its outline reads

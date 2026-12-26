@@ -93,7 +93,7 @@ def wanderer(k):
     k.skin.append("vee")
     boots(m, t, b, top=.27); k.sew(trousers(b, t), "C#2b2a2e")
     D, F = k.sew(top(b, t, sleeve=.335, wide=.013), cuffed(.319), lining="A:.5"); collar(m, t, D, F)
-    k.sew(skirt(b, t, length=.27, gaps=[(0, .11), (PI / 2, .09), (PI * 1.5, .09)]), lambda c: "T" if c[2] < .795 else "A", lining="A:.5")
+    k.sew(skirt(b, t, length=.27, gaps=[(0, .11), (PI / 2, .09), (PI * 1.5, .09)], follow=True), lambda c: "T" if c[2] < .795 else "A", lining="A:.5")
     sash(k); wraps(m, t, "leg", .60, .70, "C#b9ab90", "C#a39478"); bracers(m, t)
     pouch(m, t, 2.2); pouch(m, t, 2.8, s=.85, col="L#33261c")
 
@@ -190,9 +190,9 @@ def kimono(k):
 def monk(k):
     m, t, b = k.m, k.t, k.b
     k.skin.append("vee")
-    boots(m, t, b, top=.34, col="L#241d18"); k.sew(trousers(b, t, wide=.02), "A:.4")
+    boots(m, t, b, top=.34, col="L#241d18"); k.sew(trousers(b, t, wide=.004, ease=.009), "A:.4")
     D, F = k.sew(top(b, t, sleeve=.42, wide=.055, droop=.13, vee=1.26, grow=.07), cuffed(.404), lining="A:.5"); collar(m, t, D, F, vee=1.26)
-    k.sew(skirt(b, t, length=.66, gaps=[(0, .13)], full=1.5, flare=.06), lambda c: "T" if c[2] < .405 else "A", lining="A:.5")
+    k.sew(skirt(b, t, length=.66, gaps=[(0, .13)], full=1.5, flare=.06, follow=True), lambda c: "T" if c[2] < .405 else "A", lining="A:.5")
     # the kesa: a wide cloth from the left shoulder to the right hip
     tr, rows = t.tree("trunk"), []
     for i in range(61):
@@ -224,9 +224,9 @@ def monk(k):
 def crow(k):
     """Long dark coat: high collar, feathered shoulders, torn hem, red lining."""
     m, t, b = k.m, k.t, k.b
-    boots(m, t, b, top=.33, col="L#141110"); k.sew(trousers(b, t, wide=.018), "C#17161a")
+    boots(m, t, b, top=.33, col="L#141110"); k.sew(trousers(b, t, wide=.004, ease=.009), "C#17161a")
     D, F = k.sew(top(b, t, sleeve=.475, wide=.030, droop=.03, vee=1.29, neck=.074, grow=.09), cuffed(.455, "A", "A:.55"), lining="B"); collar(m, t, D, F, col="A:.55", under="B", vee=1.29, neck=.074, stand=.004)
-    k.sew(skirt(b, t, length=.82, gaps=[(0, .10)], full=1.6, flare=.08, legs=1.0), "A", lining="B")
+    k.sew(skirt(b, t, length=.82, gaps=[(0, .10)], full=1.6, flare=.08, legs=1.0, follow=True), "A", lining="A:.45")
     N, rows = 44, []
     for z, r, w in ((1.415, .092, "chest"), (1.440, .080, "chest"), (1.480, .084, {"chest": .7, "neck": .3}), (1.530, .098, {"chest": .7, "neck": .3}), (1.560, .110, {"chest": .7, "neck": .3})):
         rows.append([(V(math.sin(a) * r, math.cos(a) * r * 1.02 - .002, z - .035 * max(0, math.cos(a)) * (z > 1.45)), w, V(math.sin(a), math.cos(a), 0)) for a in [lerp(.62, math.tau - .62, i / N) for i in range(N + 1)]])
