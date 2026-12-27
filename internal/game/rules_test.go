@@ -141,39 +141,51 @@ func TestFormsAreFair(t *testing.T) {
 // Eyes should be felt, and still not decide a duel. Clothes are a nudge.
 func TestBoonsAreFair(t *testing.T) {
 	t.Parallel()
-	bare := func(e *DuelEntry) { e.Look.Iris, e.Look.Gear, e.Look.Back, e.Look.Outfit = "", "", "", "" }
 	for _, it := range Wardrobe {
 		if len(it.Boons) == 0 {
 			continue
 		}
-		if it.Text == "" {
-			t.Errorf("%s does not say what it does", it.ID)
-		}
-		wearing := func(e *DuelEntry) {
-			bare(e)
-			switch it.Kind {
-			case "iris":
-				e.Look.Iris = it.Part
-			case "gear":
-				e.Look.Gear = it.Part
-			case "back":
-				e.Look.Back = it.Part
-			case "outfit":
-				e.Look.Outfit = it.Part
+		t.Run(it.ID, func(t *testing.T) {
+			t.Parallel()
+			if it.Text == "" {
+				t.Error("does not say what it does")
 			}
-		}
-		low, high := 47, 56
-		if it.Kind == "iris" {
-			low, high = 50, 61
-		}
-		rate := contest(t, 2500, wearing, bare)
-		if rate < low || rate > high { // chance, or real? look longer
-			rate = contest(t, 15000, wearing, bare)
-		}
-		t.Logf("%-16s %d%%  %s", it.ID, rate, it.Text)
-		if rate < low || rate > high {
-			t.Errorf("%s wins %d%% of duels", it.ID, rate)
-		}
+			bare := func(e *DuelEntry) {
+				e.Look.Iris, e.Look.Gear, e.Look.Back, e.Look.Outfit = "", "", "", ""
+				if it.Kind == "weapon" {
+					e.Look.Weapon = it.Style // against the first of its kind
+				}
+			}
+			wearing := func(e *DuelEntry) {
+				bare(e)
+				switch it.Kind {
+				case "iris":
+					e.Look.Iris = it.Part
+				case "gear":
+					e.Look.Gear = it.Part
+				case "back":
+					e.Look.Back = it.Part
+				case "outfit":
+					e.Look.Outfit = it.Part
+				case "weapon":
+					e.Look.Weapon = it.Part
+				default:
+					t.Fatalf("nobody tries on a %s here", it.Kind)
+				}
+			}
+			low, high := 47, 56
+			if it.Kind == "iris" {
+				low, high = 50, 61
+			}
+			rate := contest(t, 2500, wearing, bare)
+			if rate < low || rate > high { // chance, or real? look longer
+				rate = contest(t, 15000, wearing, bare)
+			}
+			t.Logf("%d%%  %s", rate, it.Text)
+			if rate < low || rate > high {
+				t.Errorf("wins %d%% of duels", rate)
+			}
+		})
 	}
 }
 

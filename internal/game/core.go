@@ -591,7 +591,7 @@ func (c *core) strikeAt(a, d *Fighter, mates []*Fighter, t Technique, rank int) 
 	mul := power(a, d, t, rank)
 	drain, weapon := t.Drain, Weapon{}
 	if t.ID == "strike" {
-		if weapon = Weapons[a.Look.Weapon]; weapon.Effect.ID != "" {
+		if weapon = a.Look.Arm(); weapon.Effect.ID != "" {
 			effects = []Effect{weapon.Effect}
 		}
 		mul *= 1 + weapon.Power
@@ -912,7 +912,7 @@ func (c *core) act(a *Fighter, targets, foes, team []*Fighter, id string) {
 		}
 		leech := t.Leech + a.Boons["leech"]
 		if id == "strike" {
-			leech += Weapons[a.Look.Weapon].Leech
+			leech += a.Look.Arm().Leech
 		}
 		if leech > 0 && total > 0 && a.HP > 0 {
 			ev.Heals = append(ev.Heals, c.heal(a, max(1, int(float64(total)*leech))))
@@ -957,7 +957,7 @@ func (c *core) act(a *Fighter, targets, foes, team []*Fighter, id string) {
 	}
 	gain := t.Gain
 	if id == "strike" {
-		gain += Weapons[a.Look.Weapon].Gain
+		gain += a.Look.Arm().Gain
 	}
 	a.Energy = min(100, a.Energy+gain)
 	if t.Rewind > 0 {

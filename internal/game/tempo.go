@@ -32,7 +32,7 @@ var weaponTempo = map[string]float64{"daggers": .03, "fan": .02, "staff": .01, "
 
 // Speed is how fast a fighter's gauge fills. 1 is normal.
 func (f *Fighter) Speed() float64 {
-	v := 1 + .003*f.Paths["wind"] + f.Boons["speed"] + weaponTempo[f.Look.Weapon] + f.Swift
+	v := 1 + .003*f.Paths["wind"] + f.Boons["speed"] + weaponTempo[handles[f.Look.Weapon]] + f.Swift
 	if f.Status["haste"] > 0 {
 		v += .15
 	}

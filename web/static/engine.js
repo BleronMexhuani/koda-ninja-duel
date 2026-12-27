@@ -11,7 +11,7 @@ import { Lens } from "./lens.js";
 import { Lines } from "./drawn.js";
 import { OutputPass } from "./vendor/OutputPass.js";
 import { Effects, NOISE, rnd, pick, clamp, smooth, easeOut, easeIn, v3, col, TAU } from "./fx.js";
-import { SLOT, fullLook, FEMALE, STAVES, stowed, dress, loadLook, part, quality as parts, surfaceMaterial } from "./look.js";
+import { SLOT, fullLook, FEMALE, STAVES, stowed, dress, loadLook, part, quality as parts, surfaceMaterial, kindOf } from "./look.js";
 import { Pet, ACTS } from "./pets.js";
 import { ARTS } from "./petarts.js";
 import { Spirit, SPIRITS } from "./spirits.js";
@@ -108,7 +108,7 @@ class Fighter {
   async call(id) { const p = await Pet.make(id, { scene, fx, sfx, wait }); if (this.left) return p.dispose(); this.pet?.dispose(); this.pet = p; p.others = () => fighters; p.place(this.den(), this.dir > 0 ? 1.1 : -1.1); }
   den() { const s = spread(), back = this.home.z < -.5, big = clamp(this.pet?.size || .5, .3, 1.1); if (mode !== "show" && !this.home.z) return s < 1 ? v3(this.home.x + this.dir * .40, 0, -.80 - .30 * big) : v3(this.home.x - this.dir * (.74 + .34 * big), 0, -.38 - .42 * big); return mode === "show" ? v3(this.home.x + .74, 0, this.home.z + .34) : v3(this.home.x - this.dir * (back ? .66 : .80) * s, 0, this.home.z + (back ? .42 : .52)); }
   sync(s) { this.hp = s.hp; this.energy = s.energy; this.stance = s.stance || ""; this.status = { ...s.status }; this.cooldowns = { ...(s.cooldowns || {}) }; this.petIn = s.petIn || 0; this.petBig = !!s.petBig; this.last = s.last || ""; this.streak = s.streak || 0; this.healed = s.healed || 0; this.pouch = { ...(s.pouch || {}) }; this.gauge = s.gauge || 0; if (s.speed) this.speed = s.speed; }
-  get monk() { return STAVES.has(this.wears.weapon); }
+  get monk() { return STAVES.has(kindOf(this.wears.weapon)); }
   get pos() { return this.root.position; }
   rearm() { this.arm(this.monk || mode === "fight" || !stowed(this.wears.pose || "swagger", this.wears.weapon)); }
   arm(v) { if (this.armed === v && this.drawn) return; if (this.drawn && mode === "fight" && !this.monk && v !== this.armed) { const p = this.hand(); fx.flare(p, this.edgeColour(), .42, .16); if (v) sfx("star", .25); } this.drawn = !!this.doll; this.armed = v; if (!this.doll) return; const on = v || this.monk; for (const m of this.doll.held) m.visible = on; for (const m of this.doll.worn) m.visible = !on; }
@@ -126,7 +126,7 @@ class Fighter {
     const p = this.wears.pose || "swagger"; return mode === "show" && this.doll && assets.clips[p] ? p : this.monk ? "m_idle" : "idle";
   }
   play(name, { fade = .1, rate = 1, loop = false, from = 0, hold = false } = {}) {
-    if (this.monk) name = STAFF[name] || name; else if (mode === "fight" && this.doll) { const free = FREE.has(name); if (!free) name = name === "idle" ? STANCE[this.wears.weapon] || name : name === "guard" ? "w_guard" : name === "block" ? "w_block" : name; this.arm(!free); }
+    if (this.monk) name = STAFF[name] || name; else if (mode === "fight" && this.doll) { const free = FREE.has(name); if (!free) name = name === "idle" ? STANCE[kindOf(this.wears.weapon)] || name : name === "guard" ? "w_guard" : name === "block" ? "w_block" : name; this.arm(!free); }
     const clip = assets.clips[name]; if (!clip || !this.mixer) return Promise.resolve();
     if (LOOPS.has(name) && !loop) { loop = true; }
     const a = this.acts[name] || (this.acts[name] = this.mixer.clipAction(clip));
@@ -137,7 +137,7 @@ class Fighter {
     if (loop) return Promise.resolve();
     return new Promise((res, rej) => { this.once = { res, rej, end: G.time + (clip.duration - from) / rate, hold }; });
   }
-  idle(fade = .18) { if (!this.mixer) return; const n = this.baseClip(); if (n === "ko") { if (this.clip !== "ko") this.play("ko", { fade, hold: true }); return; } if (this.clip !== (mode === "fight" && !this.monk ? n === "idle" ? STANCE[this.wears.weapon] || n : n === "guard" ? "w_guard" : n : n) || this.cur.loop !== THREE.LoopRepeat) this.play(n, { fade, loop: true, from: Math.random() * 3, rate: rnd(.92, 1.08) }); } // no two fighters breathe in step
+  idle(fade = .18) { if (!this.mixer) return; const n = this.baseClip(); if (n === "ko") { if (this.clip !== "ko") this.play("ko", { fade, hold: true }); return; } if (this.clip !== (mode === "fight" && !this.monk ? n === "idle" ? STANCE[kindOf(this.wears.weapon)] || n : n === "guard" ? "w_guard" : n : n) || this.cur.loop !== THREE.LoopRepeat) this.play(n, { fade, loop: true, from: Math.random() * 3, rate: rnd(.92, 1.08) }); } // no two fighters breathe in step
   face(p) { const d = tmpV.subVectors(p, this.pos); if (d.x * d.x + d.z * d.z > .001) this.yawT = Math.atan2(d.x, d.z); }
   // What the eyes are on: the acting enemy, else the nearest one, else the viewer
   gaze() { if (mode === "show") return camera.position; const foe = G.active && G.active.team !== this.team && G.active.hp > 0 && G.active.root.visible ? G.active : nearestFoe(this); return foe?.doll ? foe.bones.head.getWorldPosition(this.eyeAt ||= v3()) : null; }

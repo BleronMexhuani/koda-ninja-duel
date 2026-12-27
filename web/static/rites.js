@@ -37,7 +37,8 @@ export function formsView(t) {
 const X = { id: "", answers: [] };
 const RULES = { blind: "Half of all attacks miss", root: "Nobody can dodge or run in", seal: "Nothing of 40 energy or more", chill: "Energy returns half as fast", wound: "Nothing heals", steady: "He can't be stunned, frozen or put to sleep" };
 export function examsTab() {
-  const out = [el("p", "dim", `Your grade is ${GRADES[S.me.grade]}. A higher one opens techniques, eyes and dyes nobody else can have.`)];
+  const head = el("header", "scene"), v = img("img/village-dusk-m.webp"); v.alt = ""; head.append(v, el("div", "", el("h2", "", "Exams"), el("p", "", "A higher grade opens techniques, eyes and dyes nobody else can have."), el("p", "left", "Your grade is ", el("b", "", GRADES[S.me.grade]))));
+  const out = [head];
   for (const e of S.me.exams) out.push(exam(e)); return out;
 }
 function exam(e) {

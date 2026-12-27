@@ -66,7 +66,10 @@ export function render() {
   const home = V.tab === "village"; $("homeB").hidden = home; $("panel").hidden = home; $("next").hidden = !home; $("saveMe").hidden = !p.guest; if (home) { $("detail").hidden = $("tray").hidden = true; signs(); nextStep(); return; }
   const top = $("panel").scrollTop; const kids = { fight: fightTab, techniques: techTab, training: () => trainTab(render), wardrobe: wardrobeTab, rewards: rewardsTab, shop: shopTab, ranking: rankingTab }[V.tab](); $("panel").replaceChildren(...(V.tab === "wardrobe" ? kids : [el("div", "sheet", ...kids)])); $("panel").scrollTop = top; if (V.tab === "wardrobe" && V.kind !== "colours") shelve(); renderDetail(); $("saveMe").hidden = !p.guest; const t = V.tab === "wardrobe" ? tray(V.try || p.look) : null; $("tray").hidden = !t; if (t) $("tray").replaceChildren(...t.childNodes); layout();
 }
-const segment = (items, cur, pick) => { const s = el("div", "seg"); s.setAttribute("role", "tablist"); for (const [id, name] of items) { const b = btn("", name, () => { Engine.sfx("click"); pick(id); }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", id === cur); s.append(b); } return s; };
+const segment = (items, cur, pick) => { const s = el("div", "seg"); s.setAttribute("role", "tablist"); for (const [id, name] of items) { const b = btn("", name, () => { Engine.sfx("click"); pick(id); }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", id === cur); s.append(b); } requestAnimationFrame(() => { const on = s.querySelector("[aria-selected=true]"); if (on && s.scrollWidth > s.clientWidth) s.scrollLeft = on.offsetLeft - s.offsetLeft - (s.clientWidth - on.offsetWidth) / 2; const ends = () => { s.classList.toggle("more", s.scrollLeft + s.clientWidth < s.scrollWidth - 4); s.classList.toggle("past", s.scrollLeft > 4); }; ends(); s.addEventListener("scroll", ends, { passive: true }); }); return s; };
+// The painted head of a page: a view of the world, what the page is, and what matters there today
+const scene = (pic, title, text, ...more) => { const s = el("header", "scene"), v = img(pic); v.alt = ""; s.append(v, el("div", "", el("h2", "", title), el("p", "", text), ...more)); return s; };
+const pips = (n, of, name) => { const p = el("span", "pips"); p.setAttribute("role", "img"); p.setAttribute("aria-label", name); for (let i = 0; i < of; i++) p.append(el("i", i < n ? "on" : "")); return p; };
 const stick = (...k) => el("div", "stick", ...k);
 // Another category starts at its first entry, without sending somebody who has scrolled all the way back up
 function toTabs() { const p = $("panel"), s = p.querySelector(".stick"); if (!s) return; s.style.position = "static"; const y = s.offsetTop + s.offsetParent.offsetTop * (s.offsetParent !== p ? 1 : 0) - 8; s.style.position = ""; p.scrollTop = Math.min(p.scrollTop, y); }
@@ -98,7 +101,10 @@ function story() {
 }
 const meter = k => { const m = el("span", "meter"), i = el("i"); i.style.width = `${Math.round(k * 100)}%`; m.append(i); m.setAttribute("aria-hidden", "true"); return m; };
 function contract() {
-  const c = S.me.contract; return [el("p", "dim", "One contract a day, made out to you. It pays tokens and gems, and there is always a catch. If you lose, you can try again until midnight UTC."), el("div", "list", mission(c))];
+  const c = S.me.contract, e = c.enemyInfo, left = el("b", ""), tick = () => { const m = Math.max(0, Math.ceil((Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1) - Date.now()) / 6e4)); left.textContent = m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; if (!left.dataset.on || left.isConnected) { left.dataset.on = 1; setTimeout(tick, 15000); } }; tick();
+  const pay = el("div", "prize", coin("ryo", c.ryo), c.tokens ? coin("tokens", c.tokens) : "", c.gems ? coin("gems", c.gems) : ""), b = btn(c.done ? "soft big" : "primary big", c.done ? "Done today" : `Fight ${e.name}`, () => on.mission(c, b)); b.disabled = c.done || !c.unlocked || !!S.me.activeBattle || !!S.room;
+  const poster = el("article", "poster" + (c.done ? " done" : ""), img(`img/e/${c.enemy}.webp`), el("div", "", el("span", "rank " + c.rank, c.rank), el("h3", "", e.name), el("p", "dim", `${e.maxHp} health`), el("h4", "", "The catch"), el("p", "", c.brief), el("h4", "", "It pays"), pay, c.unlocked ? b : el("span", "lock", c.lockReason)));
+  return [scene("img/vista-storm-m.webp", "Today's contract", "One a day, made out to you. If you lose, you can try again.", el("p", "left", c.done ? "The next one comes in " : "Open for another ", left)), poster];
 }
 function duels() {
   const mode = (m, name, text, pic) => { const b = btn("mode", null, () => { Engine.sfx("click"); on.room({ mode: m }); }); b.append(img(pic), el("span", "", el("b", "", name), text)); b.disabled = !!S.me.activeBattle; return b; };
@@ -106,8 +112,8 @@ function duels() {
   const p = S.me.player, record = `Rating ${p.rating}, ${plural(p.duelWins, "win")} and ${plural(p.duelLosses, "loss", "losses")}.`;
   if (S.me.solo) return [el("h2", "", "Against real people"), ...online(), el("h2", "", "Against the computer"), el("div", "modes", mode("1v1", "1 vs 1", "You against one opponent", "img/t/bolt.webp"), mode("2v2", "2 vs 2", "The computer fights beside you too", "img/t/starfall.webp")), el("p", "dim", record)];
   if (!S.crowd) crowd().catch(() => {});
-  return [el("div", "modes", mode("1v1", "1 vs 1", "Against one other player", "img/t/bolt.webp"), mode("2v2", "2 vs 2", "You and a partner", "img/t/starfall.webp")),
-    el("p", "crowd", el("i"), el("span", "", crowdText())), el("p", "dim", `${record} If nobody comes, bots take the free seats.`),
+  return [el("div", "modes", mode("1v1", "1 vs 1", "Against one other player", "img/t/fallingleaf.webp"), mode("2v2", "2 vs 2", "You and a partner", "img/t/moonslash.webp")),
+    el("p", "crowd", el("i"), el("span", "", crowdText())), el("div", "record", ...[["Rating", p.rating], [p.duelWins === 1 ? "Win" : "Wins", p.duelWins], [p.duelLosses === 1 ? "Loss" : "Losses", p.duelLosses]].map(([k, v]) => el("div", "", el("b", "", String(v)), el("span", "dim", k)))), el("p", "dim", "If nobody comes, bots take the free seats."),
     el("h2", "", "Play with friends"), el("div", "row", btn("soft", "Private 1 vs 1", () => on.room({ mode: "1v1", private: true })), btn("soft", "Private 2 vs 2", () => on.room({ mode: "2v2", private: true }))), f, ...alone()];
 }
 // While nobody is there: what else there is to fight
@@ -141,10 +147,12 @@ function mission(m) {
 }
 function tower() {
   const t = S.me.tower, n = +t.next.id.split(":")[1], keeper = Math.ceil(n / 5) * 5, hp = t.hp || S.me.player.maxHp;
-  return [el("div", "tower", el("div", "floor", String(n)), el("div", "", el("h3", "", n === keeper ? "A keeper guards this floor" : `Keeper on floor ${keeper}`), el("p", "dim", `You enter with ${Math.min(hp, S.me.player.maxHp)} of ${S.me.player.maxHp} health. Your highest floor is ${t.best}.`))), mission(t.next),
+  const climb = el("ol", "climb"); for (let i = keeper - 4; i <= keeper; i++) { const f = el("li", (i < n ? "done" : i === n ? "now" : "") + (i === keeper ? " warden" : ""), el("b", "", String(i)), el("span", "", i < n ? "Cleared" : i === n ? "You are here" : i === keeper ? "Keeper" : "")); climb.append(f); }
+  const max = S.me.player.maxHp, life = el("div", "life", el("span", "dim", "Health you enter with"), el("b", "", `${Math.min(hp, max)} of ${max}`), meter(Math.min(1, hp / max)));
+  return [scene("img/vista-night-m.webp", `Floor ${n}`, n === keeper ? "A keeper guards this floor." : `The next keeper waits on floor ${keeper}.`, el("p", "left", "Your highest floor is ", el("b", "", String(t.best)))), climb, life, mission(t.next),
     el("p", "dim", "The tower never ends, and each floor is harder. Your wounds come with you. Every fifth floor has a keeper who pays tokens the first time. If you fall, you start again below the last keeper you beat.")];
 }
-function hunts() { const h = S.me.hunts; return [el("p", "dim", h.left ? `You can hunt ${plural(h.left, "more time", "more times")} today. Hunted opponents have a new strength and pay tokens.` : "No hunts left today. They return tomorrow."), el("div", "list", ...h.list.map(mission))]; }
+function hunts() { const h = S.me.hunts; const all = Math.max(h.left, S.me.player.member ? 5 : 3); return [scene("img/vista-dusk-m.webp", "Hunts", "Old opponents with a new strength. They pay tokens.", el("p", "left", pips(h.left, all, `${h.left} of ${all} hunts left`), h.left ? `${plural(h.left, "hunt", "hunts")} left today` : "No hunts left today. They return tomorrow.")), el("div", "list", ...h.list.map(mission))]; }
 function lobby() {
   const room = S.room, box = el("div", "list"), two = room.mode === "2v2", sides = two ? ["a1", "b1", "a2", "b2"] : ["a1", "b1"], free = room.seats.filter(s => !s).length;
   box.append(el("h2", "", room.private ? `Private ${two ? "2 vs 2" : "1 vs 1"}` : free ? "Looking for players" : "Everyone is here"));
@@ -246,6 +254,11 @@ async function preview(id) {
 
 /* ---------- wardrobe ---------- */
 const KINDS = [["legend", "Legends"], ["outfit", "Clothes"], ["hair", "Hair"], ["face", "Face"], ["mark", "Marks"], ["iris", "Eyes"], ["gear", "Head"], ["back", "Back"], ["pose", "Stance"], ["weapon", "Weapon"], ["pet", "Pet"], ["colours", "Colours"]];
+const SHELF = { // long lists come in shelves
+  outfit: [["light", "Light"], ["robe", "Robes"], ["coat", "Coats"], ["armour", "Armour"]],
+  weapon: [["katana", "Swords"], ["odachi", "Great"], ["daggers", "Pairs"], ["fan", "Fans"], ["staff", "Staffs"], ["ringstaff", "Rituals"], ["scythe", "Scythes"]],
+  back: [["cloth", "Capes"], ["wings", "Wings"], ["halo", "Rings"], ["shield", "Shields"], ["pack", "Packs"], ["flag", "Banners"], ["music", "Music"], ["wild", "Wild"], ["odd", "Curious"]],
+};
 const BARE = { gear: "Nothing", back: "Nothing", mark: "No mark", iris: "Plain eyes", pet: "No pet" }; // what may be left off
 const SKIN = { ivory: "#eec2a3", sand: "#e2ae86", honey: "#c98d60", bronze: "#9c6440", umber: "#6b4029", ash: "#c3b7b4" };
 const CLOTH = { a: "Main cloth", b: "Second cloth", t: "Trim" };
@@ -283,17 +296,17 @@ function legendTile(l, look) {
 }
 function wardrobeTab() {
   const look = V.try || S.me.player.look, cats = el("div", "cats"); cats.setAttribute("role", "tablist");
-  for (const [id, name] of KINDS) { const b = btn("", name, () => { Engine.sfx("click"); V.kind = id; V.page = -1; render(); Engine.frameShow({ shift: 0, ...zoomFor() }); }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", V.kind === id); if (PARTS.includes(id) && look[id] && !itemOf(id, look[id])?.owned) b.className = "trying"; cats.append(b); }
+  for (const [id, name] of KINDS) { const b = btn("", name, () => { Engine.sfx("click"); V.kind = id; V.page = -1; V.cut = ""; render(); Engine.frameShow({ shift: 0, ...zoomFor() }); }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", V.kind === id); if (PARTS.includes(id) && look[id] && !itemOf(id, look[id])?.owned) b.className = "trying"; cats.append(b); }
   const head = el("div", "stick", el("h2", "", "Wardrobe"), cats), out = [head]; if (V.kind === "colours") return [...out, colours(look)];
   const cur = look[V.kind] && itemOf(V.kind, look[V.kind]), who = V.kind === "legend" && S.me.legends.find(l => isLegend(l, look)), note = el("p", "dim worn", V.kind === "iris" && !cur ? "Plain eyes. A pattern gives you something in every fight while you wear it." : V.kind === "legend" ? (who ? `${who.title}. ${who.text}` : "Complete looks of the people this world talks about.") : cur ? `${cur.name}. ${cur.text || ""}` : V.kind === "outfit" ? "" : V.kind === "pose" ? "How you stand when nobody is fighting." : BARE[V.kind] ? BARE[V.kind] + "." : "");
   if (V.kind === "gear" && cur?.side) { const side = look.gear.endsWith("_side"); note.append(segment([["", "On the face"], ["_side", "On the side"]], side ? "_side" : "", x => wear({ gear: cur.part + x }))); }
-  if (V.kind === "outfit") head.append(segment([["", "All"], ["mine", "Yours"], ["light", "Light"], ["robe", "Robes"], ["coat", "Coats"], ["armour", "Armour"]], V.cut, id => { V.cut = id; V.page = V.cut ? 0 : -1; render(); }));
+  if (SHELF[V.kind]) head.append(segment([["", "All"], ["mine", "Yours"], ...SHELF[V.kind]], V.cut || "", id => { V.cut = id; V.page = V.cut ? 0 : -1; render(); }));
   out.push(el("div", "shelf", note, el("div", "pager")), el("div", "pieces")); return out;
 }
 // Fills the page: as many pieces as fit without scrolling, the rest on the next page
 function shelve() {
   const on = document.querySelector(".cats [aria-selected=true]"); if (on) { const c = on.parentNode, a = on.getBoundingClientRect(), b = c.getBoundingClientRect(); c.scrollLeft += a.left - b.left - (b.width - a.width) / 2; }
-  const box = document.querySelector(".pieces"), pager = document.querySelector(".pager"), P = $("panel"); if (!box) return; const look = V.try || S.me.player.look, all = V.kind === "legend" ? S.me.legends : S.me.wardrobe.filter(i => i.kind === V.kind && (V.kind !== "outfit" || !V.cut || (V.cut === "mine" ? i.owned : i.style === V.cut))), bare = BARE[V.kind], gap = 9, low = !phone() && innerHeight < 480, text = low ? 34 : phone() ? 40 : 50, least = low ? 66 : phone() ? 78 : 104;
+  const box = document.querySelector(".pieces"), pager = document.querySelector(".pager"), P = $("panel"); if (!box) return; const look = V.try || S.me.player.look, all = V.kind === "legend" ? S.me.legends : S.me.wardrobe.filter(i => i.kind === V.kind && (!SHELF[V.kind] || !V.cut || (V.cut === "mine" ? i.owned : i.style === V.cut))), bare = BARE[V.kind], gap = 9, low = !phone() && innerHeight < 480, text = low ? 34 : phone() ? 40 : 50, least = low ? 66 : phone() ? 78 : all.length > 40 ? 84 : 104;
   const W = box.clientWidth, st = getComputedStyle(P), kids = [...P.children].filter(k => k !== box && k.offsetHeight), room = P.clientHeight - kids.reduce((n, k) => n + k.offsetHeight, 0) - parseFloat(st.rowGap) * kids.length - parseFloat(st.paddingBottom) - 2; let cols = 3, rows = 1;
   for (let c = 3; (W - gap * (c - 1)) / c >= least; c++) { const r = Math.max(1, Math.floor((room + gap) / ((W - gap * (c - 1)) / c + text + gap))); if (c * r > cols * rows) { cols = c; rows = r; } } if (phone() && all.length > 24) rows = Math.max(rows, 3); // the size that shows most of them; a long list on a phone scrolls a little
   const tileH = (W - gap * (cols - 1)) / cols + text, per = cols * rows, n = all.length + (bare ? 1 : 0), pages = Math.max(1, Math.ceil(n / per)); if (V.page < 0) V.page = Math.floor((Math.max(0, all.findIndex(i => V.kind === "legend" ? isLegend(i, look) : i.part === flat(look[V.kind]))) + (bare ? 1 : 0)) / per); V.page = Math.min(V.page, pages - 1);
@@ -334,12 +347,14 @@ function kept(list) { const d = el("details", "fold"); d.open = !!V.kept; d.appe
 function rewardsTab() {
   const me = S.me, g = me.gift, gift = el("div", "gift", el("div", "grow", el("h3", "", `Day ${g.day} in a row`), el("span", "dim", g.taken ? "Come back tomorrow for the next one." : "Your gift for today. The seventh day pays the most.")), g.taken ? el("span", "dim", "Collected") : pay(g));
   if (!g.taken) { const b = btn("gold", "Collect", () => deal(b, () => api("POST", "/api/claim", { kind: "gift", id: "" }), got)); gift.append(b); }
+  const day = (g.day - 1) % 7 + 1, week = el("ol", "week"); for (let i = 1; i <= 7; i++) { const past = i < day || i === day && g.taken; week.append(el("li", (past ? "had" : i === day ? "now" : "") + (i === 7 ? " best" : ""), el("span", "", i === 7 ? "Best" : `Day ${i}`), el("b", "", past ? "✓" : i === 7 ? "★" : String(i)))); }
   const order = x => (claimable(x) ? 0 : x.claimed ? 2 : 1), by = (a, b) => order(a) - order(b), n = me.goals.filter(x => x.claimed).length;
-  return [el("h2", "", "Rewards"), me.player.guest ? keepBar() : "", gift, el("h3", "", "Today"), el("div", "list", ...[...me.daily].sort(by).map(x => goal(x, "daily"))), el("h3", "", `Achievements, ${n} of ${me.goals.length}`), el("div", "list", ...[...me.goals].filter(x => !x.claimed).sort(by).map(x => goal(x, "goal"))), n ? kept(me.goals.filter(x => x.claimed)) : ""].filter(Boolean);
+  return [scene("img/vista-day-m.webp", "Rewards", "A gift every day, three tasks, and achievements that stay.", el("p", "left", n < me.goals.length ? `${n} of ${me.goals.length} achievements` : "Every achievement is yours")), me.player.guest ? keepBar() : "", week, gift, el("h3", "", "Today"), el("div", "list", ...[...me.daily].sort(by).map(x => goal(x, "daily"))), el("h3", "", `Achievements, ${n} of ${me.goals.length}`), el("div", "list", ...[...me.goals].filter(x => !x.claimed).sort(by).map(x => goal(x, "goal"))), n ? kept(me.goals.filter(x => x.claimed)) : ""].filter(Boolean);
 }
 
 /* ---------- ranking ---------- */
 function rankingTab() {
   const t = el("table"), h = el("tr"); for (const x of ["", "Ninja", "Rating", "Duels won", "Tower", "Level"]) h.append(el("th", "", x)); const body = el("tbody"); t.append(el("thead", "", h), body);
-  api("GET", "/api/leaderboard").then(d => body.replaceChildren(...d.rows.map((r, i) => { const tr = el("tr", (r.username === d.you ? "you" : "") + (i < 3 ? ` podium t${i + 1}` : "")); for (const x of [i < 3 ? el("span", "medal", String(i + 1)) : i + 1, named(r.username, r), r.rating, r.duelWins, r.floor, r.level]) tr.append(el("td", "", x)); return tr; }))).catch(fail); return [el("h2", "", "Ranking"), t];
+  const top = el("div", "podium-row"), me = el("b", "");
+  api("GET", "/api/leaderboard").then(d => { const at = d.rows.findIndex(r => r.username === d.you); me.textContent = at >= 0 ? `Place ${at + 1}` : "Not in the list yet"; top.replaceChildren(...[1, 0, 2].filter(i => d.rows[i]).map(i => { const r = d.rows[i]; return el("div", `stand s${i + 1}` + (r.username === d.you ? " you" : ""), el("span", "medal", String(i + 1)), named(r.username, r), el("span", "dim", `Level ${r.level}`), el("div", "block", el("b", "", String(r.rating)))); })); body.replaceChildren(...d.rows.map((r, i) => { const tr = el("tr", (r.username === d.you ? "you" : "") + (i < 3 ? ` podium t${i + 1}` : "")); for (const x of [i < 3 ? el("span", "medal", String(i + 1)) : i + 1, named(r.username, r), r.rating, r.duelWins, r.floor, r.level]) tr.append(el("td", "", x)); return tr; }).slice(3)); }).catch(fail); return [scene("img/vista-dusk-m.webp", "Ranking", "Duels against real people move your rating.", el("p", "left", me)), top, t];
 }

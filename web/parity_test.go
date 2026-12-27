@@ -50,9 +50,37 @@ func TestEverythingHasItsPicture(t *testing.T) {
 			t.Errorf("%s has no portrait", m.Enemy)
 		}
 	}
-	robes, parts := read("robes.js"), map[string]bool{}
+	robes, armoury, parts := read("robes.js"), read("armoury.js"), map[string]bool{}
 	for _, i := range game.Wardrobe {
 		parts[i.Kind+":"+i.Part] = true
+		if i.Kind == "weapon" || i.Kind == "back" {
+			if !there("img/w/" + i.Kind + "-" + i.Part + ".webp") {
+				t.Errorf("%s has no picture", i.ID)
+			}
+			if i.Style == "" {
+				t.Errorf("%s lies on no shelf", i.ID)
+			}
+			if _, ok := game.Weapons[i.Style]; i.Kind == "weapon" && !ok {
+				t.Errorf("nobody knows how to handle %s", i.ID)
+			}
+			if there("parts/hold_"+i.Part+".bin") || there("parts/back_"+i.Part+".bin") {
+				continue // made in one piece
+			}
+			m := regexp.MustCompile(`(?m)^  ` + i.Part + `: \{.*parts: \[(.*)\]`).FindStringSubmatch(armoury)
+			if m == nil {
+				t.Errorf("%s was never forged", i.ID)
+				continue
+			}
+			if i.Kind == "weapon" && !strings.Contains(armoury, "\n  "+i.Part+`: { of: "`+i.Style+`"`) {
+				t.Errorf("%s is held one way and fights another", i.ID)
+			}
+			for _, k := range regexp.MustCompile(`"(\w+)"`).FindAllStringSubmatch(m[1], -1) {
+				if !there("parts/k_" + k[1] + ".bin") {
+					t.Errorf("%s needs the part %s", i.ID, k[1])
+				}
+			}
+			continue
+		}
 		if i.Kind != "outfit" {
 			continue
 		}

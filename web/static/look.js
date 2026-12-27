@@ -1,5 +1,6 @@
 // The wardrobe: loads Blender-made parts, dyes them and dresses the shared skeleton.
 import { ROBES } from "./robes.js";
+import { ARMS, PACKS, COLOURS } from "./armoury.js";
 import "./drawn.js";
 import * as THREE from "./vendor/three.module.js";
 
@@ -61,6 +62,15 @@ const SEWN = {
   samurai: { a: ["lacing", .11, .55, .2], b: ["shippo", .20, 0, .2], q: ["shippo", .12, .9, 0], r: ["kikko", .13, .8, 0] },
 };
 for (const id in ROBES) SEWN[id] = ROBES[id].sewn;
+// Armour of the same cut is forged from another metal for every suit: [plates, fittings]
+const PLATES = { rivergeneral: ["#2f6fa8", "#d8ecf8"], seawall: ["#3f8f7c", "#e6c676"], tigerstripe: ["#2b2b31", "#f0902c"], hollowknight: ["#e9edf4", "#7fa6cc"], towerplate: ["#7a2026", "#f2cf86"], nightregent: ["#39408f", "#d5dcff"], whiteregent: ["#f3f1ea", "#5a8fd0"], goldregent: ["#f0b63c", "#fff2c8"] };
+function forged(g, name, outfit) {
+  const to = PLATES[outfit]; if (!to || !name.startsWith("outfit_")) return g; const kept = g.userData.forged ||= new Map(); if (kept.has(outfit)) return kept.get(outfit);
+  const A = g.attributes.color, C = new Uint8Array(A.array), rich = name.includes("regent"), T = to.map(c => new THREE.Color(c).toArray()), sum = [0, 0, 0, 0], n = [0, 0, 0, 0], group = new Int8Array(A.count).fill(-1), lum = i => .3 * (C[i] / 255) ** 2 + .6 * (C[i + 1] / 255) ** 2 + .1 * (C[i + 2] / 255) ** 2;
+  for (let i = 0; i < A.count; i++) { const o = i * 4, s = C[o + 3] & 63, warm = (C[o + 2] / (C[o] || 1)) ** 2; if (s !== SLOT.M && !(s === SLOT.L && lum(o) > .16) && s !== SLOT.D && (rich || s !== SLOT.C || C[o + 2] <= C[o])) continue; const k = s === SLOT.C ? 2 : s === SLOT.L || s === SLOT.D ? 3 : (warm < (rich ? .34 : .75)) !== rich ? 1 : 0; group[i] = k; sum[k] += lum(o); n[k]++; }
+  for (let i = 0; i < A.count; i++) { const k = group[i]; if (k < 0) continue; const o = i * 4, f = Math.min(1.6, .35 + .65 * lum(o) / (sum[k] / n[k])) * (k === 2 ? .42 : k === 3 ? .55 : .9), t = T[k & 1]; for (let e = 0; e < 3; e++) C[o + e] = Math.min(255, Math.round(Math.sqrt(t[e] * f) * 255)); }
+  const out = new THREE.BufferGeometry(); Object.assign(out, { attributes: { ...g.attributes, color: new THREE.BufferAttribute(C, 4, true) }, index: g.index, name: g.name }); out.userData = g.userData; kept.set(outfit, out); return out;
+}
 export const cutOf = outfit => ROBES[outfit]?.cut || outfit; // whose shape an outfit has
 const GLOVES = { vanguard: "#17191f", regent: "#7a5220", wanderer: "#3a281c", shinobi: "#20262e", rogue: "#33241a", crow: "#15131a", samurai: "#1f1a1c" };
 export function sew(mat, outfit) {
@@ -76,7 +86,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
   const u = m.userData.u = {
     uDye: { value: Array.from({ length: N }, () => new THREE.Color(1, 1, 1)) }, uDetail: { value: detailTexture() }, uScale: { value: scale },
     uRim: { value: new THREE.Color("#ffffff") }, uRimK: { value: rim }, uFlash: { value: new THREE.Color(0, 0, 0) }, uGlow: { value: 2.2 },
-    uWind: wind, uFrost: { value: 0 }, uStone: { value: 0 }, uBurnt: { value: 0 }, uGone: { value: 0 }, uGoneC: { value: new THREE.Color("#000000") }, uSway: { value: new THREE.Vector3() }, uTuck: { value: 0 }, uAside: { value: 0 }, uHat: { value: new THREE.Vector2(9, 0) }, uTaint: { value: new THREE.Color("#000000") }, uTaintK: { value: 0 }, uWet: { value: 0 }, uMoss: { value: 0 },
+    uWind: wind, uFrost: { value: 0 }, uStone: { value: 0 }, uBurnt: { value: 0 }, uGone: { value: 0 }, uGoneC: { value: new THREE.Color("#000000") }, uSway: { value: new THREE.Vector3() }, uTuck: { value: 0 }, uAside: { value: 0 }, uMask: { value: 0 }, uHat: { value: new THREE.Vector2(9, 0) }, uTaint: { value: new THREE.Color("#000000") }, uTaintK: { value: 0 }, uWet: { value: 0 }, uMoss: { value: 0 },
     uWeave: loom.weave, uThread: loom.thread, uSewn: { value: 0 }, uPat: { value: Array.from({ length: 5 }, () => new THREE.Vector4()) }, uHem: { value: new THREE.Vector4() }, uHemS: { value: new THREE.Vector4() }, uCuff: { value: new THREE.Vector4() }, uArt: { value: new THREE.Vector4() }, uCrest: { value: new THREE.Vector4() }, uGlove: { value: new THREE.Vector4() },
   };
   if (share) for (const k in u) if (k !== "uScale") u[k] = share.userData.u[k]; // one set of dyes and effects for a whole fighter
@@ -124,7 +134,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
       #define SEWN 1
       uniform highp sampler2DArray uWeave, uThread; uniform vec4 uPat[5], uHem, uHemS, uCuff, uArt, uCrest; float goldK = 0., silkK = 0.;
       #endif
-      uniform vec2 uHat; uniform float uSewn; float scalpK = 0., gloveK = 0.; uniform vec4 uGlove; uniform float uScale, uRimK, uGlow, uFrost, uStone, uBurnt, uGone, uMoss, uAside, uTaintK, uWet; uniform vec3 uRim, uFlash, uGoneC, uTaint;
+      uniform vec2 uHat; uniform float uSewn; float scalpK = 0., gloveK = 0.; uniform vec4 uGlove; uniform float uScale, uRimK, uGlow, uFrost, uStone, uBurnt, uGone, uMoss, uAside, uMask, uTaintK, uWet; uniform vec3 uRim, uFlash, uGoneC, uTaint;
       const float ROUGH[${N}] = float[${N}](${arr(ROUGH)}); const float METAL[${N}] = float[${N}](${arr(METAL)}); const float BUMP[${N}] = float[${N}](${arr(BUMP)}); const int KIND[${N}] = int[${N}](${KIND.join(",")});
       #ifdef LITE
       vec4 tri(vec3 p, vec3 n, float k){ vec3 a = abs(n); return texture2D(uDetail, (a.y > a.x && a.y > a.z ? p.xz : a.x > a.z ? p.zy : p.xy) * k); } // one look instead of three
@@ -162,6 +172,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         #endif
         #ifdef STRANDS
           if (vSlot == 2 && vRest.y - 1.608 > uHat.x + uHat.y * vRest.z) discard; // what the hat covers
+          if (uMask > .5 && vSlot == 2 && vRest.z > .035) { vec2 o = vec2(vRest.x / .092, (vRest.y - 1.572) / .122); if (dot(o, o) < 1.) discard; } // no strand in front of a mask
           if (uAside > .5 && vSlot == 2 && dot(vRest, vec3(.905, -.407, .127)) > -.632) { vec2 o = vec2(dot(vRest, vec3(-.139, 0., .990)) - .008, dot(vRest, vec3(.4027, .9135, .0566)) - 1.560) / vec2(.080, .108); if (dot(o, o) < 1.) discard; } // hair lies flat under a mask worn on the side
           { vec4 h = texture2D(map, vMapUv); vec2 px = fwidth(vMapUv) * vec2(1024., 1024.); float lod = log2(max(1., max(px.x, px.y * .5))); float a = min(1., h.a * (1. + lod * .30)); a = clamp((a - .22) * 3.2, 0., 1.); float root = step(.757, vMapUv.x) * step(vMapUv.x, .915); if (root > .5) { float soft = texture2D(map, vMapUv, 4.).a; a = clamp((soft * soft * 1.15 * mix(.55, 1., h.a) - .36) * 2.8 + .40, 0., 1.); h.r = mix(h.r, .62, .6); } // the roots thin out softly at the hairline
             #ifdef TOON
@@ -339,7 +350,47 @@ export const picture = name => get(name + ".webp", texture);
 const raw = url => fetch(url).then(r => { if (!r.ok) throw Error(`${url}: ${r.status}`); return r.arrayBuffer(); });
 // The light face: the same points and expressions, drawn with fewer triangles
 const lightFace = name => get(name + ".idx", url => Promise.all([raw(url), full(name)]).then(([b, g0]) => { const n = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), g = new THREE.BufferGeometry(); Object.assign(g, { attributes: g0.attributes, morphAttributes: g0.morphAttributes, morphTargetsRelative: true, name: g0.name }); g.userData = { keep: true, head: { ...g0.userData.head, zones: h.zones }, all: [g] }; g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, 4 + n, h.i), 1)); return g; }));
-export const part = name => quality.lite && name.startsWith("face_") ? lightFace(name) : full(name);
+export const part = name => quality.lite && name.startsWith("face_") ? lightFace(name) : made(name) || full(name);
+
+/* ---------- the armoury: weapons and back items put together from shared parts (art/forge.py) in colours of their own (art/armoury.py) ---------- */
+export const kindOf = weapon => ARMS[weapon]?.of || weapon; // how a weapon is held, carried and swung
+const built = new Map();
+function made(name) {
+  const [, how, id] = /^(hold|worn|back)_(.+)$/.exec(name) || [], it = how === "back" ? PACKS[id] : ARMS[id]; if (!it) return null;
+  const k = quality.lite + name; if (!built.has(k)) built.set(k, build(how, it).catch(e => { built.delete(k); throw e; })); return built.get(k);
+}
+// Places a weapon goes to: where its grip is, where it points and where its edge looks, each as [out to the left, up, forward], and the bone that carries it
+const n3 = v => { const l = Math.hypot(...v); return v.map(x => x / l); }, x3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const PLACE = {
+  hold: [{ at: [-.5415, .9322, -.005], d: [0, 0, 1], y: [0, -1, 0] }],
+  left: { at: [.5274, .9164, -.005], d: [0, 0, -1], y: [0, -1, 0], on: "handL" },
+  katana: [{ at: [.165, 1.055, .085], back: .108, d: [.10, -.32, -1], y: [0, 1, 0], on: "hips" }],
+  odachi: [{ at: [-.215, 1.52, -.150], back: .150, d: [.62, -.95, -.02], y: [.8, .5, 0], on: "chest" }],
+  daggers: [1, -1].map(q => ({ at: [q * .075, 1.075, -.150], back: .072, d: [q * .9, -.42, 0], y: [0, 1, 0], on: "hips" })),
+  fan: [{ at: [-.10, 1.04, -.165], d: [.42, 1, -.10], y: [1, -.42, 0], on: "chest", size: .62 }],
+  scythe: [{ at: [.05, 1.10, -.185], d: [-.53, .85, 0], y: [.85, .53, 0], on: "chest" }],
+};
+async function build(how, it) {
+  const lots = []; // [part, place, along, size]
+  if (how === "back") for (const [p, x = 0, s = 1] of it.parts) lots.push([p, null, x, s]);
+  else { const own = it.cover && how === "worn" ? it.parts.filter(p => /^(hilt|guard|hang)_/.test(p[0])) : it.parts; for (const pl of how === "hold" ? it.of === "daggers" ? [...PLACE.hold, PLACE.left] : PLACE.hold : PLACE[it.of]) { for (const [p, x = 0, s = 1] of own) lots.push([p, pl, x, s]); if (it.cover && how === "worn") lots.push([it.cover, pl, it.of === "odachi" ? .15 : .107, it.of === "odachi" ? 1.45 : 1]); } }
+  const geos = await Promise.all(lots.map(l => full("k_" + l[0]))), nv = geos.reduce((n, g) => n + g.attributes.position.count, 0), ni = geos.reduce((n, g) => n + g.index.count, 0);
+  const P = new Float32Array(nv * 3), R = new Int8Array(nv * 4), C = new Uint8Array(nv * 4), J = new Uint8Array(nv * 4), W = new Uint8Array(nv * 4), I = new (nv > 65535 ? Uint32Array : Uint16Array)(ni), G = PLACE.hold[0].at, tint = COLOURS[it.pal].split(" ").map(c => [SLOT[c[0]], ...new THREE.Color(c.slice(1)).toArray().map(Math.sqrt)]); let v = 0, q = 0;
+  geos.forEach((g, n) => {
+    const [, pl, along, size] = lots[n], A = g.attributes, p = A.position.array, r = A.normal.array, c = A.color.array, N = A.position.count, on = pl?.on ? JOINTS.indexOf(pl.on) : -1; let D, Y, Z, O, k = size;
+    if (pl) { D = n3(pl.d); const t = D[0] * pl.y[0] + D[1] * pl.y[1] + D[2] * pl.y[2]; Y = n3(pl.y.map((a, i) => a - D[i] * t)); Z = x3(D, Y); const m = pl.size || 1; k = size * m; O = pl.at.map((a, i) => a + D[i] * (along * m - (pl.back || 0))); }
+    for (let i = 0; i < N; i++) {
+      const a = i * 3, b = i * 4, o = (v + i) * 3, u = (v + i) * 4;
+      if (pl) { const x = (p[a + 2] - G[2]) * k, y = (G[1] - p[a + 1]) * k, z = (p[a] - G[0]) * k; for (let e = 0; e < 3; e++) { P[o + e] = O[e] + D[e] * x + Y[e] * y + Z[e] * z; R[u + e] = Math.round(D[e] * r[b + 2] - Y[e] * r[b + 1] + Z[e] * r[b]); } }
+      else for (let e = 0; e < 3; e++) { P[o + e] = p[a + e]; R[u + e] = r[b + e]; }
+      const slot = c[b + 3] & 63, T = tint[slot - 21]; for (let e = 0; e < 3; e++) C[u + e] = T ? Math.round(c[b + e] * T[e + 1]) : c[b + e]; C[u + 3] = T ? c[b + 3] - slot + T[0] : c[b + 3];
+      if (on >= 0) { J[u] = on; W[u] = 255; } else for (let e = 0; e < 4; e++) { J[u + e] = A.skinIndex.array[b + e]; W[u + e] = A.skinWeight.array[b + e]; }
+    }
+    const x = g.index.array; for (let i = 0; i < x.length; i++) I[q + i] = x[i] + v; v += N; q += x.length;
+  });
+  const g = new THREE.BufferGeometry(); for (const [n, a, s, norm] of [["position", P, 3], ["normal", R, 4, true], ["color", C, 4, true], ["skinIndex", J, 4], ["skinWeight", W, 4, true]]) g.setAttribute(n, new THREE.BufferAttribute(a, s, norm));
+  g.setIndex(new THREE.BufferAttribute(I, 1)); g.userData = { keep: true, head: {}, share: 1 }; g.userData.all = [g]; return g;
+}
 function full(name) {
   return get(name + ".bin", url => raw(url).then(b => { const p = parsePart(b), g = p.geos[0]; g.userData.head = p.head; g.userData.all = p.geos; p.geos.forEach((x, i) => { x.userData.share = p.head.meshes[i].share || 1; }); if (name.startsWith("face_")) wideEyes(g); return g; }));
 }
@@ -389,6 +440,7 @@ async function painted(L) {
 export const SKINS = { ivory: "#eec2a3", sand: "#e2ae86", honey: "#c98d60", bronze: "#9c6440", umber: "#6b4029", ash: "#c3b7b4" };
 export const FEMALE = new Set(["sharp", "gentle", "bold", "fair", "soft", "wise", "fiery"]);
 export const DEFAULT_LOOK = { face: "calm", hair: "spiky", outfit: "wanderer", gear: "", back: "scarf", weapon: "katana", skin: "sand", hairC: "#2a1c16", eyes: "#7a4a1e", a: "#8f3526", b: "#2a3247", t: "#b98d4c", build: 1 };
+const MASKED = new Set(["cat", "fox", "wolf", "bear", "hawk", "rabbit", "monkey", "hollow", "oni", "crow"]);
 const NO_HAIR = new Set(["hood", "kabuto", "wrap", "fleece"]), HAT = { straw: [.052, 0], bandana: [.012, .20], bowler: [.036, 0], chef: [.044, 0], desert: [.034, .20] }; // where a hat begins: height over the ears, and how much higher at the brow
 export const STAVES = new Set(["staff", "ringstaff"]);
 
@@ -398,7 +450,7 @@ export function partList(L) {
   if (L.gear) out.push("gear_" + L.gear);
   if (L.back) out.push("back_" + L.back);
   if (L.extra) out.push(...L.extra); // the giants wear pieces nobody can buy
-  if (L.weapon) { out.push("hold_" + L.weapon); if (!STAVES.has(L.weapon)) out.push("worn_" + L.weapon); }
+  if (L.weapon) { out.push("hold_" + L.weapon); if (!STAVES.has(kindOf(L.weapon))) out.push("worn_" + L.weapon); }
   return out;
 }
 // A look from the server leaves out an empty head or back slot
@@ -484,7 +536,7 @@ const CARRY = {
   perch: { katana: { at: [.30, .33, .80], aim: [0, .06, -1], edge: [0, 1, 0] }, odachi: { at: [.27, .24, .80], aim: [.10, -.66, .74], edge: [0, .7, .7] }, scythe: { at: [.36, .22, .87], aim: [.05, .0, 1], edge: [.80, .60, 0] }, ...pole([.36, .22, .78], [.05, 0, 1]) },
 };
 const AWAY = { folded: new Set(["katana", "odachi", "daggers", "fan", "scythe"]), drawn: new Set(["katana"]), perch: new Set(["daggers", "fan"]) }; // arms crossed or a hand on the hilt: the blade is in its sheath
-export const stowed = (pose, weapon) => !!AWAY[pose]?.has(weapon);
+export const stowed = (pose, weapon) => !!AWAY[pose]?.has(kindOf(weapon));
 HANDS.m_idle = [sign("blade", [.015, .22, -.17], [-.05, .16, 1], IN), GRIP];
 
 const T = { m: new THREE.Matrix4(), n: new THREE.Matrix4() }; for (const k of "abcdegsw") T[k] = new THREE.Vector3(); T.k = new THREE.Vector3(); for (const k of ["q", "p", "cq"]) T[k] = new THREE.Quaternion();
@@ -663,7 +715,7 @@ function swings(mesh, bones, inv) {
 
 /* Dress a skeleton: returns { root, bones, held, worn, meshes }. rig is the scene of anims.glb. */
 export async function dress(rig, look, clone, mat) {
-  const L = fullLook(look), names = partList(L);
+  const L = fullLook(look), names = partList(L), arm = kindOf(L.weapon);
   const [geos, skin, strands] = await Promise.all([Promise.all(names.map(part)), painted(L), picture("strands"), spin()]);
   const root = clone(rig), bones = {}; let base = null;
   root.traverse(o => { if (o.isBone) bones[o.name] = o; if (o.isSkinnedMesh) base = o; });
@@ -681,15 +733,15 @@ export async function dress(rig, look, clone, mat) {
   const skeleton = new THREE.Skeleton(JOINTS.map(n => bones[n]), JOINTS.map(n => inv[n]));
   const skinMat = surfaceMaterial({ scale: 9, map: skin, share: mat }), hairMat = surfaceMaterial({ map: strands, strands: true, share: mat }); if (skin.userData?.own) skinMat.addEventListener("dispose", () => skin.dispose());
   mat.userData.u.uTuck.value = { wanderer: .020, kimono: .046, crow: .046, marshal: .046, haori: .020, ranger: .020 }[cutOf(L.outfit)] || 0;
-  mat.userData.u.uAside.value = /_side$/.test(L.gear || "") ? 1 : 0; mat.userData.u.uHat.value.set(...(HAT[L.gear] || [9, 0])); dye(mat, L); sew(mat, L.outfit); const held = [], worn = [], meshes = [], zones = new Set(geos[1].userData.head.skin || ["head", "neck", "hand"]); let head = null;
+  mat.userData.u.uAside.value = /_side$/.test(L.gear || "") ? 1 : 0; mat.userData.u.uMask.value = MASKED.has(L.gear) ? 1 : 0; mat.userData.u.uHat.value.set(...(HAT[L.gear] || [9, 0])); dye(mat, L); sew(mat, L.outfit); const held = [], worn = [], meshes = [], zones = new Set(geos[1].userData.head.skin || ["head", "neck", "hand"]); let head = null;
   geos.forEach((g0, i) => {
-    let g = g0;
+    let g = forged(g0, names[i], L.outfit);
     if (i === 0) { // only the skin that shows
       const src = quality.ultra && g0.attributes.uv ? rounder(g0) : g0, k4 = src === g0 ? 1 : 4; g = new THREE.BufferGeometry(); Object.assign(g, { attributes: src.attributes, morphAttributes: src.morphAttributes, morphTargetsRelative: true }); g.userData.keep = true;
       const ix = []; for (const z in info.zones) if (zones.has(z)) { const [a, n] = info.zones[z]; for (let k = 0; k < n * k4; k++) ix.push(src.index.array[a * k4 + k]); } g.setIndex(ix);
     }
     const m = new THREE.SkinnedMesh(g, i === 0 ? skinMat : g.attributes.uv ? hairMat : mat); if (i === 0) m.updateMorphTargets(); m.name = names[i]; m.bind(skeleton, base.bindMatrix); m.frustumCulled = false; m.castShadow = m.receiveShadow = true;
-    if (m.material === hairMat) m.receiveShadow = false, m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: strands, alphaTest: .4, side: THREE.DoubleSide });
+    if (m.material === hairMat) m.receiveShadow = false, m.castShadow = !MASKED.has(L.gear), m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: strands, alphaTest: .4, side: THREE.DoubleSide });
     base.parent.add(m); meshes.push(m); if (i === 0) head = m; if (m.name.startsWith("hold_")) held.push(m); if (m.name.startsWith("worn_")) worn.push(m);
   });
   loose.push(...held.flatMap(m => swings(m, bones, inv)));
@@ -703,10 +755,10 @@ export async function dress(rig, look, clone, mat) {
     let pose = HANDS[clip] || HANDS.idle;
     if (clip === "seal" && !grip) { const run = SIGNS[turn % SIGNS.length], at = (t - since) / BEAT, i = Math.min(run.length - 1, Math.floor(at)), f = i ? Math.min(1, (at - i) / .62) : 1; pose = [0, 1].map(s => between(run[Math.max(0, i - 1)][s], run[i][s], f)); } // most of a beat to change, the rest to be read
     if (clip === "beckon") { const k = (t - since) % 2.5; pose = [between(COME[0], COME[1], k > .55 && k < 1.3 ? .5 - .5 * Math.cos((k - .55) / .375 * Math.PI * 2) : 0), pose[1]]; }
-    const iai = clip === "drawn" && !grip && L.weapon === "katana"; if (iai) pose = [LEFT, LEFT]; else if (clip === "drawn" && L.weapon === "daggers") pose = [READY, pose[1]];
-    hands.L.pose(grip && L.weapon === "daggers" && !SHOWN.has(clip) ? LEFT : grip && L.weapon === "daggers" ? { ...LEFT, dir: pose[0].dir, palm: pose[0].palm, at: null } : pose[0], dt); hands.R.pose(grip ? GRIP : pose[1], dt);
+    const iai = clip === "drawn" && !grip && arm === "katana"; if (iai) pose = [LEFT, LEFT]; else if (clip === "drawn" && arm === "daggers") pose = [READY, pose[1]];
+    hands.L.pose(grip && arm === "daggers" && !SHOWN.has(clip) ? LEFT : grip && arm === "daggers" ? { ...LEFT, dir: pose[0].dir, palm: pose[0].palm, at: null } : pose[0], dt); hands.R.pose(grip ? GRIP : pose[1], dt);
     if (iai) { hands.R.grab(hilt, 0, true, dt); hands.L.grab(hilt, .20, true, dt); }
-    else { hands.R.carry(grip ? CARRY[clip]?.[L.weapon] : null, root, edgeAt, dt); hands.L.grab(bones.staff, SECOND[L.weapon] || 0, grip && !!SECOND[L.weapon] && BOTH.has(clip), dt); }
+    else { hands.R.carry(grip ? CARRY[clip]?.[arm] : null, root, edgeAt, dt); hands.L.grab(bones.staff, SECOND[arm] || 0, grip && !!SECOND[arm] && BOTH.has(clip), dt); }
     if (head.morphTargetInfluences) { const k = (t * .27 + L.hair.length * .13) % 1, b = k < .035 ? Math.sin(k / .035 * Math.PI) : 0; head.morphTargetInfluences[0] = asleep ? 1 : Math.max(b, Math.min(.75, pain * 1.3)); head.morphTargetInfluences[1] = Math.max(shout, pain * .55); }
     for (const w of loose) w(dt);
     turnHead(t, asleep ? null : gaze, HEADS.has(clip) ? 1 : POSED.has(clip) ? .75 : 0, dt);
@@ -733,8 +785,8 @@ export async function dress(rig, look, clone, mat) {
     const I = g.index.array, z = info.zones.hand, end = z ? z[0] + z[1] : I.length; for (let i = z ? z[0] : 0; i < end; i += 3) { const t = [I[i], I[i + 1], I[i + 2]]; if (t.every(big)) out.push(...t.map(at)); }
     H.joints.forEach((j, i) => j.b.quaternion.copy(keep[i])); H.bone.quaternion.copy(own); root.updateMatrixWorld(true); return out;
   };
-  const EDGE = { katana: [[.11, 0], [.79, 0]], odachi: [[.15, 0], [1.17, 0]], daggers: [[.07, 0], [.34, 0]], fan: [[.10, 0], [.50, 0]], scythe: [[.80, .06], [.60, .53]], staff: [[.45, 0], [1.00, 0]], ringstaff: [[.45, 0], [1.10, 0]] }[L.weapon] || [[.1, 0], [.8, 0]];
+  const EDGE = { katana: [[.11, 0], [.79, 0]], odachi: [[.15, 0], [1.17, 0]], daggers: [[.07, 0], [.34, 0]], fan: [[.10, 0], [.50, 0]], scythe: [[.80, .06], [.60, .53]], staff: [[.45, 0], [1.00, 0]], ringstaff: [[.45, 0], [1.10, 0]] }[arm] || [[.1, 0], [.8, 0]];
   const grip0 = new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(inv.staff).invert()), edges = [{ bone: bones.staff, ends: EDGE.map(([f, u]) => new THREE.Vector3(0, -u, f).add(grip0).applyMatrix4(inv.staff)) }];
-  if (L.weapon === "daggers") { const d = new THREE.Vector3(0, 0, -1).transformDirection(inv.handL); edges.push({ bone: bones.handL, ends: EDGE.map(([f]) => hands.L.hold.clone().addScaledVector(d, f)) }); }
+  if (arm === "daggers") { const d = new THREE.Vector3(0, 0, -1).transformDirection(inv.handL); edges.push({ bone: bones.handL, ends: EDGE.map(([f]) => hands.L.hold.clone().addScaledVector(d, f)) }); }
   return { edges, eyes: eyesOf(geos[0], inv.head), root, bones, held, worn, meshes, look: L, live, undo, fist, head, hands, mats: [mat, skinMat, hairMat] };
 }

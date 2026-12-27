@@ -310,7 +310,7 @@ func askCombo(r *rand.Rand) Question {
 func askWeapon(r *rand.Rand) Question {
 	var names, texts []string
 	for _, i := range Wardrobe {
-		if i.Kind == "weapon" {
+		if i.Kind == "weapon" && i.Part == i.Style { // the first of every kind, or two answers would be right
 			names, texts = append(names, i.Name), append(texts, i.Text)
 		}
 	}

@@ -47,7 +47,7 @@ type Item struct {
 	Nature string     `json:"nature,omitempty"` // only for masters of this nature
 	Colour string     `json:"colour,omitempty"` // of a dye
 	Dress  *[3]string `json:"dress,omitempty"`  // the colours an outfit was sewn in
-	Style  string     `json:"style,omitempty"`  // of an outfit: "light", "robe", "coat" or "armour"
+	Style  string     `json:"style,omitempty"`  // of an outfit: "light", "robe", "coat" or "armour"; of a weapon: how it is handled; of a back item: its shelf
 }
 
 // Free items belong to everyone.
@@ -154,7 +154,7 @@ var Wardrobe = []Item{
 	mask("rabbit", "Rabbit mask", 700, 0).give("start", 6), mask("monkey", "Monkey mask", 700, 0).give("luck", .05), mask("cat", "Cat mask", 900, 0).give("dodge", .02), mask("bear", "Bear mask", 900, 0).give("hp", .025), mask("fox", "Fox mask", 1100, 0).give("will", .18), mask("wolf", "Wolf mask", 1300, 0).give("leech", .03), mask("hawk", "Hawk mask", 1500, 0).give("aim", .05, "crit", .02), mask("hollow", "Hollow mask", 0, 30).give("tough", .03),
 	item("gear", "kabuto", "Crescent helmet", 2000).give("tough", .03), rare("gear", "oni", "Oni mask", 25, 0, "hunter10").give("might", .03), rare("gear", "crow", "Crow mask", 0, 0, "nightmare").give("will", .15, "luck", .04),
 
-	item("back", "scarf", "Scarf", 0).give("start", 3), item("back", "cape", "Cape", 450).give("tough", .015), item("back", "scroll", "Great scroll", 600).give("start", 8), rare("back", "drums", "Thunder drums", 35, 0, "conductor").give("storm", .06, "crit", .015), rare("back", "wings", "Crow wings", 70, 0, "tower25").give("dodge", .03),
+	item("back", "scarf", "Scarf", 0).give("start", 3).as("cloth"), item("back", "cape", "Cape", 450).give("tough", .015).as("cloth"), item("back", "scroll", "Great scroll", 600).give("start", 8).as("pack"), rare("back", "drums", "Thunder drums", 35, 0, "conductor").give("storm", .06, "crit", .015).as("halo"), rare("back", "wings", "Crow wings", 70, 0, "tower25").give("dodge", .03).as("wings"),
 
 	item("weapon", "katana", "Katana", 0), item("weapon", "daggers", "Twin daggers", 600), item("weapon", "fan", "War fan", 700), item("weapon", "staff", "Storm staff", 800),
 	item("weapon", "odachi", "Odachi", 900), item("weapon", "ringstaff", "Ring staff", 1000), rare("weapon", "scythe", "Moon scythe", 30, 6, ""),
@@ -196,7 +196,7 @@ var Wardrobe = []Item{
 }
 
 func init() {
-	Wardrobe = append(Wardrobe, robes...)
+	Wardrobe = append(append(Wardrobe, robes...), armoury...)
 	first := map[string]string{"kimono": "robe", "duelist": "robe", "monk": "robe", "crow": "coat", "samurai": "armour", "vanguard": "armour", "regent": "armour"}
 	for i := range Wardrobe {
 		if w := &Wardrobe[i]; w.Kind == "outfit" && w.Style == "" {
@@ -205,17 +205,27 @@ func init() {
 			}
 		}
 		if Wardrobe[i].Kind == "weapon" {
-			Wardrobe[i].Text = Weapons[Wardrobe[i].Part].Text
+			w := &Wardrobe[i]
+			if w.Style == "" {
+				w.Style = w.Part // the first of its kind
+			}
+			w.Text, handles[w.Part] = Weapons[w.Style].Text, w.Style
 		}
 		if Wardrobe[i].Kind == "pet" {
 			p := Pets[Wardrobe[i].Part]
 			Wardrobe[i].Text = p.Text + " Every second time, " + p.Big.Move + ": " + p.Big.Text
 		}
 		if len(Wardrobe[i].Boons) > 0 {
-			Wardrobe[i].Text = describe(Wardrobe[i].Boons)
+			Wardrobe[i].Text = strings.TrimSpace(Wardrobe[i].Text + " " + describe(Wardrobe[i].Boons))
 		}
 	}
 }
+
+// handles says which kind of weapon each one is: a festival mallet is swung like a greatsword.
+var handles = map[string]string{}
+
+// Arm is what the weapon in the hand does.
+func (l Look) Arm() Weapon { return Weapons[handles[l.Weapon]] }
 
 // ItemByID looks a wardrobe piece up.
 func ItemByID(id string) (Item, bool) {

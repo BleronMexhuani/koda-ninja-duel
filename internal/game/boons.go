@@ -81,10 +81,10 @@ func describe(list []Boon) string {
 	return strings.ToUpper(s[:1]) + s[1:] + "."
 }
 
-// Boons adds up what a look gives in a fight. Weapon and pet have rules of their own.
+// Boons adds up what a look gives in a fight. The kind of a weapon and the pet have rules of their own.
 func (l Look) Boons() Boons {
 	out := Boons{}
-	for _, id := range []string{"iris:" + l.Iris, "outfit:" + l.Outfit, "gear:" + strings.TrimSuffix(l.Gear, "_side"), "back:" + l.Back} {
+	for _, id := range []string{"iris:" + l.Iris, "outfit:" + l.Outfit, "gear:" + strings.TrimSuffix(l.Gear, "_side"), "back:" + l.Back, "weapon:" + l.Weapon} {
 		it, _ := ItemByID(id)
 		for _, b := range it.Boons {
 			out[b.ID] += b.By

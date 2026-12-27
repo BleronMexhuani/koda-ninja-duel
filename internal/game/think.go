@@ -173,7 +173,7 @@ func (c *core) hitWorth(a, d *Fighter, t Technique, rank int) float64 {
 		v -= 10
 	}
 	list := t.Effects
-	if w := Weapons[a.Look.Weapon]; t.ID == "strike" {
+	if w := a.Look.Arm(); t.ID == "strike" {
 		v += w.Leech*dmg*.6 + float64(w.Drain)*.3
 		if w.Effect.ID != "" {
 			list = []Effect{w.Effect}

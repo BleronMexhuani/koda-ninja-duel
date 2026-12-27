@@ -3,7 +3,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { liquid, clearIce, dreadGate, lerp, petal, frost } from "./forms.js";
 import { NOISE, rnd, pick, clamp, smooth, easeOut, easeIn, v3, col, TAU } from "./fx.js";
-import { surfaceMaterial } from "./look.js";
+import { surfaceMaterial, kindOf } from "./look.js";
 import { GREAT, stroke } from "./greats.js";
 import { LEGEND } from "./legends.js";
 import { RARE } from "./rares.js";
@@ -100,7 +100,7 @@ export const MOVES = {
   /* ---------- steel ---------- */
   // Two hits with whatever the fighter carries, inside one flowing combination
   async strike(S, m) {
-    const { a, d } = m, W = STYLE[a.wears.weapon] || STYLE.katana, c = W.c && !a.stance ? W.c : a.edgeColour(), r = W.rate; S.over(a, d, { k: 4 }); await a.dash(a.near(d, W.far)); S.on(d, { dist: 4.1, k: 7 });
+    const { a, d } = m, W = STYLE[kindOf(a.wears.weapon)] || STYLE.katana, c = W.c && !a.stance ? W.c : a.edgeColour(), r = W.rate; S.over(a, d, { k: 4 }); await a.dash(a.near(d, W.far)); S.on(d, { dist: 4.1, k: 7 });
     const done = a.play(W.clip, { fade: .07, rate: r, hold: true }), T = [];
     W.cut.forEach(([from, to], i) => T.push([from - .01, () => { a.swing((to - from) / r, W.c ? c : null, i === W.cut.length - 1 ? 1.4 : 1.05); S.sfx("whoosh"); }]));
     for (const t of W.nick || []) T.push([t, () => { if (m.hits.some(h => !h.done && !h.miss)) { S.fx.spray(d.chest(), 7, { kind: 1, c: ["#ffffff", "#ffd48a"], s0: 3, s1: 8, size: .07, life: .22, gain: 2.2 }); S.sfx("star", .4); d.jolt = .07; } }]);

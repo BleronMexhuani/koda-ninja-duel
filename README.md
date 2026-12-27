@@ -70,7 +70,7 @@ The server creates its tables on startup.
 
 **Rewards.** A daily gift that grows for seven days, three daily tasks, and 22 achievements. Some achievements unlock clothes and techniques that can't be had any other way.
 
-**Wardrobe.** Faces, hairstyles, outfits, headgear, back pieces and weapons, plus free colours. Only the weapon matters in a fight: it changes what Strike does.
+**Wardrobe.** Faces, hairstyles, outfits, headgear, back pieces and weapons, plus free colours. There are over 200 weapons and over 200 back items. The kind of a weapon decides what Strike does and how it is swung; most pieces also give a small bonus.
 
 **Levels.** Level *n* needs 100 × *n* XP to reach level *n + 1*. Health in the story is 100 + 10 × level.
 
@@ -249,6 +249,7 @@ The battle tests play 200 seeded fights per mission to check every battle finish
 - **One of the newer techniques:** `internal/game/arts.go` holds the rules, `web/static/arts.js` the scene, built from the set pieces in `web/static/kit.js`.
 - **An opponent:** add it to `Enemies` with a look made of wardrobe parts, and to `Missions`.
 - **An outfit from existing cuts:** add a line to `art/robes.py` and run it. It writes `internal/game/robes.go` and `web/static/robes.js`. New cuts and add-ons go into `art/pieces.py`.
+- **A weapon or back item from existing parts:** add a line to `art/armoury.py` and run it. It writes `internal/game/armoury.go` and `web/static/armoury.js`. New parts go into `art/forge.py` and `art/packs.py`.
 - **A wardrobe piece:** build it in `art/wardrobe.py`, `art/outfits.py` or `art/hair.py`, and add it to `Wardrobe` in `internal/game/wardrobe.go`.
 - **An achievement:** append to `Goals` in `goals.go`.
 - **A schema change:** add `migrations/004_….sql`. It runs once on the next start.
