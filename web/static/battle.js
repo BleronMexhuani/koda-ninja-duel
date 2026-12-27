@@ -1,8 +1,8 @@
 // The fight screen, for missions against the computer and live duels.
-import { $, el, btn, img, roman, plural, coin, api, toast, fail, show, S, ELEMENT, GLYPH, edge, tech, cond, comboFor, COMBO_TEXT, NATURES, costOf, petOf, forecast, facts, energyText, waitText, formName, named, glyphs, purse, GRADES } from "./ui.js";
+import { $, el, btn, img, roman, plural, coin, api, toast, fail, show, S, ELEMENT, GLYPH, edge, tech, cond, comboFor, COMBO_TEXT, NATURES, costOf, petOf, forecast, stale, appetite, facts, energyText, waitText, formName, named, glyphs, purse, GRADES } from "./ui.js";
 import { enterHub, loadMe, render, select } from "./hub.js";
 import * as coach from "./coach.js";
-const Engine = window.KodaEngine, FOCUS = "focus", pause = ms => new Promise(r => setTimeout(r, ms));
+const Engine = window.KodaEngine, FOCUS = "focus", WAIT = "wait", pause = ms => new Promise(r => setTimeout(r, ms));
 let stream = null, serial = 0, target = null, open = false, busy = false, deadline = 0;
 
 const you = () => S.fight && Engine.bySide(S.fight.you);
@@ -34,7 +34,7 @@ function updateHud() {
     const ids = Object.keys(f.status).filter(i => f.status[i] > 0), sig = ids.map(i => i + f.status[i]).join(); if (b.dataset.sig === sig) continue; b.dataset.sig = sig;
     q(".tags").replaceChildren(...ids.map(i => { const c = cond(i), t = btn("tag" + (c.good ? " good" : ""), c.name + (f.status[i] > 1 ? ` ${f.status[i]}` : "")); hold(t, () => el("div", "", el("h3", "", c.name), el("p", "", c.text), el("p", "dim", `${plural(f.status[i], "turn")} left`)), true); return t; }));
   }
-  renderMoves();
+  order(); renderMoves();
 }
 function setTarget(s) { const f = Engine.bySide(s), y = you(); if (!f || !y || f.team === y.team || f.hp <= 0) return; target = s; if (open && foes().length > 1) { Engine.setTarget(s); Engine.sfx("click"); ask(); } updateHud(); }
 
@@ -62,27 +62,47 @@ addEventListener("pointerdown", e => { if (!e.target.closest?.(".tag,.mv,.nm")) 
 /* ---------- moves ---------- */
 const as = (f, id) => { const m = f?.moves.find(k => k.id === id); return tech(id, m?.form, m?.awake); }; // the technique the way this fighter performs it
 const canUse = (f, id) => !whyNot(f, id);
-function whyNot(f, id) { const cd = f.cooldowns[id], t = as(f, id); if (cd > 0) return `Ready in ${plural(cd, "turn")}.`; if (f.status.seal && t.cost >= 40) return "Sealed: nothing that costs 40 energy or more."; if (f.status.root && t.melee) return "Rooted: you can't run in."; const cost = costOf(f, t); return f.energy < cost ? `Needs ${cost} energy.` : ""; }
-const myMoves = () => [...(you() ? you().moves : []), { id: FOCUS, rank: 1 }];
+function whyNot(f, id) { if (f.pouch && id in f.pouch && f.pouch[id] < 1) return "Used up in this fight."; const cd = f.cooldowns[id], t = as(f, id); if (cd > 0) return `Ready in ${plural(cd, "turn")}.`; if (f.status.seal && t.cost >= 40) return "Sealed: nothing that costs 40 energy or more."; if (f.status.root && t.melee) return "Rooted: you can't run in."; const cost = costOf(f, t); return f.energy < cost ? `Needs ${cost} energy.` : ""; }
+const things = () => Object.keys(you()?.pouch || {}).map(id => ({ id, rank: 1, thing: true }));
+const plainMoves = () => { const ms = you()?.moves || [], s = ms.find(m => m.id === "strike"); return [...(s ? [{ ...s, word: "Attack" }] : []), { id: FOCUS, rank: 1 }, { id: WAIT, rank: 1, word: "Skip" }, ...things()]; };
+const myMoves = () => [...(you()?.moves || []).filter(m => m.id !== "strike"), ...plainMoves()];
 function moveTip(m) {
   const t = tech(m.id, m.form, m.awake), f = Engine.bySide(target), y = you(), ul = el("ul", "facts"), box = el("div", "guide"); for (const [k, text] of facts(t, m.rank)) ul.append(el("li", k === "dmg" ? "dmg-f" : k, text));
   box.append(el("div", "", el("h3", "", formName(t, m.form) + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "dim", [ELEMENT[t.element], energyText(t), waitText(t)].filter(Boolean).join(", "))), ul); if (!ul.children.length) ul.remove();
-  const now = forecast(y, f, t, m.rank); if (now && f.hp > 0) box.append(el("p", "now", "Right now ", el("b", "", now[0] === now[1] ? String(now[0]) : `${now[0]} to ${now[1]}`), ` damage to ${f.name}`)); const c = f && comboFor(t, f.status), k = f && t.hits ? edge(t.element, f.stance) : 0; if (c) box.append(el("p", "", el("b", "", c + ". "), COMBO_TEXT[c])); if (k) box.append(el("p", "", k > 0 ? `${ELEMENT[t.element]} beats ${f.name}'s ${ELEMENT[f.stance].toLowerCase()} nature.` : `${f.name}'s ${ELEMENT[f.stance].toLowerCase()} nature resists this.`)); const why = y && whyNot(y, m.id); if (why) box.append(el("p", "lock", why)); return box;
+  const now = forecast(y, f, t, m.rank); if (now && f.hp > 0) box.append(el("p", "now", "Right now ", el("b", "", now[0] === now[1] ? String(now[0]) : `${now[0]} to ${now[1]}`), ` damage to ${f.name}`)); const c = f && comboFor(t, f.status), k = f && t.hits ? edge(t.element, f.stance) : 0; if (c) box.append(el("p", "", el("b", "", c + ". "), COMBO_TEXT[c])); if (k) box.append(el("p", "", k > 0 ? `${ELEMENT[t.element]} beats ${f.name}'s ${ELEMENT[f.stance].toLowerCase()} nature.` : `${f.name}'s ${ELEMENT[f.stance].toLowerCase()} nature resists this.`)); if (y && t.hits && stale(y, t) < 1) box.append(el("p", "lock", `${f?.name || "They"} has just seen this: ${Math.round(100 - stale(y, t) * 100)}% less damage. Do something else in between.`)); if (y && t.heal && y.healed) box.append(el("p", "lock", `You were healed ${y.healed === 1 ? "once" : y.healed + " times"} already, so this gives ${Math.round(100 - appetite(y) * 100)}% less.`)); if (m.thing) box.append(el("p", "dim", "From your pouch. Once a fight, and it takes your turn.")); const why = y && whyNot(y, m.id); if (why) box.append(el("p", "lock", why)); return box;
 }
+const energyWord = (f, t) => (t.id === WAIT ? "Next sooner" : f?.pouch && t.id in f.pouch && !t.gain ? "Once" : energyText(t));
 function buildMoves() {
-  const ms = myMoves(); $("moves").style.setProperty("--n", Math.max(5, ms.length));
-  $("moves").replaceChildren(...ms.map((m, i) => { const t = tech(m.id, m.form, m.awake), b = btn("mv", null, () => { if (performance.now() - heldAt < 700) return; choose(m.id); }), g = el("span", "glyph", GLYPH[t.element]); b.dataset.id = m.id; b.dataset.e = t.element; b.append(img(`img/t/${m.id}.webp`), g, el("span", "key", String(i + 1)), el("b", "", formName(t, m.form) + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "en", energyText(t)), el("span", "hint"), el("span", "cd")); b.firstChild.loading = "eager"; const w = b; hold(w, () => moveTip(m)); return b; }));
+  const y0 = you();
+  const ms = myMoves(), jutsu = ms.length - plainMoves().length; $("moves").style.setProperty("--n", Math.max(4, jutsu)); const made = ms.map((m, i) => { const t = tech(m.id, m.form, m.awake), b = btn("mv", null, () => { if (performance.now() - heldAt < 700) return; choose(m.id); }), g = el("span", "glyph", GLYPH[t.element]); b.dataset.id = m.id; b.dataset.e = t.element; b.append(img(`img/t/${m.id === WAIT ? "smoke" : m.id}.webp`), g, el("span", "key", String(i + 1)), el("b", "", formName(t, m.form) + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "en", energyWord(y0, t)), el("span", "hint"), el("span", "cd")); b.firstChild.loading = "eager"; const w = b; hold(w, () => moveTip(m)); b.classList.toggle("plain", i >= jutsu); if (m.word) b.querySelector(":scope > b").textContent = m.word; return b; });
+  $("moves").replaceChildren(...made.slice(0, jutsu)); $("basics").replaceChildren(...made.slice(jutsu));
   renderMoves(); requestAnimationFrame(layout);
 }
 function renderMoves() {
   const y = you(); if (!y) return; const f = Engine.bySide(target); $("moves").classList.toggle("off", !open);
-  for (const b of $("moves").children) { const t = as(y, b.dataset.id), why = whyNot(y, t.id), h = b.querySelector(".hint"), c = f && comboFor(t, f.status), k = f && t.hits ? edge(t.element, f.stance) : 0; b.disabled = !!why; b.setAttribute("aria-disabled", !open || !!why); b.querySelector(".cd").textContent = y.cooldowns[t.id] > 0 ? y.cooldowns[t.id] : ""; h.textContent = c || (k > 0 ? "Strong" : k < 0 ? "Weak" : ""); h.hidden = !h.textContent; h.className = "hint" + (!c && k < 0 ? " weak" : ""); const en = b.querySelector(".en"), cost = costOf(y, t); en.textContent = cost > t.cost ? `${cost} energy` : energyText(t); en.classList.toggle("up", cost > t.cost); }
+  $("basics").classList.toggle("off", !open); for (const b of [...$("moves").children, ...$("basics").children]) { const t = as(y, b.dataset.id), why = whyNot(y, t.id), h = b.querySelector(".hint"), c = f && comboFor(t, f.status), k = f && t.hits ? edge(t.element, f.stance) : 0; b.disabled = !!why; b.setAttribute("aria-disabled", !open || !!why); b.querySelector(".cd").textContent = y.cooldowns[t.id] > 0 ? y.cooldowns[t.id] : ""; const seen = t.hits && stale(y, t) < 1; h.textContent = seen ? "Seen" : c || (k > 0 ? "Strong" : k < 0 ? "Weak" : ""); h.hidden = !h.textContent; h.className = "hint" + (seen || !c && k < 0 ? " weak" : ""); const en = b.querySelector(".en"), cost = costOf(y, t); en.textContent = cost > t.cost ? `${cost} energy` : energyWord(y, t); en.classList.toggle("up", cost > t.cost); }
 }
 export function layout() { if (!inBattle()) return; const d = $("deck").offsetHeight, h = document.querySelector(".hud").offsetHeight; document.documentElement.style.setProperty("--deck", d + "px"); const tall = innerHeight > innerWidth; Engine.setInset({ top: tall ? h : h * .5, bottom: tall ? d : d * .72 }); }
 addEventListener("resize", () => requestAnimationFrame(layout));
 function closeTurn() { open = false; coach.hush(); Engine.setSelectable(null); Engine.setTarget(null); untip(); if (S.fight) updateHud(); }
+// The hardest thing an opponent could do next, when it would really hurt
+function threat(F) {
+  const y = you(); let worst = null; if (!y) return "";
+  for (const f of F) { if (f.status.stun || f.status.freeze || f.status.sleep) continue; for (const m of f.moves) { const t = tech(m.id, m.form, m.awake); if (!t.hits || (f.cooldowns[m.id] || 0) > 1 || f.energy + 12 < costOf(f, t) || f.status.seal && t.cost >= 40) continue; const d = forecast({ ...f, last: f.last, status: { ...f.status } }, { ...y, status: { ...y.status, guard: 0, poised: 0 } }, t, m.rank); if (d && (!worst || d[1] > worst.d)) worst = { f, t, d: d[1] }; } }
+  if (!worst) return ""; if (worst.d >= y.hp) return `Careful: ${worst.f.name}'s ${worst.t.name} could finish you, up to ${worst.d} damage.`;
+  return worst.d >= y.maxHp * .28 ? `${worst.f.name} is ready for ${worst.t.name}, up to ${worst.d} damage.` : "";
+}
+// Who acts next, worked out the way the server lets the gauges run
+function order() {
+  const box = $("order"), F = Engine.fighters.filter(f => f.hp > 0), me = you(); if (!me || F.length < 2 || S.fight.over) { box.replaceChildren(); box.dataset.sig = ""; return; }
+  const g = F.map(f => f.gauge || 0), now = open ? F.indexOf(me) : F.reduce((b, f, i) => ((f.gauge || 0) < g[b] ? i : b), 0), out = [now]; g[now] = 0; let last = now;
+  while (out.length < 6) { let n = -1, best = 1e9; for (let k = 1; k <= F.length; k++) { const i = (last + k) % F.length, t = (1000 - g[i]) / (F[i].speed || 1); if (t < best - 1e-6) { best = t; n = i; } } F.forEach((f, i) => { g[i] = Math.min(1000, g[i] + best * (f.speed || 1)); }); g[n] = 0; last = n; out.push(n); }
+  const sig = out.map(i => F[i].side).join(); if (box.dataset.sig === sig) return; box.dataset.sig = sig;
+  box.replaceChildren(...out.map((i, k) => { const f = F[i], li = el("li", (f.team === me.team ? "ours" : "theirs") + (k ? "" : " now"), f === me ? "You" : [...f.name][0]); li.title = k ? `${f.name}, in ${k}` : `${f.name}'s turn`; return li; }));
+}
 function ask() {
   const F = foes(), c = F.find(f => f.status.charging); if (c) return say(`${c.name}'s storm lands next turn. Break it, guard, or finish the fight.`, "warn");
+  const w = threat(F); if (w) return say(w, "warn");
   say(F.length > 1 ? `Your turn, against ${Engine.bySide(target).name}` : "Your turn", "you");
 }
 function openTurn() {

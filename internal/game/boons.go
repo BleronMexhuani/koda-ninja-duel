@@ -32,6 +32,10 @@ var boonText = map[string]string{
 	"wash":   "%s chance each turn to wash a condition off",
 	"energy": "%s energy each turn",
 	"start":  "%s energy at the start of a fight",
+
+	"edge":    "%s critical damage",
+	"natures": "%s damage with all five natures",
+	"steel":   "%s damage with steel",
 }
 
 // whole boons are amounts, all the others are shares of a hundred.
@@ -51,8 +55,16 @@ func (b Boon) Text() string {
 	}
 	switch b.ID {
 	case "aim", "tough", "leech", "will", "wash":
+		if b.By < 0 { // a loss reads the other way round
+			return map[string]string{"tough": n[1:] + " more damage taken"}[b.ID]
+		}
 	default:
-		n = "+" + n
+		if b.By > 0 {
+			n = "+" + n
+		}
+	}
+	if b.ID == "speed" && b.By < 0 {
+		return n + " speed, so your turns come later"
 	}
 	return fmt.Sprintf(boonText[b.ID], n)
 }

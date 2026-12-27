@@ -84,6 +84,7 @@ const crackle = (S, at, c, d) => S.fx.item({ dur: d, step: it => { if (it.t > (i
 const glowMat = (c, i) => { const m = surfaceMaterial({ scale: 3 }); m.emissive.set(c); m.emissiveIntensity = i; m.userData.shared = true; return m; };
 
 export { scaly, wetSkin, headOf, up, ground, mid, fly, gather, aura, cast, eyeShot, eyes, crackle, glowMat, gust, moonMap };
+const POTIONS = { riceball: ["#fff3d6", "#9ff0b8"], embertea: ["#ff9a3c", "#ffd98a"], willowsalve: ["#8ff0c4", "#d8fff0"], stonebun: ["#d9a766", "#f3d9ae"], swifttonic: ["#8ff0d0", "#ffffff"], wardcharm: ["#c9a6ff", "#ffe08a"] };
 export const MOVES = {
   ...GREAT, ...LEGEND, ...RARE, ...GENJUTSU,
   /* ---------- steel ---------- */
@@ -173,6 +174,17 @@ export const MOVES = {
 S.G.dimT = .55; for (let i = 0; i < (S.fx.low ? 4 : 8); i++) { const q0 = i / 8 * TAU, H = 2.0 + .5 * (i % 3), cv = new THREE.CatmullRomCurve3(Array.from({ length: 14 }, (_, k) => { const t = k / 13, q = q0 + t * (3.2 + i % 2), r = .92 - .46 * smooth(t) + .05 * Math.sin(t * 8 + i); return v3(a.pos.x + Math.cos(q) * r, .03 + H * Math.pow(t, 1.25), a.pos.z + Math.sin(q) * r); })); stroke(S, cv, { w: .040 + .030 * (i % 3), d: .95, len: .60, c: tint, hi: i % 2 ? c : "#ffffff", water: 1, add: true, taper: 1, delay: i * .025, ease: u => smooth(u) }); }
     S.fx.item({ dur: .85, step: (it, dt, u) => { for (let i = 0; i < 4; i++) { const q = rnd(0, TAU), r = rnd(.36, .66); S.fx.emit({ kind: 1, x: a.pos.x + Math.cos(q) * r, y: rnd(0, 1), z: a.pos.z + Math.sin(q) * r, vy: rnd(3, 7), life: rnd(.2, .4), size: rnd(.06, .12), alpha: .6 * (1 - u * u), gain: 1.5, c: i % 2 ? c : tint }); } if (Math.random() < .6) { const q = rnd(0, TAU), r = rnd(.6, 1.3); S.fx.emit({ kind: 4, x: a.pos.x + Math.cos(q) * r, y: .05, z: a.pos.z + Math.sin(q) * r, vy: rnd(.7, 2), life: .8, size: rnd(.05, .11), size1: .05, spin: rnd(-6, 6), gain: 1, c: pick(["#8c8592", "#6b6673"]) }); } } });
     a.floated = S.floater(a, "Focus", "note blue"); await S.wait(.85); a.shout = 0;
+  },
+  // Waiting: light on the feet, a breath, a small step
+  async wait(S, m) { const { a } = m; a.play("step", { fade: .15 }); S.sfx("whoosh", .4); for (const n of ["footL", "footR"]) { const p = a.bone(n); S.fx.puff(v3(p.x, .06, p.z), 5, ["#a59c92", "#cfc6ba"], .5); } S.floater(a, "Waits", "note blue"); await S.wait(.6); a.idle(.25); },
+  // Something from the pouch: a hand goes to it, it glows on the way up, then it works through the body
+  async potion(S, m) {
+    const { a } = m, c = POTIONS[m.id] || ["#ffe7a8", "#ffffff"]; S.closeup(a, { cut: false, dist: 3.1, h: .74 }); a.play("draw", { fade: .18 }); S.sfx("whoosh", .35); await S.wait(.22);
+    const from = a.bone("hips").clone().add(v3(a.dir * .12, .02, .18)); S.sfx("star", .4);
+    S.fx.item({ dur: .62, step: (it, dt, u) => { const h = a.head().add(v3(a.dir * .16, -.06, .10)), k = smooth(u), p = from.clone().lerp(h, k); p.y += Math.sin(k * Math.PI) * .10; S.fx.emit({ x: p.x, y: p.y, z: p.z, life: .16, size: .20 * (1 - .4 * k), size1: .05, c: c[0], gain: 2.4 }); S.fx.emit({ x: p.x + rnd(-.03, .03), y: p.y, z: p.z, vy: rnd(-.5, .2), life: .5, size: .05, size1: .01, c: c[1], gain: 1.8 }); } });
+    await S.wait(.62); a.shout = .25; S.sfx("heal"); S.fx.flare(a.chest(), c[0], 1.5, .4); m.heal(); m.buff();
+    S.fx.item({ dur: .9, step: (it, dt, u) => { for (let k = 0; k < 3; k++) { const q = it.t * 7 + k * TAU / 3, r = .56 - .16 * u; S.fx.emit({ x: a.pos.x + Math.cos(q) * r, y: 1.55 - 1.45 * u + .1 * k, z: a.pos.z + Math.sin(q) * r, life: .34, size: .13, size1: .02, c: c[k % 2], gain: 1.7 }); } } });
+    await S.wait(.45); S.fx.ring(ground(a), c[0], 1.9, .5, { flat: true, w: .08 }); a.shout = 0; await S.wait(.45); a.idle(.3);
   },
   async meditate(S, m) {
     const { a } = m, c = ["#9ff0b8", "#ffe7a8"]; S.closeup(a, { cut: false, dist: 3.7, h: .72 }); S.cam.lookT.y = .92; S.cam.k = 1.6; a.play("meditate", { loop: true, fade: .3 }); S.sfx("heal"); S.G.dimT = .35; S.fx.sigil(a.pos, c[0], 1.6, 2.3); S.fx.shade(a.pos, 1.5, 2.2, { c: "#12331f", a: .55, wob: .16 });
@@ -522,3 +534,4 @@ S.G.dimT = .55; for (let i = 0; i < (S.fx.low ? 4 : 8); i++) { const q0 = i / 8 
     S.sfx("gong"); S.flash("#000000", 1); S.G.warp = 0; moon.visible = false; S.world.setTheme(m.was || "dusk"); d.pos.copy(d.home); d.idle(0); a.gone = 0; a.idle(0); S.fx.feathers(d.chest(), 20, 1.2); S.on(d, { cut: true, dist: 4.4 }); d.play("stagger", { rate: .7 }).catch(() => {}); await S.wait(.9); ink.dispose();
   },
 };
+for (const id of ["riceball", "embertea", "willowsalve", "stonebun", "swifttonic", "wardcharm"]) MOVES[id] = MOVES.potion;

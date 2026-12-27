@@ -32,7 +32,7 @@ var Awakenings = []*Awakening{
 		raise: func(t *Technique) { t.Lo, t.Hi, t.Hits, t.Drain, t.Effects = 10, 13, 2, 20, []Effect{fx("stun", 1, .3)} }},
 	{Of: "stonefang", Tokens: 30, ReqLevel: 6, name: "Dragon Stone Fang", Text: "A second row of fangs, as tall as a gate, roots everybody it reaches.",
 		desc:  "Those were only the teeth. Now it closes its mouth.",
-		raise: func(t *Technique) { t.Lo, t.Hi, t.Hits, t.Effects = 11, 14, 2, []Effect{fx("bleed", 3), fx("root", 1)} }},
+		raise: func(t *Technique) { t.Lo, t.Hi, t.Hits, t.Effects = 10, 14, 2, []Effect{fx("bleed", 3), fx("root", 1)} }},
 	{Of: "blades", Tokens: 35, ReqLevel: 7, name: "Ten Thousand Blades", Text: "One more blade, and it is as long as a tower. Opens a wound that can't be healed.",
 		desc:  "They looked up and tried to count them.",
 		raise: func(t *Technique) { t.Lo, t.Hi, t.Hits, t.Effects = 5, 7, 7, []Effect{fx("bleed", 3), fx("wound", 1)} }},

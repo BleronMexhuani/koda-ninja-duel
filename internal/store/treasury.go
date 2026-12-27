@@ -85,6 +85,11 @@ type Order struct {
 	Cents    int    `json:"cents"`
 	Currency string `json:"currency"`
 	Status   string `json:"status"`
+
+	Coin  string     `json:"coin,omitempty"` // paid from a wallet: with what, how much of its smallest unit, and until when that price holds
+	Units string     `json:"units,omitempty"`
+	Until *time.Time `json:"until,omitempty"`
+	Got   string     `json:"got,omitempty"` // what has arrived
 }
 
 // NewOrder writes an order down at today's price. Nothing is paid out yet.

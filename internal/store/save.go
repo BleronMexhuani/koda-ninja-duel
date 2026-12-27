@@ -466,6 +466,14 @@ func (s *Save) Claim(_ context.Context, playerID int64, kind, id string) (got ga
 	return got, err
 }
 
+func (s *Save) Shape(_ context.Context, v *Player, split map[string]int) error {
+	return s.with(v.ID, func(p *savePlayer) error { return p.record().Shape(v.Level, split) })
+}
+
+func (s *Save) Pack(_ context.Context, v *Player, ids []string) error {
+	return s.with(v.ID, func(p *savePlayer) error { return p.record().Pack(ids) })
+}
+
 func (s *Save) Train(_ context.Context, v *Player, split map[string]int) error {
 	return s.with(v.ID, func(p *savePlayer) error { return p.record().Train(v.Level, split) })
 }

@@ -133,6 +133,41 @@ func (s *Server) train(w http.ResponseWriter, r *http.Request, p *store.Player) 
 	}
 }
 
+// shape stores how a player splits the points of their body.
+func (s *Server) shape(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	var body struct {
+		Split map[string]int `json:"split"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.kept(w, s.st.Shape(r.Context(), p, body.Split))
+}
+
+// pack stores what a player carries into fights.
+func (s *Server) pack(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	var body struct {
+		Items []string `json:"items"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.kept(w, s.st.Pack(r.Context(), p, body.Items))
+}
+
+func (s *Server) kept(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, game.ErrPoints), errors.Is(err, game.ErrPouch):
+		writeErr(w, http.StatusConflict, err.Error())
+	case err != nil:
+		s.internal(w, err)
+	default:
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	}
+}
+
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var c credentials
 	if err := readJSON(r, &c); err != nil {
@@ -385,6 +420,8 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		"contract": at.contract(p.Level), "chapters": game.Chapters,
 		"hunts": map[string]any{"list": hunts, "left": max(0, game.HuntLimit(p.Member)-rec.Hunts)},
 		"paths": map[string]any{"points": game.PointsFor(p.Level), "split": rec.Paths, "list": game.PathList, "mastery": game.Mastery, "duel": game.DuelPoints},
+		"body":  map[string]any{"points": game.PointsFor(p.Level), "split": rec.Attrs, "list": game.AttrList, "presets": game.Presets, "most": game.AttrMost, "duel": game.DuelPoints},
+		"pouch": map[string]any{"size": game.PouchSize, "list": game.PouchList, "packed": rec.Carried()},
 		"pets":  game.Pets, "treasury": s.treasury(p, rec),
 		"natures": s.natures(rec), "exams": s.exams(at), "grade": rec.Grade(), "forms": game.Forms, "formRank": game.FormRank, "awakenings": game.Awakenings, "awakenRank": game.AwakenRank,
 		"stats": rec.Stats, "conditions": game.Conditions, "allTechniques": game.Techniques,
@@ -595,7 +632,7 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 	var b *game.Battle
 	var refused error
 	id, err := s.st.StartBattle(ctx, p.ID, func(rec *game.Progress) (*game.State, error) {
-		hero := game.Hero{Name: p.Username, Level: p.Level, Look: p.Look, Moves: rec.Kit(loadout), Paths: rec.Training(), Member: p.Member, Grade: rec.Grade()}
+		hero := game.Hero{Name: p.Username, Level: p.Level, Look: p.Look, Moves: rec.Kit(loadout), Paths: rec.Training(), Body: rec.Body(), Pouch: rec.Carried(), Member: p.Member, Grade: rec.Grade()}
 		if refused = rec.Enter(m, p.Member); refused == nil {
 			switch m.Mode {
 			case "tower":

@@ -77,6 +77,30 @@ func (s *Store) Train(ctx context.Context, p *Player, split map[string]int) erro
 	})
 }
 
+// change edits a player's record in one go.
+func (s *Store) change(ctx context.Context, id int64, edit func(*game.Progress) error) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		rec, err := lockRecord(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if err := edit(rec); err != nil {
+			return err
+		}
+		return saveRecord(ctx, tx, id, rec)
+	})
+}
+
+// Shape stores how a player splits the points of their body.
+func (s *Store) Shape(ctx context.Context, p *Player, split map[string]int) error {
+	return s.change(ctx, p.ID, func(r *game.Progress) error { return r.Shape(p.Level, split) })
+}
+
+// Pack stores what a player carries into fights.
+func (s *Store) Pack(ctx context.Context, p *Player, ids []string) error {
+	return s.change(ctx, p.ID, func(r *game.Progress) error { return r.Pack(ids) })
+}
+
 // Items returns the wardrobe pieces a player has bought.
 func (s *Store) Items(ctx context.Context, playerID int64) (map[string]bool, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT item_id FROM player_items WHERE player_id = $1`, playerID)

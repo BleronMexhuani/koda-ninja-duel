@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BleronMexhuani/koda-ninja-duel/internal/chain"
 	"github.com/BleronMexhuani/koda-ninja-duel/internal/store"
 )
 
@@ -20,6 +21,7 @@ type Config struct {
 	TrustProxy    bool // read client IPs from X-Forwarded-For
 	NoGuests      bool // only accounts with a name and a password may play
 	Solo          bool // one player on their own computer: no passwords, no waiting for other people
+	Chain         *chain.Chain // takes payments from wallets, when there is one
 	Payments      string // who takes real money: "" for nobody yet, "test" to hand gems out without paying
 }
 
@@ -65,6 +67,7 @@ func New(st Data, cfg Config, static fs.FS, log *slog.Logger) *Server {
 	m.HandleFunc("GET /api/me", s.auth(s.me))
 	m.HandleFunc("POST /api/shop/buy", s.auth(s.buy))
 	m.HandleFunc("POST /api/orders", s.auth(s.order))
+	m.HandleFunc("GET /api/orders/{id}", s.auth(s.orderState))
 	m.HandleFunc("POST /api/orders/{id}/pay", s.auth(s.payTest))
 	m.HandleFunc("POST /api/swap", s.auth(s.swap))
 	m.HandleFunc("POST /api/member", s.auth(s.join))
@@ -85,6 +88,8 @@ func New(st Data, cfg Config, static fs.FS, log *slog.Logger) *Server {
 	m.HandleFunc("POST /api/wardrobe/{id}/buy", s.auth(s.buyItem))
 	m.HandleFunc("PUT /api/look", s.auth(s.setLook))
 	m.HandleFunc("PUT /api/paths", s.auth(s.train))
+	m.HandleFunc("PUT /api/body", s.auth(s.shape))
+	m.HandleFunc("PUT /api/pouch", s.auth(s.pack))
 	m.HandleFunc("POST /api/claim", s.auth(s.claim))
 	m.HandleFunc("POST /api/arena/enter", s.auth(s.arenaEnter))
 	m.HandleFunc("POST /api/arena/start", s.auth(s.arenaStart))

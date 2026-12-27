@@ -38,6 +38,8 @@ type Hero struct {
 	Look  Look
 	HP    int // 0 means full health; the tower carries wounds over
 	Paths Paths
+	Body  Body
+	Pouch []string
 	Moves []MoveSlot
 	// Member shows the crest of the Storm Circle. It changes nothing in the fight.
 	Member bool
@@ -54,7 +56,7 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 	if len(h.Moves) == 0 {
 		return nil, errors.New("equip at least one technique")
 	}
-	boons := h.Look.Boons()
+	boons := h.Look.Boons().with(h.Body)
 	maxHP := toughen(MaxHPForLevel(h.Level), h.Paths, boons)
 	hp := maxHP
 	if h.HP > 0 {
@@ -66,7 +68,7 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 	}
 	s := &State{
 		MissionID: m.ID, Turn: 1, Phase: "player",
-		P: Fighter{Side: "p", Kind: "player", Name: h.Name, Look: h.Look, MaxHP: maxHP, HP: hp, Energy: 18 + int(boons["start"]), Power: 1, Moves: h.Moves, Paths: h.Paths, PetIn: PetEvery - 1, Member: h.Member, Boons: boons, Grade: h.Grade},
+		P: Fighter{Side: "p", Kind: "player", Name: h.Name, Look: h.Look, MaxHP: maxHP, HP: hp, Energy: 18 + int(boons["start"]), Power: 1, Moves: h.Moves, Paths: h.Paths, PetIn: PetEvery - 1, Member: h.Member, Boons: boons, Grade: h.Grade, Pouch: pouch(h.Pouch)},
 		E: Fighter{Side: "e", Kind: en.ID, Name: en.Name, Title: en.Title, Look: en.Look, MaxHP: en.MaxHP, HP: en.MaxHP, Energy: en.Energy, Power: en.Power, Swift: en.Swift, Moves: moves, PetIn: PetEvery},
 	}
 	b := Load(s, rng)

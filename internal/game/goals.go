@@ -147,6 +147,8 @@ type Progress struct {
 	TowerHP int             `json:"towerHp"`
 	Paid    int             `json:"paid"`            // highest floor that has paid its first-time reward
 	Paths   map[string]int  `json:"paths,omitempty"` // nature training
+	Attrs   map[string]int  `json:"attrs,omitempty"` // the body, see build.go
+	Pouch   []string        `json:"pouch"`           // what it carries into a fight; nil: never packed
 	Sets    [][]string      `json:"sets,omitempty"`  // loadouts to switch between
 
 	Natures []string            `json:"natures,omitempty"` // the natures the player masters

@@ -26,7 +26,7 @@ func (s *Server) treasury(p *store.Player, rec *game.Progress) map[string]any {
 		pay = s.cfg.Payments
 	}
 	return map[string]any{
-		"pay": pay, "currency": game.Currency, "packs": game.Packs, "swaps": game.Swaps, "plans": game.Plans, "perks": game.Perks,
+		"pay": pay, "crypto": s.cryptoInfo(), "currency": game.Currency, "packs": game.Packs, "swaps": game.Swaps, "plans": game.Plans, "perks": game.Perks,
 		"gift": map[string]any{"taken": rec.Paidout, "purse": game.Stipend}, "welcome": game.WelcomeGems,
 		"sets": rec.Sets, "setLimit": game.SetLimit(p.Member), "setMost": game.SetsMember,
 	}
@@ -35,6 +35,7 @@ func (s *Server) treasury(p *store.Player, rec *game.Progress) map[string]any {
 func (s *Server) order(w http.ResponseWriter, r *http.Request, p *store.Player) {
 	var body struct {
 		Pack string `json:"pack"`
+		Coin string `json:"coin"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
@@ -46,12 +47,16 @@ func (s *Server) order(w http.ResponseWriter, r *http.Request, p *store.Player) 
 		return
 	}
 	book, open := s.orders()
-	if !open {
+	if !open && body.Coin == "" {
 		writeErr(w, http.StatusConflict, "gems can't be bought yet")
 		return
 	}
 	if p.Guest { // a guest who clears the browser would lose what they paid for
 		writeErr(w, http.StatusForbidden, "save your fighter first, so your gems can't get lost")
+		return
+	}
+	if body.Coin != "" {
+		s.orderCrypto(w, r, p, pack, body.Coin)
 		return
 	}
 	o, err := book.NewOrder(r.Context(), p.ID, pack, s.cfg.Payments)

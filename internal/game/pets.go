@@ -52,7 +52,7 @@ var Pets = map[string]Pet{
 		Big:   Skill{Move: "Night Watch", Text: "A great owl of light folds its wings around you: 8 health, and two turns of Evasion.", Heal: 8, Effects: []Effect{own("evasion", 2)}}},
 	"dragon": {Name: "Cinder Whelp",
 		Skill: Skill{Move: "Little Breath", Text: "Breathes on the target: 6 to 8 damage and a small fire.", Lo: 6, Hi: 8, Hits: 1, Effects: []Effect{fx("burn", 1)}},
-		Big:   Skill{Move: "Cinder Comet", Text: "Rolls itself into a ball of fire and falls on the target: 10 to 12 damage and two turns of burning.", Lo: 10, Hi: 12, Hits: 1, Effects: []Effect{fx("burn", 2)}}},
+		Big:   Skill{Move: "Cinder Comet", Text: "Rolls itself into a ball of fire and falls on the target: 9 to 11 damage and two turns of burning.", Lo: 9, Hi: 11, Hits: 1, Effects: []Effect{fx("burn", 2)}}},
 }
 
 // companion counts a pet's turns and lets it act when it is ready.

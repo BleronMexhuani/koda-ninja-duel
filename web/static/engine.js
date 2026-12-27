@@ -87,7 +87,7 @@ const SP = { low: v3(), up: v3(), side: v3(), front: v3(), a: v3(), b: v3(), p: 
 class Fighter {
   constructor(d, home, dir) {
     Object.assign(this, { side: d.side, team: d.team || d.side, kind: d.kind, name: d.name, title: d.title || "", member: !!d.member, wears: fullLook(d.look) });
-    this.sync(d); this.moves = d.moves || []; this.maxHp = d.maxHp; this.paths = d.paths || {}; this.power = d.power || 1;
+    this.sync(d); this.moves = d.moves || []; this.maxHp = d.maxHp; this.paths = d.paths || {}; this.boons = d.boons || {}; this.power = d.power || 1; this.speed ||= 1;
     const g = glowOf(this.wears.eyes); this.look = { glow: g[0], glow2: g[1] };
     this.home = home; this.dir = dir; this.scale = (SCALE[d.kind] || 1) * (FEMALE.has(this.wears.face) ? .965 : 1);
     this.root = new THREE.Group(); this.root.position.copy(home); this.yaw = this.yawT = dir > 0 ? Math.PI / 2 : -Math.PI / 2; this.root.visible = false;
@@ -105,7 +105,7 @@ class Fighter {
   // The companion keeps its own place beside its owner
   async call(id) { const p = await Pet.make(id, { scene, fx, sfx, wait }); if (this.left) return p.dispose(); this.pet?.dispose(); this.pet = p; p.others = () => fighters; p.place(this.den(), this.dir > 0 ? 1.1 : -1.1); }
   den() { const s = spread(), back = this.home.z < -.5, big = clamp(this.pet?.size || .5, .3, 1.1); if (mode !== "show" && !this.home.z) return s < 1 ? v3(this.home.x + this.dir * .40, 0, -.80 - .30 * big) : v3(this.home.x - this.dir * (.74 + .34 * big), 0, -.38 - .42 * big); return mode === "show" ? v3(this.home.x + .74, 0, this.home.z + .34) : v3(this.home.x - this.dir * (back ? .66 : .80) * s, 0, this.home.z + (back ? .42 : .52)); }
-  sync(s) { this.hp = s.hp; this.energy = s.energy; this.stance = s.stance || ""; this.status = { ...s.status }; this.cooldowns = { ...(s.cooldowns || {}) }; this.petIn = s.petIn || 0; this.petBig = !!s.petBig; }
+  sync(s) { this.hp = s.hp; this.energy = s.energy; this.stance = s.stance || ""; this.status = { ...s.status }; this.cooldowns = { ...(s.cooldowns || {}) }; this.petIn = s.petIn || 0; this.petBig = !!s.petBig; this.last = s.last || ""; this.streak = s.streak || 0; this.healed = s.healed || 0; this.pouch = { ...(s.pouch || {}) }; this.gauge = s.gauge || 0; if (s.speed) this.speed = s.speed; }
   get monk() { return STAVES.has(this.wears.weapon); }
   get pos() { return this.root.position; }
   rearm() { this.arm(this.monk || mode === "fight" || !stowed(this.wears.pose || "swagger", this.wears.weapon)); }
@@ -441,6 +441,8 @@ function applyHit(m, h, opt = {}) {
   if (h.combo) { floater(d, h.combo, "combo"); fx.ring(d.chest(), COMBO[h.combo] || "#ffffff", 2.8, .5); fx.flare(d.chest(), COMBO[h.combo] || "#ffffff", 3, .25); if (h.combo === "Shatter") { sfx("ice"); d.status.freeze = 0; fx.spray(d.chest(), 40, { kind: 4, c: ["#e6faff", "#9bd8f7"], s0: 2, s1: 8, size: .22, life: 1.1, grav: 12, spin: 9, floor: true, gain: 1.1 }); } if (h.combo === "Steam") { d.status.burn = 0; fx.puff(d.chest(), 26, ["#e8eef2", "#c9d3da"], 1.2); } if (h.combo === "Blast") { d.status.poison = 0; fx.burst(d.chest(), "fire", 1.6); fx.puff(d.chest(), 10, ["#6d8f2a", "#4a6a1a"], 1); sfx("boom", .7); } hooks.log(`${h.combo}.`, "w"); }
   if (h.woke) { d.status.sleep = 0; floater(d, "Awake", "note"); }
   if (h.shieldBreak) { d.status.guard = 0; sfx("ice"); fx.spray(d.chest(), 30, { kind: 4, solid: true, c: d.look.glow, s0: 2, s1: 6, size: .18, life: .9, grav: 10, spin: 8, gain: 1.4 }); floater(d, "Guard broken", "note"); hooks.log(`${d.name}'s guard breaks.`, "w"); }
+  if (h.cracked) { d.status.guard = 0; sfx("ice"); shake(.12); fx.spray(d.chest(), 40, { kind: 4, solid: true, c: [d.look.glow, "#ffffff"], s0: 2, s1: 8, size: .20, life: 1, grav: 11, spin: 9, gain: 1.5 }); fx.ring(d.chest(), "#ffffff", 2.6, .4, { w: .08 }); floater(d, "Guard cracked", "note bad"); hooks.log(`That was too much for ${d.name}'s guard.`, "w"); }
+  if (h.opening) { d.status.opening = 1; const c = d.chest(); m.open = wait(.30).then(() => { fx.flare(c, "#ffe08a", 1.5, .35); fx.ring(c, "#ffe08a", 1.5, .4, { w: .05 }); sfx("star", .5); floater(d, "Opening", "note good"); hooks.log(`${d.name} blocks and sees an opening. The next attack hits harder.`, "w"); hooks.hud(); }); }
   if (h.amount > 0) { if (h.guarded) { sfx("block"); if (d.wardHit) d.wardHit.value = 1.6; } else sfx("hit", clamp(h.amount / 22, .45, 1.3)); }
   const kind = h.broke ? "stagger" : opt.kind || (h.amount > 17 ? "stagger" : pick(["hurt", "hurt2"]));
   if (h.broke) { d.status.charging = 0; G.dimT = 0; floater(d, "Storm broken", "note"); hooks.log(`${a.name} breaks the storm.`, "w"); fx.ring(d.chest(), "#a9cbff", 2.6); }

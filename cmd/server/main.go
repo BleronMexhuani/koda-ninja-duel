@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/BleronMexhuani/koda-ninja-duel/internal/api"
+	"github.com/BleronMexhuani/koda-ninja-duel/internal/chain"
 	"github.com/BleronMexhuani/koda-ninja-duel/internal/store"
 	"github.com/BleronMexhuani/koda-ninja-duel/web"
 )
@@ -67,7 +68,15 @@ func run(log *slog.Logger) error {
 	default:
 		return fmt.Errorf("PAYMENTS=%q is not known, leave it out or use \"test\"", cfg.Payments)
 	}
+	if file := os.Getenv("CRYPTO"); file != "" {
+		if cfg.Chain, err = chain.Open(ctx, file); err != nil {
+			return fmt.Errorf("CRYPTO: %w", err)
+		}
+		to, _ := cfg.Chain.Treasury(ctx)
+		log.Info("crypto is accepted", "network", cfg.Chain.Name, "treasury", to, "test", cfg.Chain.Test)
+	}
 	handler := api.New(st, cfg, web.Static(), log)
+	go handler.Watch(ctx)
 	addr := os.Getenv("HOST") + ":" + envOr("PORT", "8080") // HOST=127.0.0.1 behind a tunnel or proxy on the same machine
 	srv := &http.Server{
 		Addr:              addr,

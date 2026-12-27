@@ -1,0 +1,116 @@
+{
+ "name": "TestFeed",
+ "source": "TestMoney.sol",
+ "compiler": "0.9.0+commit.e1c1dafd.Emscripten.clang",
+ "abi": [
+  {
+   "inputs": [
+    {
+     "internalType": "int256",
+     "name": "p",
+     "type": "int256"
+    }
+   ],
+   "stateMutability": "nonpayable",
+   "type": "constructor"
+  },
+  {
+   "inputs": [],
+   "name": "decimals",
+   "outputs": [
+    {
+     "internalType": "uint8",
+     "name": "",
+     "type": "uint8"
+    }
+   ],
+   "stateMutability": "view",
+   "type": "function"
+  },
+  {
+   "inputs": [],
+   "name": "latestRoundData",
+   "outputs": [
+    {
+     "internalType": "uint80",
+     "name": "",
+     "type": "uint80"
+    },
+    {
+     "internalType": "int256",
+     "name": "",
+     "type": "int256"
+    },
+    {
+     "internalType": "uint256",
+     "name": "",
+     "type": "uint256"
+    },
+    {
+     "internalType": "uint256",
+     "name": "",
+     "type": "uint256"
+    },
+    {
+     "internalType": "uint80",
+     "name": "",
+     "type": "uint80"
+    }
+   ],
+   "stateMutability": "view",
+   "type": "function"
+  },
+  {
+   "inputs": [],
+   "name": "price",
+   "outputs": [
+    {
+     "internalType": "int256",
+     "name": "",
+     "type": "int256"
+    }
+   ],
+   "stateMutability": "view",
+   "type": "function"
+  },
+  {
+   "inputs": [
+    {
+     "internalType": "int256",
+     "name": "p",
+     "type": "int256"
+    },
+    {
+     "internalType": "uint256",
+     "name": "t",
+     "type": "uint256"
+    }
+   ],
+   "name": "set",
+   "outputs": [],
+   "stateMutability": "nonpayable",
+   "type": "function"
+  },
+  {
+   "inputs": [],
+   "name": "time",
+   "outputs": [
+    {
+     "internalType": "uint256",
+     "name": "",
+     "type": "uint256"
+    }
+   ],
+   "stateMutability": "view",
+   "type": "function"
+  }
+ ],
+ "bytecode": "0x6080604052348015600f57600080fd5b50604051610189380380610189833981016040819052602c916037565b60005542600155604f565b600060208284031215604857600080fd5b5051919050565b61012b8061005e6000396000f3fe6080604052348015600f57600080fd5b506004361060505760003560e01c806316ada547146055578063313ce567146070578063a035b1fe146088578063a22c5540146090578063feaf968c1460a8575b600080fd5b605d60015481565b6040519081526020015b60405180910390f35b6077600881565b60405160ff90911681526020016067565b605d60005481565b60a6609b36600460d4565b600091909155600155565b005b6000546001805460408051838152602081019490945283018190526060830152608082015260a0016067565b6000806040838503121560e657600080fd5b5050803592602090910135915056fea2646970667358221220a176464619539653d9e3405037dabbc8292abd2901002213c21298824567908864736f6c63430009000033",
+ "selectors": {
+  "decimals()": "313ce567",
+  "latestRoundData()": "feaf968c",
+  "price()": "a035b1fe",
+  "set(int256,uint256)": "a22c5540",
+  "time()": "16ada547"
+ }
+}

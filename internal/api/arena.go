@@ -58,6 +58,8 @@ type seat struct {
 	rating   int
 	moves    []game.MoveSlot
 	paths    game.Paths
+	body     game.Body
+	pouch    []string
 	member   bool
 	grade    int
 	bot      bool // nobody behind it, or its player left or fell asleep
@@ -392,7 +394,7 @@ func botSeat(i int, taken []*seat, rng *rand.Rand) *seat {
 		}
 	}
 	style := free[rng.IntN(len(free))] // more styles than seats
-	s := &seat{name: botNames[i%len(botNames)], look: game.Enemies[style.who].Look, level: 1, rating: 1000, bot: true}
+	s := &seat{name: botNames[i%len(botNames)], look: game.Enemies[style.who].Look, level: 1, rating: 1000, bot: true, pouch: game.DefaultPouch}
 	for _, id := range style.kit {
 		s.moves = append(s.moves, game.MoveSlot{ID: id, Rank: 1})
 	}
@@ -412,7 +414,7 @@ func (a *arena) start(r *room) error {
 			r.withBots = true
 		}
 		s := r.seats[i]
-		entries[i] = game.DuelEntry{Name: s.name, Look: s.look, Moves: s.moves, Paths: s.paths, Member: s.member, Grade: s.grade}
+		entries[i] = game.DuelEntry{Name: s.name, Look: s.look, Moves: s.moves, Paths: s.paths, Body: s.body, Pouch: s.pouch, Member: s.member, Grade: s.grade}
 	}
 	d, events, err := game.NewDuel(r.mode, entries, rng)
 	if err != nil {
@@ -633,7 +635,7 @@ func (s *Server) seatFor(ctx context.Context, p *store.Player) (*seat, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &seat{playerID: p.ID, paths: rec.Training(), name: p.Username, look: p.Look, level: p.Level, rating: p.Rating, moves: rec.Kit(moves), member: p.Member, grade: rec.Grade()}, nil
+	return &seat{playerID: p.ID, paths: rec.Training(), body: rec.Body(), pouch: rec.Carried(), name: p.Username, look: p.Look, level: p.Level, rating: p.Rating, moves: rec.Kit(moves), member: p.Member, grade: rec.Grade()}, nil
 }
 
 // arenaEnter handles the three ways into a room.

@@ -28,6 +28,9 @@ func (f *Fighter) Speed() float64 {
 	if f.Status["haste"] > 0 {
 		v += .15
 	}
+	if f.Status["swift"] > 0 {
+		v += .15
+	}
 	if f.Status["chill"] > 0 {
 		v -= .12
 	}

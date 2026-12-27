@@ -58,7 +58,7 @@ function nextStep() {
   else { const n = me.tower.next.id.split(":")[1]; head = `Tower, floor ${n}`; text = "Every floor is stronger than the last, and your wounds come with you."; go = btn("primary", "Climb", () => { V.fight = "tower"; select("fight"); }); }
   const b = $("next"); b.replaceChildren(el("div", "grow", el("span", "over", me.activeBattle ? "Unfinished" : m && me.gift.taken && !unchosen() ? "Next in the story" : "Next"), el("h3", "", head), el("p", "", text)), go);
 }
-const spare = () => S.me.paths.points - Object.values(S.me.paths.split || {}).reduce((n, x) => n + x, 0);
+const spare = () => [S.me.paths, S.me.body].reduce((k, P) => k + P.points - Object.values(P.split || {}).reduce((n, x) => n + x, 0), 0);
 const claimable = g => !g.claimed && g.have >= g.need;
 export function render() {
   const me = S.me; if (!me || !inHub()) return; const p = me.player;

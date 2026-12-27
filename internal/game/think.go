@@ -7,6 +7,7 @@ var worth = map[string]float64{
 	"burn": 6, "blackfire": 9.5, "poison": 5, "bleed": 4.5, "stun": 20, "freeze": 24, "sleep": 15, "fear": 6, "confuse": 7,
 	"blind": 7, "seal": 6, "chill": 4, "weak": 4.5, "expose": 4.5, "wet": 3,
 	"wound": 3, "wither": 7, "static": 5, "root": 6, "tag": 6.5, "dream": 8.5, "flow": 7, "keen": 4.5, "evasion": 9, "thorns": 6, "kindled": 6, "warlord": 14,
+	"opening": 5, "bulwark": 6.5, "swift": 6.5, "warded": 5,
 	"echo": 13, "candle": 20, "poised": 14, "guard": 11, "smoke": 12, "veil": 10, "mirror": 15, "regen": 7, "haste": 5, "fury": 6, "steady": 3,
 }
 
@@ -29,7 +30,13 @@ func (c *core) think(a *Fighter, foes, team []*Fighter, temper float64) (id, tar
 	}
 	price := .42 * (1 - float64(a.Energy)/170)
 	seen := map[string]bool{}
-	for _, m := range append([]MoveSlot{{ID: Focus, Rank: 1}}, a.Moves...) {
+	ways := append([]MoveSlot{{ID: Focus, Rank: 1}}, a.Moves...)
+	for _, id := range PouchList {
+		if a.Pouch[id] > 0 {
+			ways = append(ways, MoveSlot{ID: id, Rank: 1})
+		}
+	}
+	for _, m := range ways {
 		if seen[m.ID] || !CanUse(a, m.ID) {
 			continue
 		}
@@ -86,7 +93,7 @@ func (c *core) selfWorth(a *Fighter, team []*Fighter, t Technique, rank int, thr
 	for _, f := range who {
 		missing := float64(f.MaxHP - f.HP)
 		if t.Heal > 0 {
-			h := min(missing, float64(t.Heal)*RankMultiplier(rank)*(1+t.Might)) * (.6 + .6*missing/float64(f.MaxHP))
+			h := min(missing, float64(t.Heal)*RankMultiplier(rank)*(1+t.Might)*f.appetite()) * (.6 + .6*missing/float64(f.MaxHP))
 			if f.Status["wound"] > 0 {
 				h = 0
 			}
@@ -114,11 +121,14 @@ func (c *core) selfWorth(a *Fighter, team []*Fighter, t Technique, rank int, thr
 				w = worth[e.ID]
 			case "guard", "smoke", "mirror", "poised":
 				w = worth[e.ID] * threat
+				if e.ID == "guard" && f.Last == t.ID {
+					w *= .45
+				}
 			case "veil":
 				w = worth[e.ID] * threat * 1.3
 			case "flow":
 				w = min(w, float64(f.Energy)*.5) * threat
-			case "evasion", "thorns":
+			case "evasion", "thorns", "bulwark", "swift", "warded":
 				w *= threat
 			case "regen":
 				w *= .3 + missing/float64(f.MaxHP)

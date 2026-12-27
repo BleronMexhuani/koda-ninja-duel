@@ -30,7 +30,10 @@ var PathList = []PathInfo{
 }
 
 // ErrPoints is returned for a split a player can't afford.
-var ErrPoints = errors.New("you don't have that many points")
+var (
+	ErrPoints = errors.New("you don't have that many points")
+	ErrPouch  = errors.New("that doesn't fit in your pouch")
+)
 
 // PointsFor is how many points a level has earned.
 func PointsFor(level int) int { return level }

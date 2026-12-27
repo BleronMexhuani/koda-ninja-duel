@@ -314,7 +314,82 @@ def s_crest():
     poly([(x * .94, z * .94 + .03) for x, z in BOLT], .13, mat("bolt", "#ffd46a", 1., .16), bevel=.022, at=(0, -.03, 0)); return dict(settle=0, look=(-.20, -1, .10), catch=False)
 
 
+# ---------- what a fighter carries in the pouch ----------
+RICE = lambda: mat("rice", "#efe9dc", rough=.55, coat=.1)
+NORI = lambda: mat("nori", "#0f1d14", rough=.5, coat=.3)
+CLAY = lambda: mat("clay", "#6d3a22", rough=.35, coat=.6)
+TEA = lambda: mat("tea", "#ff6a1c", rough=.05, coat=1., glow=2.2)
+BUN = lambda: mat("bun", "#b98d5c", rough=.7)
+SEED = lambda: mat("seed", "#4a2c16", rough=.6)
+LEAF = lambda: mat("leaf", "#2f7d4a", rough=.45, coat=.3)
+SALVE = lambda: mat("salve", "#7fe0b8", rough=.3, coat=.8, glow=.25)
+FLASK = lambda: mat("flask", "#9fe8c8", rough=.0, glass=1., ior=1.45)
+TONIC = lambda: mat("tonic", "#39d08a", rough=.0, glass=.6, glow=.5)
+CORK = lambda: mat("cork", "#a9773f", rough=.8)
+FIVE = ["#d8372b", "#57b98a", "#7f8cff", "#c08a3e", "#3fa3d8"]
+
+
+def onigiri(at, yaw, k=1.):
+    """A rounded triangle of rice, pressed by hand, with a strip of seaweed."""
+    bm = bmesh.new(); n, m = 60, 24; rows = []
+    for j in range(m + 1):
+        v = -math.pi / 2 + math.pi * j / m; rows.append([])
+        for i in range(n):
+            a = i * math.tau / n; e = (a + math.pi / 2 + math.pi / 3) % (math.tau / 3) - math.pi / 3; r = ((.50 / math.cos(e)) ** -7 + .74 ** -7) ** (-1 / 7); q = max(0., math.cos(v)) ** .42
+            rows[-1].append(bm.verts.new((math.cos(a) * r * q + rnd.uniform(-.006, .006), math.sin(v) * .27 + rnd.uniform(-.008, .008), math.sin(a) * r * q + rnd.uniform(-.006, .006))))
+    for a, b in zip(rows, rows[1:]):
+        for i in range(n):
+            bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
+    o = thing("rice", bm, RICE(), True); s = thing("nori", box(.42, .60, .66, (0, 0, -.22)), NORI(), bevel=.05)
+    for x in (o, s):
+        x.scale = (k,) * 3; x.location = (at[0], at[1], .52 * k); x.rotation_euler = (0, 0, yaw)
+
+
+def s_riceball():
+    still(thing("plate", lathe([(0, .02), (.95, .02), (1.35, .12), (1.38, .15), (.95, .06), (0, .05)], 64), BLACK(), True)); onigiri((-.42, .10), .25); onigiri((.44, -.12), -.35, .92); return dict(settle=1, exp=-1.15, look=(-.15, -1, .55))
+
+
+def s_embertea():
+    thing("bowl", lathe([(0, 0), (.36, 0), (.38, .12), (.62, .22), (.86, .55), (.90, .95), (.84, .95), (.80, .58), (.56, .30), (0, .26)], 72), CLAY(), True); thing("tea", lathe([(0, .78), (.83, .78)], 64), TEA(), True)
+    thing("rim", lathe([(.905, .90), (.92, .95), (.87, .985), (.835, .95)], 72), GOLD(), True); thing("saucer", lathe([(0, .0), (.8, .0), (1.2, .10), (1.2, .14), (.8, .04), (0, .04)], 64), BLACK(), True)
+    return dict(settle=1, exp=-1.15, look=(-.15, -1, .75))
+
+
+def s_willowsalve():
+    thing("jar", lathe([(0, 0), (.62, 0), (.80, .18), (.82, .50), (.70, .66), (.66, .66), (.74, .48), (.70, .2), (0, .12)], 72), mat("celadon", "#3c6f8a", rough=.15, coat=1.), True); thing("salve", lathe([(0, .62), (.3, .64), (.70, .56)], 48, lambda a, z: 1 + .02 * math.sin(a * 5)), SALVE(), True)
+    lid = thing("lid", lathe([(0, .16), (.10, .16), (.12, .08), (.70, .05), (.78, 0), (0, 0)], 64), mat("celadon", "#3c6f8a"), True); lid.location = (1.02, -.38, .30); lid.rotation_euler = (.0, -1.0, .25)
+    for i, (x, y, a) in enumerate(((-.95, -.45, .4), (-1.05, -.15, .9), (-.75, -.75, -.1))):
+        o = poly([(math.sin(t * math.pi) * .10 * q, t * .95) for t, q in [(k / 10, 1) for k in range(11)] + [(1 - k / 10, -1) for k in range(1, 10)]], .012, LEAF(), .004); o.rotation_euler = (-math.pi / 2 + .12, 0, a); o.location = (x, y, .04 + i * .03)
+    return dict(settle=1, exp=-1.15, look=(-.15, -1, .70))
+
+
+def s_stonebun():
+    def bun(at, k):
+        lump = lambda a, z: 1 + .025 * math.sin(a * 3 + z * 4) + .018 * math.sin(a * 7 + 1)
+        o = thing("bun", lathe([(0, 0), (.62, .0), (.86, .16), (.88, .36), (.66, .60), (.34, .70), (0, .73)], 72, lump), BUN(), True); o.location = (*at, 0); o.scale = (k,) * 3
+        for i in range(26):
+            a, r = rnd.uniform(0, math.tau), .5 * math.sqrt(rnd.random()); s = thing("seed", lathe([(0, -.05), (.028, 0), (0, .05)], 10), SEED(), True); s.location = (at[0] + math.cos(a) * r * k, at[1] + math.sin(a) * r * k, k * (.735 - .42 * r * r)); s.rotation_euler = (1.5, 0, rnd.uniform(0, 6))
+    thing("board", box(2.9, 1.7, .10, (0, 0, -.05)), mat("wood", "#54301a", rough=.5, coat=.4), bevel=.04); bun((-.52, .12), 1.); bun((.72, -.18), .78); return dict(settle=1, exp=-1.15, look=(-.15, -1, .60))
+
+
+def s_swifttonic():
+    prof = [(0, 0), (.44, 0), (.60, .14), (.64, .42), (.50, .74), (.20, .98), (.17, 1.32), (.23, 1.36), (.23, 1.42)]
+    thing("flask", lathe(prof + [(r - .045 if r > .1 else 0, max(z, .05)) for r, z in reversed(prof)], 72), FLASK(), True); thing("tonic", lathe([(0, .07), (.40, .07), (.545, .18), (.585, .42), (.50, .62), (0, .62)], 64), TONIC(), True)
+    thing("cork", lathe([(0, 1.28), (.155, 1.28), (.185, 1.56), (.16, 1.60), (0, 1.60)], 40), CORK(), True); rod([(math.cos(a) * .215, math.sin(a) * .215, 1.06 + .02 * math.sin(a * 2)) for a in (i * math.tau / 16 for i in range(16))], .028, mat("cord", "#a51f2c", rough=.7), True)
+    rod([(.0, -.22, 1.05), (.06, -.34, .92), (.04, -.52, .70), (.12, -.60, .46)], .024, mat("cord", "#a51f2c")); return dict(settle=1, exp=-1.15, look=(-.12, -1, .35))
+
+
+def s_wardcharm():
+    o = poly([(-.42, -.62), (.42, -.62), (.42, .42), (.22, .66), (-.22, .66), (-.42, .42)], .12, mat("cloth", "#e9dcc0", rough=.75), .05); thing("edge", box(.88, .16, .10, (0, -.06, -.60)), GOLD(), bevel=.03)
+    for i, h in enumerate(FIVE):
+        m = mat("thread%d" % i, h, rough=.5, coat=.4); a = math.pi / 2 + i * math.tau / 5; b = a + 2 * math.tau / 5
+        rod([(math.cos(a) * .33, -.15, math.sin(a) * .33 - .08), (0.5 * (math.cos(a) + math.cos(b)) * .33, -.19, .5 * (math.sin(a) + math.sin(b)) * .33 - .08), (math.cos(b) * .33, -.15, math.sin(b) * .33 - .08)], .030, m)
+        rod([(-.20 + i * .10, -.06, -.62), (-.22 + i * .11, -.10, -.86), (-.26 + i * .13, -.06, -1.10)], .026, m); k = thing("bead", lathe([(0, -.07), (.05, -.05), (.07, 0), (.05, .05), (0, .07)], 24), m, True); k.location = (math.cos(a) * .33, -.16, math.sin(a) * .33 - .08)
+    rod([(-.12, -.06, .62), (-.18, -.06, .92), (0, -.06, 1.10), (.18, -.06, .92), (.12, -.06, .62)], .03, mat("cord", "#a51f2c", rough=.7)); return dict(settle=1, exp=-1.15, look=(-.18, -1, .10), catch=False)
+
+
 SHOTS = {"gem": s_gem, "handful": s_handful, "pouch": s_pouch, "casket": s_casket, "chest": s_chest, "vault": s_vault, "crest": s_crest,
+         "riceball": s_riceball, "embertea": s_embertea, "willowsalve": s_willowsalve, "stonebun": s_stonebun, "swifttonic": s_swifttonic, "wardcharm": s_wardcharm,
          "tokens-s": lambda: heap(many(token), 5, .75, .10, 1.0), "tokens-m": lambda: heap(many(token), 16, .95, .45, 1.0), "tokens-l": lambda: heap(many(token), 44, 1.35, .95, 1.0),
          "ryo-s": lambda: heap(many(coin), 8, .75, .10, .9), "ryo-m": lambda: heap(many(coin), 28, 1.0, .45, .9), "ryo-l": lambda: heap(many(coin), 80, 1.4, .95, .9)}
 
@@ -351,7 +426,7 @@ def shoot(name, out):
     sc.render.resolution_x = sc.render.resolution_y = 512; sc.render.film_transparent = True
     for _ in range(3):  # fill the picture
         bpy.context.view_layer.update(); q = [world_to_camera_view(sc, cam, v) for v in pts]; x0, x1, y0, y1 = min(v.x for v in q), max(v.x for v in q), min(v.y for v in q), max(v.y for v in q); cam.data.shift_x += (x0 + x1) / 2 - .5; cam.data.shift_y += (y0 + y1) / 2 - .5; f = .90 / max(x1 - x0, y1 - y0); cam.data.lens *= f; cam.data.shift_x *= f; cam.data.shift_y *= f
-    sc.view_settings.view_transform = "Khronos PBR Neutral"; sc.view_settings.exposure = .1; i = sc.render.image_settings; i.file_format = "WEBP"; i.color_mode = "RGBA"; i.quality = 88; sc.render.filepath = os.path.join(out, name + ".webp"); bpy.ops.render.render(write_still=True); print("SHOT", name, flush=True)
+    sc.view_settings.view_transform = "Khronos PBR Neutral"; sc.view_settings.exposure = opt.get("exp", .1); i = sc.render.image_settings; i.file_format = "WEBP"; i.color_mode = "RGBA"; i.quality = 88; sc.render.filepath = os.path.join(out, name + ".webp"); bpy.ops.render.render(write_still=True); print("SHOT", name, flush=True)
 
 
 args = sys.argv[sys.argv.index("--") + 1:]

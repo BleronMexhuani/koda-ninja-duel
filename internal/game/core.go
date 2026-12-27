@@ -1,6 +1,7 @@
 package game
 
 import (
+	"maps"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -39,6 +40,10 @@ type Fighter struct {
 	Member    bool           `json:"member,omitempty"` // wears the crest of the Storm Circle
 	Boons     Boons          `json:"boons,omitempty"`  // what its eyes and clothes give
 	Grade     int            `json:"grade,omitempty"`  // Genin, Chunin or Jonin
+	Pouch     map[string]int `json:"pouch,omitempty"`  // things it carries, see items.go
+	Last      string         `json:"last,omitempty"`   // what it did last
+	Streak    int            `json:"streak,omitempty"` // and how often in a row before that
+	Healed    int            `json:"healed,omitempty"` // times it was healed by a technique or a thing
 }
 
 // Hit is one landed (or missed) blow, in the order the client should animate it.
@@ -70,6 +75,8 @@ type Hit struct {
 	Parry       int      `json:"parry,omitempty"`    // damage a waiting blade dealt first
 	Stolen      bool     `json:"stolen,omitempty"`   // what was stripped went to the attacker
 	Delayed     []string `json:"delayed,omitempty"`  // techniques that have to rest longer
+	Cracked     bool     `json:"cracked,omitempty"`  // a big technique went through a guard and broke it
+	Opening     bool     `json:"opening,omitempty"`  // the guard held and leaves the target a chance
 	Saved       bool     `json:"saved,omitempty"`    // the last candle kept the target standing
 	Nature      string   `json:"nature,omitempty"`   // the nature a turning wheel stopped on
 }
@@ -104,6 +111,10 @@ type FighterSnap struct {
 	PetBig    bool           `json:"petBig,omitempty"`
 	Gauge     float64        `json:"gauge"` // how close the next turn is, up to 1000
 	Speed     float64        `json:"speed"`
+	Last      string         `json:"last,omitempty"`
+	Streak    int            `json:"streak,omitempty"`
+	Healed    int            `json:"healed,omitempty"`
+	Pouch     map[string]int `json:"pouch,omitempty"`
 }
 
 // Event is something the client plays back, in order.
@@ -171,7 +182,7 @@ func snapOf(f *Fighter) FighterSnap {
 			cd[k] = v
 		}
 	}
-	return FighterSnap{HP: f.HP, Energy: f.Energy, Stance: f.Stance, Status: f.Status.copy(), Cooldowns: cd, PetIn: f.PetIn, PetBig: f.PetBig, Gauge: math.Round(f.Gauge), Speed: f.Speed()}
+	return FighterSnap{HP: f.HP, Energy: f.Energy, Stance: f.Stance, Status: f.Status.copy(), Cooldowns: cd, PetIn: f.PetIn, PetBig: f.PetBig, Gauge: math.Round(f.Gauge), Speed: f.Speed(), Last: f.Last, Streak: f.Streak, Healed: f.Healed, Pouch: maps.Clone(f.Pouch)}
 }
 
 func (f *Fighter) ready() {
@@ -200,7 +211,7 @@ func (f *Fighter) move(id string) (t Technique, rank int, ok bool) {
 			return In(id, m.Form, m.Awake), max(1, m.Rank), true
 		}
 	}
-	return Techniques[id], 1, id == Focus || id == Wait // everyone can always catch their breath
+	return Techniques[id], 1, id == Focus || id == Wait || f.Pouch[id] > 0 // everyone can always catch their breath
 }
 
 // CostOf is the energy a technique takes from a fighter right now.
@@ -214,7 +225,7 @@ func CostOf(f *Fighter, t Technique) int {
 // CanUse reports whether a fighter can use a technique right now.
 func CanUse(f *Fighter, id string) bool {
 	t, _, _ := f.move(id)
-	if t.ID == "" || f.Energy < CostOf(f, t) || f.Cooldowns[id] > 0 {
+	if t.ID == "" || f.Energy < CostOf(f, t) || f.Cooldowns[id] > 0 || t.School == "item" && f.Pouch[id] < 1 {
 		return false
 	}
 	if f.Status["seal"] > 0 && t.Cost >= sealCost || f.Status["root"] > 0 && t.Melee {
@@ -441,9 +452,21 @@ func power(a, d *Fighter, t Technique, rank int) float64 {
 		v *= 1.3
 	}
 	v *= (1 + .006*a.Paths["fire"]) * (1 + .01*a.Paths[t.Element])
+	if a.Status["opening"] > 0 {
+		v *= 1.25
+	}
+	if d.Status["bulwark"] > 0 {
+		v *= .75
+	}
+	v *= stale(a, t)
 	v *= (1 + t.Might) * (1 + a.Boons["might"]) * (1 - d.Boons["tough"])
 	if natureOf(t.Element) >= 0 {
-		v *= (1 + a.Boons[t.Element]) * (1 - d.Boons["no:"+t.Element])
+		v *= (1 + a.Boons[t.Element]) * (1 - d.Boons["no:"+t.Element]) * (1 + a.Boons["natures"])
+		if d.Status["warded"] > 0 {
+			v *= .65
+		}
+	} else if t.Element == "steel" {
+		v *= 1 + a.Boons["steel"]
 	}
 	if d.Status["expose"] > 0 {
 		v *= 1.25
@@ -463,6 +486,29 @@ func power(a, d *Fighter, t Technique, rank int) float64 {
 	return v
 }
 
+// stale is what is left of an attack that comes again and again: the opponent has seen it.
+// What costs nothing has no secret to give away.
+func stale(a *Fighter, t Technique) float64 {
+	if a.Last != t.ID || t.Cost == 0 {
+		return 1
+	}
+	if a.Streak == 0 {
+		return .82
+	}
+	return .66
+}
+
+// appetite is what healing is still worth to a fighter who has had some. It
+// keeps two healers from fighting until dusk.
+func (f *Fighter) appetite() float64 { return max(.34, 1-.22*float64(f.Healed)) }
+
+// Limits, so that no build leaves the others without a chance.
+const (
+	mostDodge = .55
+	mostCrit  = .60
+	bigBlow   = 60 // energy a technique costs that cracks a guard
+)
+
 // agility is a fighter's own chance to dodge what somebody does.
 func agility(a, d *Fighter) float64 {
 	if d.Status["root"] > 0 {
@@ -472,7 +518,10 @@ func agility(a, d *Fighter) float64 {
 	if d.Status["evasion"] > 0 {
 		p += .35
 	}
-	return max(0, p-a.Boons["aim"])
+	if d.Status["swift"] > 0 {
+		p += .15
+	}
+	return max(0, min(mostDodge, p)-a.Boons["aim"])
 }
 
 // wheel turns a technique that adapts to the nature that beats the target.
@@ -485,11 +534,11 @@ func (t Technique) wheel(d *Fighter) Technique {
 
 // critical is the chance of a critical hit and how much it multiplies.
 func critical(a *Fighter) (chance, mult float64) {
-	chance, mult = .1+.01*a.Paths["storm"]+a.Boons["crit"], 1.5+.02*a.Paths["storm"]
+	chance, mult = .1+.01*a.Paths["storm"]+a.Boons["crit"], 1.5+.02*a.Paths["storm"]+a.Boons["edge"]
 	if a.Status["keen"] > 0 {
 		chance += .25
 	}
-	return chance, mult
+	return max(0, min(mostCrit, chance)), mult
 }
 
 // dodge decides whether an attack misses a target, and why.
@@ -647,9 +696,12 @@ func (c *core) strikeAt(a, d *Fighter, mates []*Fighter, t Technique, rank int) 
 		}
 		if d.Status["guard"] > 0 && t.Pierce != "full" {
 			h.Guarded = true
-			if t.Pierce == "half" {
+			switch {
+			case t.Pierce == "half":
 				v *= .6
-			} else {
+			case t.Cost >= bigBlow, d.Last == "guard" && d.Streak > 0: // too much for it, or the arms are tired
+				v *= .5
+			default:
 				v *= .3
 			}
 		}
@@ -687,6 +739,14 @@ func (c *core) strikeAt(a, d *Fighter, mates []*Fighter, t Technique, rank int) 
 			}
 			if t.Delay > 0 && !h.Guarded {
 				h.Delayed = d.delay(t.Delay)
+			}
+		}
+		if i == n-1 && h.Guarded && d.HP > 0 && t.Hits > 0 {
+			if t.Cost >= bigBlow {
+				delete(d.Status, "guard")
+				h.Cracked = true
+			} else if c.put(d, a, Effect{ID: "opening", Turns: 1}) {
+				h.Opening = true
 			}
 		}
 		if t.Melee && d.HP > 0 {
@@ -807,6 +867,9 @@ func (c *core) act(a *Fighter, targets, foes, team []*Fighter, id string) {
 		if echoes {
 			delete(a.Status, "echo")
 		}
+		if t.Hits > 0 {
+			delete(a.Status, "opening")
+		}
 		if kindled && t.Hits > 0 {
 			delete(a.Status, "kindled")
 		}
@@ -857,7 +920,11 @@ func (c *core) act(a *Fighter, targets, foes, team []*Fighter, id string) {
 			ev.Cleansed = append(ev.Cleansed, f.Side)
 		}
 		if t.Heal > 0 {
-			ev.Heals = append(ev.Heals, c.heal(f, int(math.Round(float64(t.Heal)*RankMultiplier(rank)*(1+t.Might)))))
+			h := c.heal(f, int(math.Round(float64(t.Heal)*RankMultiplier(rank)*(1+t.Might)*f.appetite())))
+			if h.Amount > 0 {
+				f.Healed++
+			}
+			ev.Heals = append(ev.Heals, h)
 		}
 		for _, e := range t.Effects {
 			if e.Self && c.put(f, a, e) {
@@ -880,6 +947,14 @@ func (c *core) act(a *Fighter, targets, foes, team []*Fighter, id string) {
 	}
 	if natureOf(t.Element) >= 0 {
 		a.Stance = t.Element
+	}
+	if t.School == "item" {
+		a.Pouch[id]--
+	}
+	if a.Last == id {
+		a.Streak++
+	} else {
+		a.Last, a.Streak = id, 0
 	}
 	ev.Ended = c.finish(a)
 	c.push(ev)

@@ -30,6 +30,8 @@ type DuelEntry struct {
 	Look  Look
 	Moves []MoveSlot
 	Paths Paths
+	Body  Body
+	Pouch []string
 	// Member shows the crest. It changes nothing in the fight.
 	Member bool
 	Grade  int
@@ -61,13 +63,13 @@ func NewDuel(mode string, entries []DuelEntry, rng *rand.Rand) (*Duel, []Event, 
 			return nil, nil, errors.New("equip at least one technique")
 		}
 		paths := e.Paths.ForDuel()
-		boons := e.Look.Boons()
+		boons := e.Look.Boons().with(e.Body.ForDuel())
 		hp := toughen(DuelHP, paths, boons)
 		moves := slices.Clone(e.Moves)
 		for i := range moves { // ranks are for missions: here everybody's techniques are equally strong
 			moves[i].Rank = 1
 		}
-		f := &Fighter{Side: sides[i], Team: sides[i][:1], Kind: "player", Name: e.Name, Look: e.Look, MaxHP: hp, HP: hp, Power: 1, Moves: moves, Boons: boons, Grade: e.Grade, Paths: paths, PetIn: PetEvery - 1, Member: e.Member}
+		f := &Fighter{Side: sides[i], Team: sides[i][:1], Kind: "player", Name: e.Name, Look: e.Look, MaxHP: hp, HP: hp, Power: 1, Moves: moves, Boons: boons, Grade: e.Grade, Pouch: pouch(e.Pouch), Paths: paths, PetIn: PetEvery - 1, Member: e.Member}
 		f.ready()
 		d.Fighters = append(d.Fighters, f)
 	}

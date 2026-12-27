@@ -1,0 +1,30 @@
+{
+ "name": "IERC20",
+ "source": "KodaTill.sol",
+ "compiler": "0.9.0+commit.e1c1dafd.Emscripten.clang",
+ "abi": [
+  {
+   "inputs": [
+    {
+     "internalType": "address",
+     "name": "who",
+     "type": "address"
+    }
+   ],
+   "name": "balanceOf",
+   "outputs": [
+    {
+     "internalType": "uint256",
+     "name": "",
+     "type": "uint256"
+    }
+   ],
+   "stateMutability": "view",
+   "type": "function"
+  }
+ ],
+ "bytecode": "0x",
+ "selectors": {
+  "balanceOf(address)": "70a08231"
+ }
+}

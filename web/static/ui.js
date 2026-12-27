@@ -66,12 +66,16 @@ export const COMBOS = [["Shatter", "freeze", ["steel", "earth"], 1.5], ["Conduct
 export const comboFor = (t, status) => (t.hits && status && (COMBOS.find(([, on, by]) => status[on] > 0 && by.includes(t.element)) || [])[0]) || "";
 export const costOf = (f, t) => (f?.status?.wither > 0 ? Math.floor((t.cost * 3 + 1) / 2) : t.cost);
 export const petOf = id => (S.me && S.me.pets[id]) || { name: "The pet", text: "", move: "", big: { move: "", text: "" } };
+// What is left of an attack somebody uses again and again, and of healing
+export const stale = (a, t) => (a.last !== t.id || !t.cost ? 1 : a.streak ? .66 : .82);
+export const appetite = f => Math.max(.34, 1 - .22 * (f.healed || 0));
 // What an attack would do right now, before dodges, critical hits and training against it
 export function forecast(a, d, t, rank = 1) {
   if (!t.lo || !a || !d) return null; const A = a.status || {}, D = d.status || {}, P = a.paths || {}, e = t.adapt && NATURES.includes(d.stance) ? 1 : edge(t.element, d.stance), c = COMBOS.find(k => k[0] === comboFor(t, D));
   let k = (a.power || 1) * (1 + .12 * (rank - 1)) * (A.fury ? 1.25 : 1) * (A.weak ? .75 : 1) * (A.kindled ? 1.3 : 1) * (1 + .006 * (P.fire || 0)) * (1 + .01 * (P[t.element] || 0)) * (D.expose ? 1.25 : 1) * (D.sleep ? 1.3 : 1) * (e > 0 ? 1.2 : e < 0 ? .85 : 1) * (c ? c[3] : 1) * (D.warlord ? .7 : 1) * (1 + (t.might || 0));
-  const B = a.boons || {}, W = d.boons || {}, own = NATURES.includes(t.element); k *= (1 + (B.might || 0)) * (1 - (W.tough || 0)) * (own ? (1 + (B[t.element] || 0)) * (1 - (W["no:" + t.element] || 0)) : 1) * (D.poised ? .5 : 1) * (A.echo ? 1.5 : 1);
-  if (D.guard && !t.shatter && t.pierce !== "full") k *= t.pierce === "half" ? .6 : .3; const n = t.hits || 1; return [Math.round(t.lo * n * k), Math.round(t.hi * n * k)];
+  k *= (A.opening ? 1.25 : 1) * (D.bulwark ? .75 : 1) * stale(a, t);
+  const B = a.boons || {}, W = d.boons || {}, own = NATURES.includes(t.element); k *= (1 + (B.might || 0)) * (1 - (W.tough || 0)) * (own ? (1 + (B[t.element] || 0)) * (1 - (W["no:" + t.element] || 0)) * (1 + (B.natures || 0)) * (D.warded ? .65 : 1) : t.element === "steel" ? 1 + (B.steel || 0) : 1) * (D.poised ? .5 : 1) * (A.echo ? 1.5 : 1);
+  if (D.guard && !t.shatter && t.pierce !== "full") k *= t.pierce === "half" ? .6 : t.cost >= 60 || (d.last === "guard" && d.streak > 0) ? .5 : .3; const n = t.hits || 1; return [Math.round(t.lo * n * k), Math.round(t.hi * n * k)];
 }
 export const COMBO_TEXT = { Shatter: "Half as much damage again.", Conduct: "25% more damage, and it may stun.", Blast: "The poison explodes.", Wildfire: "10% more damage, and the fire spreads.", Steam: "Puts the fire out and blinds." };
 

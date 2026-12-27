@@ -73,13 +73,13 @@
 
 <!-- Battle -->
 <section id="battleView" class="battle">
-  <header class="hud"><div class="side" id="hudL"></div><div class="vs"><b id="turnNo"></b><span id="clock"></span></div><div class="side foe" id="hudR"></div></header>
+  <header class="hud"><div class="side" id="hudL"></div><div class="vs"><b id="turnNo"></b><span id="clock"></span><ol class="order" id="order" aria-label="Who acts next"></ol></div><div class="side foe" id="hudR"></div></header>
   <div class="tools"><button type="button" id="logBtn" aria-expanded="false">Log</button><button type="button" id="autoBtn" aria-expanded="false">Autoplay</button><button type="button" id="muteB">Sound on</button><button type="button" id="forfeitBtn">Give up</button></div>
   <div class="tip card" id="tip" hidden></div>
   <div class="coach card" id="coach" role="status" aria-live="polite" hidden></div>
   <footer class="deck" id="deck">
     <p class="prompt" id="prompt" role="status" aria-live="polite"></p>
-    <div class="moves" id="moves"></div>
+    <div class="hands"><div class="basics" id="basics"></div><div class="moves" id="moves"></div></div>
   </footer>
   <aside class="drawer card" id="logDrawer" hidden><div class="log" id="log"></div></aside>
   <aside class="drawer card wide" id="autoDrawer" hidden>
