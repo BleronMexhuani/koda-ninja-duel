@@ -51,16 +51,16 @@ def full(name, t):
     """Young faces are full: the hollows belong to the old and the weathered."""
     if name in ("worn", "elder"):
         return {k: v * (.75 if "fat-decr" in k or "volume-decr" in k or "inner-decr" in k else 1) for k, v in t.items()}
-    m = FACES[name]["sex"] == "m"; cut = {"head/head-fat-decr": .30 if m else .15, "cheek/*-cheek-volume-decr": .15, "cheek/*-cheek-inner-decr": 0, "cheek/*-cheek-bones-incr": .62, "chin/chin-bones-incr": .75}
+    m = FACES[name]["sex"] == "m"; cut = {"head/head-fat-decr": .30 if m else .15, "cheek/*-cheek-volume-decr": .15, "cheek/*-cheek-inner-decr": 0, "cheek/*-cheek-bones-incr": .62, "chin/chin-bones-incr": .75, "eyes/*-eye-scale-incr": .25, "eyes/*-eye-height2-incr": .4}  # eyes of a natural size
     t = {k: v * cut.get(k, 1) for k, v in t.items()}
-    for k, v in {"cheek/*-cheek-volume-incr": .10 if m else .22, "cheek/*-cheek-inner-incr": .12 if m else .22, "eyes/*-eye-scale-incr": .10 if m else .16}.items():
+    for k, v in {"cheek/*-cheek-volume-incr": .10 if m else .22, "cheek/*-cheek-inner-incr": .12 if m else .22}.items():
         t[k] = t.get(k, 0) + v
     return {k: v for k, v in t.items() if v}
 
 
 def will(p, k):
     m = p["sex"] == "m"; race = "asian" if p["race"][0] >= max(p["race"]) else "caucasian" if p["race"][1] >= max(p["race"]) else "african"; U = "expression/units/%s/" % race
-    t = {"eyebrows/eyebrows-trans-down": .34 if m else .16, "eyebrows/eyebrows-angle-down": .14 if m else .10, "eyes/*-eye-corner2-up": .40 if m else .45, "eyes/*-eye-corner1-down": .32, "eyes/*-eye-height2-incr": .10 if m else .30, "eyes/*-eye-height1-decr": .12 if m else 0, "eyes/*-eye-scale-incr": .32 if m else .40,
+    t = {"eyebrows/eyebrows-trans-down": .34 if m else .16, "eyebrows/eyebrows-angle-down": .14 if m else .10, "eyes/*-eye-corner2-up": .40 if m else .45, "eyes/*-eye-corner1-down": .32, "eyes/*-eye-height1-decr": .12 if m else 0, "eyes/*-eye-height2-incr": 0 if m else .06,
          U + "eye-left-closure": .04 if m else .09, U + "eye-right-closure": .04 if m else .09, U + "eyebrows-left-down": .08 if m else .03, U + "eyebrows-right-down": .08 if m else .03, U + "mouth-corner-puller": .15, "mouth/mouth-angles-up": .22, U + "mouth-compression": .22 if m else .14,
          "chin/chin-triangle": .38 if m else .24, "chin/chin-width-decr": .24 if m else .10, "chin/chin-bones-decr": .25 if m else 0, "head/head-invertedtriangular": .25 if m else .15, "chin/chin-prominent-incr": .22 if m else .08, "cheek/*-cheek-bones-incr": .12, "nose/nose-scale-horiz-decr": .10}
     return {a: v * k for a, v in t.items() if v}

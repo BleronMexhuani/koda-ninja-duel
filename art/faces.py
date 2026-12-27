@@ -21,7 +21,7 @@ SEX = {"calm": "m", "young": "m", "worn": "m", "stern": "m", "sharp": "f", "gent
        "refined": "m", "fierce": "m", "elder": "m", "steady": "m", "fair": "f", "soft": "f", "wise": "f", "fiery": "f"}
 DARK = ("stern", "bold", "steady", "fiery")
 AW, AH = 1024, 2048
-IRIS = 71.  # its radius in the 250 pixel eye picture
+IRIS = 67.  # its radius in the 250 pixel eye picture
 # source box in the 2048 skin photo -> place in the atlas
 SKIN = {"head": ((1294, 358, 2048, 1772), (0, 0, 754, 1414)), "chest": ((0, 40, 1567, 810), (0, 1420, 784, 1805)), "hand": ((727, 1640, 1577, 2033), (0, 1812, 510, 2048)),
         "mouth": ((1540, 1755, 1910, 2032), (764, 1040, 1014, 1227)), "socket": ((10, 738, 318, 940), (764, 1240, 1014, 1404))}
