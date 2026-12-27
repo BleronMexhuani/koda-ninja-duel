@@ -1,10 +1,11 @@
 // The menus around the fighting: duels, missions, techniques, wardrobe, rewards and ranking.
-import { $, el, btn, img, roman, num, plural, coin, price, purse, askOf, inWords, lacks, named, glyphs, bondOf, shape, formName, grownOf, crest, gradeMark, GRADES, api, toast, fail, show, phone, S, ELEMENT, GLYPH, NATURES, COMBOS, COMBO_TEXT, STATE, plays, cond, tech, facts, energyText, waitText } from "./ui.js";
+import { $, el, btn, img, roman, num, brief, plural, coin, price, purse, askOf, inWords, lacks, named, glyphs, bondOf, shape, formName, grownOf, crest, gradeMark, GRADES, api, toast, fail, show, phone, S, ELEMENT, GLYPH, NATURES, COMBOS, COMBO_TEXT, STATE, plays, cond, tech, facts, energyText, waitText } from "./ui.js";
 import { trainTab } from "./train.js";
 import { naturesView, openNatures, unchosen, formsView, examsTab } from "./rites.js";
 import { shopTab, shopNews } from "./shop.js";
-const Engine = window.KodaEngine, TABS = ["fight", "techniques", "training", "wardrobe", "rewards", "shop", "ranking"];
-const V = { tab: "fight", fight: "duels", school: "all", open: "", kind: "outfit", page: -1, try: null, run: 0, rite: false }; // what is open right now
+import * as Village from "./village.js";
+const Engine = window.KodaEngine, TABS = ["village", "fight", "techniques", "training", "wardrobe", "rewards", "shop", "ranking"];
+const V = { tab: "village", fight: "duels", school: "all", open: "", kind: "outfit", page: -1, try: null, run: 0, rite: false }; // what is open right now
 let on = {}; export const wire = h => { on = h; }; // battle and room actions, handed over by app.js
 
 export async function loadMe() { S.me = await api("GET", "/api/me"); return S.me; }
@@ -20,29 +21,54 @@ const inHub = () => document.body.dataset.view === "hub";
 
 /* ---------- the ninja beside the menu ---------- */
 export function layout() {
-  if (!inHub()) return; const d = $("detail"), H = innerHeight, p = $("panel").getBoundingClientRect(), t = document.querySelector(".top").offsetHeight;
-  const y = $("tray"), buy = y.hidden ? 0 : y.offsetHeight + 8; if (phone()) Engine.setInset({ firm: true, top: t, bottom: H - p.top + buy }); else { const low = innerHeight < 480; Engine.setInset({ firm: true, top: t, left: p.right, bottom: !d.hidden && !low ? H - d.getBoundingClientRect().top : buy * .8 }); }
+  if (!inHub() || V.tab === "village") return; const d = $("detail"), H = innerHeight, p = $("panel").getBoundingClientRect(), t = document.querySelector(".top").offsetHeight;
+  const y = $("tray"), buy = y.hidden ? 0 : y.offsetHeight + 8; if (phone()) Engine.setInset({ firm: true, top: t, bottom: H - p.top - (parseFloat(getComputedStyle($("panel"), "::before").height) || 0) + buy }); else { const low = innerHeight < 480; Engine.setInset({ firm: true, top: t, left: p.right, bottom: !d.hidden && !low ? H - d.getBoundingClientRect().top : buy * .8 }); }
 }
 addEventListener("resize", () => requestAnimationFrame(() => { layout(); if (inHub() && V.tab === "wardrobe" && V.kind !== "colours") shelve(); }));
-export function stand(look = V.try || S.me.player.look, o = {}) { V.run++; layout(); return Engine.showcase(look, { theme: "dusk", zoom: 0, ...o }); }
+export function stand(look = V.try || S.me.player.look, o = {}) { V.run++; layout(); return Engine.showcase(look, { theme: Village.time(), zoom: 0, ...o }); }
 
 /* ---------- frame ---------- */
 export function select(tab) {
-  if (!TABS.includes(tab)) tab = "fight"; const from = V.tab; V.tab = tab; V.rite = false; document.body.dataset.tab = tab; V.page = -1; V.open = ""; if (tab !== "wardrobe") V.try = null; $("panel").scrollTop = 0;
-  if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
-  render(); stand(undefined, tab === "wardrobe" && from !== tab ? zoomFor() : {});
+  if (!TABS.includes(tab)) tab = "village"; const from = V.tab, home = tab === "village"; V.tab = tab; V.rite = false; document.body.dataset.tab = tab; V.page = -1; V.open = ""; if (tab !== "wardrobe") V.try = null; $("panel").scrollTop = 0;
+  if (location.hash !== "#" + tab) history[from === "village" && !home && inHub() ? "pushState" : "replaceState"](null, "", "#" + tab); // so that Back leads to the village
+  document.querySelector(".hub").classList.remove("going"); render();
+  if (home) { V.run++; Village.open(from).then(() => { if (inHub() && V.tab === "village") Engine.stop(); }); return; }
+  Engine.start(); Village.close(); stand(undefined, tab === "wardrobe" && from !== tab ? zoomFor() : {});
 }
-for (const b of document.querySelectorAll(".rail button")) b.addEventListener("click", () => { Engine.sfx("click"); select(b.dataset.tab); });
+Village.init(tab => { Engine.sfx("click"); select(tab); });
+$("homeB").addEventListener("click", () => { Engine.sfx("click"); select("village"); });
+addEventListener("popstate", () => { const t = location.hash.slice(1); if (inHub() && TABS.includes(t) && t !== V.tab) select(t); });
+addEventListener("keydown", e => { if (!inHub() || e.target.closest("input,textarea") || document.querySelector("dialog[open]")) return; if (e.key === "Escape" && V.tab !== "village") { if (!$("detail").hidden) return; select("village"); } else if (V.tab === "village" && e.key >= "1" && e.key <= "7") document.querySelectorAll(".signs button")[e.key - 1].click(); });
+new MutationObserver(() => { if (!inHub()) { Village.close(); Engine.start(); } }).observe(document.body, { attributes: true, attributeFilter: ["data-view"] }); // a fight needs the stage back
+// What each sign says under the name, and whether something new waits behind the door
+function signs() {
+  const me = S.me, p = me.player, gifts = (me.gift.taken ? 0 : 1) + [...me.goals, ...me.daily].filter(claimable).length, pts = spare(), known = me.techniques.filter(t => t.owned).length, done = me.missions.filter(m => m.clears).length;
+  const say = { fight: me.activeBattle ? "A fight is waiting" : done < me.missions.length ? `Story ${done} of ${me.missions.length}` : `Tower, floor ${me.tower.next.id.split(":")[1]}`, techniques: unchosen() ? "Choose your natures" : `${known} of ${me.techniques.length} learned`, training: pts > 0 ? plural(pts, "point") + " to spend" : "Nature training", wardrobe: `${me.wardrobe.filter(i => i.owned).length} pieces`, rewards: gifts ? `${gifts} waiting` : "All collected", shop: p.member ? "Storm Circle" : "Gems and more", ranking: `Rating ${p.rating}` };
+  const news = { fight: !!me.activeBattle, techniques: unchosen(), training: pts > 0, rewards: gifts > 0, shop: shopNews() };
+  for (const b of document.querySelectorAll(".signs button")) { b.querySelector("small").textContent = say[b.dataset.tab]; b.classList.toggle("news", !!news[b.dataset.tab]); }
+}
+// One thing worth doing now, for somebody who stands in the village and wonders
+function nextStep() {
+  const me = S.me, m = me.missions.find(x => x.unlocked && !x.clears), exam = me.exams?.find?.(x => x.open && !x.passed); let pic = "", head, text, go;
+  if (me.activeBattle) { pic = "clash"; head = `You are still fighting ${me.activeBattle.enemy}`; text = "Go on where you left off."; go = btn("primary", "Resume", on.resume); }
+  else if (unchosen()) { head = "Choose your natures"; text = "Two of five. They decide which techniques you can learn."; go = btn("primary", "Choose", () => select("techniques")); }
+  else if (!me.gift.taken) { head = "Today's gift is here"; text = "It grows with every day you come back."; go = btn("primary", "Collect", () => select("rewards")); }
+  else if (m) { head = m.name; text = m.brief; go = btn("primary", "Fight", () => on.mission(m, go)); }
+  else { const n = me.tower.next.id.split(":")[1]; head = `Tower, floor ${n}`; text = "Every floor is stronger than the last, and your wounds come with you."; go = btn("primary", "Climb", () => { V.fight = "tower"; select("fight"); }); }
+  const b = $("next"); b.replaceChildren(el("div", "grow", el("span", "over", me.activeBattle ? "Unfinished" : m && me.gift.taken && !unchosen() ? "Next in the story" : "Next"), el("h3", "", head), el("p", "", text)), go);
+}
 const spare = () => S.me.paths.points - Object.values(S.me.paths.split || {}).reduce((n, x) => n + x, 0);
 const claimable = g => !g.claimed && g.have >= g.need;
 export function render() {
   const me = S.me; if (!me || !inHub()) return; const p = me.player;
-  $("meLevel").textContent = p.level; $("meName").replaceChildren(named(p.username, { grade: me.grade, member: p.member })); $("meGems").textContent = num(p.gems || 0); $("meRyo").textContent = num(p.ryo); $("meTokens").textContent = num(p.tokens); $("meXp").style.transform = `scaleX(${p.xpInto / p.xpNeed})`; $("meXp").parentNode.title = `${p.xpInto} of ${p.xpNeed} experience`;
-  for (const b of document.querySelectorAll(".rail button")) { b.setAttribute("aria-selected", b.dataset.tab === V.tab); b.classList.toggle("news", (b.dataset.tab === "rewards" && (!me.gift.taken || [...me.goals, ...me.daily].some(claimable))) || (b.dataset.tab === "training" && spare() > 0) || (b.dataset.tab === "shop" && shopNews()) || (b.dataset.tab === "techniques" && unchosen())); }
-  const top = $("panel").scrollTop; $("panel").replaceChildren(...{ fight: fightTab, techniques: techTab, training: () => trainTab(render), wardrobe: wardrobeTab, rewards: rewardsTab, shop: shopTab, ranking: rankingTab }[V.tab]()); $("panel").scrollTop = top; if (V.tab === "wardrobe" && V.kind !== "colours") shelve(); renderDetail(); $("saveMe").hidden = !p.guest; const t = V.tab === "wardrobe" ? tray(V.try || p.look) : null; $("tray").hidden = !t; if (t) $("tray").replaceChildren(...t.childNodes); layout();
+  $("meLevel").textContent = p.level; $("meName").replaceChildren(named(p.username, { grade: me.grade, member: p.member })); $("meGems").textContent = brief(p.gems || 0); $("meRyo").textContent = brief(p.ryo); $("meTokens").textContent = brief(p.tokens); $("meXp").style.transform = `scaleX(${p.xpInto / p.xpNeed})`; $("meXp").parentNode.title = `${p.xpInto} of ${p.xpNeed} experience`;
+  const home = V.tab === "village"; $("homeB").hidden = home; $("panel").hidden = home; $("next").hidden = !home; $("saveMe").hidden = !p.guest; if (home) { $("detail").hidden = $("tray").hidden = true; signs(); nextStep(); return; }
+  const top = $("panel").scrollTop; const kids = { fight: fightTab, techniques: techTab, training: () => trainTab(render), wardrobe: wardrobeTab, rewards: rewardsTab, shop: shopTab, ranking: rankingTab }[V.tab](); $("panel").replaceChildren(...(V.tab === "wardrobe" ? kids : [el("div", "sheet", ...kids)])); $("panel").scrollTop = top; if (V.tab === "wardrobe" && V.kind !== "colours") shelve(); renderDetail(); $("saveMe").hidden = !p.guest; const t = V.tab === "wardrobe" ? tray(V.try || p.look) : null; $("tray").hidden = !t; if (t) $("tray").replaceChildren(...t.childNodes); layout();
 }
 const segment = (items, cur, pick) => { const s = el("div", "seg"); s.setAttribute("role", "tablist"); for (const [id, name] of items) { const b = btn("", name, () => { Engine.sfx("click"); pick(id); }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", id === cur); s.append(b); } return s; };
 const stick = (...k) => el("div", "stick", ...k);
+// Another category starts at its first entry, without sending somebody who has scrolled all the way back up
+function toTabs() { const p = $("panel"), s = p.querySelector(".stick"); if (!s) return; s.style.position = "static"; const y = s.offsetTop + s.offsetParent.offsetTop * (s.offsetParent !== p ? 1 : 0) - 8; s.style.position = ""; p.scrollTop = Math.min(p.scrollTop, y); }
 // Runs one purchase or claim, then shows the new state
 export async function deal(b, call, said, after) { b.disabled = true; try { const r = await call(); await loadMe(); after?.(r); render(); Engine.sfx("gong"); toast(said(r)); } catch (e) { fail(e); b.disabled = false; } }
 const shortBy = t => lacks(askOf(t));
@@ -55,7 +81,7 @@ function fightTab() {
   const me = S.me, out = []; if (me.player.guest && me.player.xp > 0) out.push(keepBar());
   if (S.room && S.room.state === "lobby") return [...out, lobby()];
   if (me.activeBattle) { const n = el("div", "note-bar", el("div", "grow", el("b", "", `You are still fighting ${me.activeBattle.enemy}.`))); n.append(btn("primary", "Resume", on.resume), btn("soft", "Give up", async e => deal(e.currentTarget, () => api("POST", `/api/battles/${me.activeBattle.id}/forfeit`), () => "You gave up that fight."))); out.push(n); }
-  out.push(stick(segment([["duels", "Duels"], ["story", "Story"], ["tower", "Tower"], ["hunts", "Hunts"], ["exams", "Exams"]], V.fight, id => { V.fight = id; $("panel").scrollTop = 0; render(); })));
+  out.push(stick(segment([["duels", "Duels"], ["story", "Story"], ["tower", "Tower"], ["hunts", "Hunts"], ["exams", "Exams"]], V.fight, id => { V.fight = id; toTabs(); render(); })));
   return out.concat({ duels, story: () => [el("div", "list", ...me.missions.map(mission))], tower, hunts, exams: examsTab }[V.fight]());
 }
 function duels() {
@@ -119,7 +145,7 @@ function techTab() {
   if (unchosen()) return naturesView(); if (V.rite) return naturesView(() => { V.rite = false; render(); }); const me = S.me, eq = mine(), slots = el("div", "slots");
   for (let i = 0; i < me.maxSlots; i++) { const t = eq[i], b = btn("slot" + (t && t.id === V.open ? " on" : ""), null, () => open(t.id)); if (t) { b.append(img(`img/t/${t.id}.webp`)); b.title = t.name; b.setAttribute("aria-label", t.name); } else b.disabled = true; slots.append(b); }
   const list = me.techniques.filter(t => V.school === "all" || (V.school === "mine" ? t.owned : t.school === V.school)).sort((a, b) => b.owned - a.owned || !!a.closed - !!b.closed || a.locked - b.locked || (a.tokens || 0) - (b.tokens || 0) || a.price - b.price);
-  return [stick(el("div", "row", el("h2", "grow", "Techniques"), btn("soft", "How fighting works", () => open("?"))), slots, el("div", "row own-row", el("span", "dim", "Natures"), ...me.natures.chosen.map(n => { const g = el("span", "glyph", GLYPH[n]); g.dataset.e = n; g.title = ELEMENT[n]; return g; }), btn("soft small", me.natures.chosen.length < me.natures.limit ? "Choose another" : "Change", () => { openNatures(); V.rite = true; V.open = ""; render(); }), el("span", "grow"), ...sets()), segment([["all", "All"], ["mine", "Yours"], ["body", "Body"], ["nature", "Nature"], ["illusion", "Genjutsu"], ["support", "Support"]], V.school, id => { V.school = id; $("panel").scrollTop = 0; render(); })),
+  return [el("div", "row", el("h2", "grow", "Techniques"), btn("soft", "How fighting works", () => open("?"))), slots, el("div", "row own-row", el("span", "dim", "Natures"), ...me.natures.chosen.map(n => { const g = el("span", "glyph", GLYPH[n]); g.dataset.e = n; g.title = ELEMENT[n]; return g; }), btn("soft small", me.natures.chosen.length < me.natures.limit ? "Choose another" : "Change", () => { openNatures(); V.rite = true; V.open = ""; render(); }), el("span", "grow"), ...sets()), stick(segment([["all", "All"], ["mine", "Yours"], ["body", "Body"], ["nature", "Nature"], ["illusion", "Genjutsu"], ["support", "Support"]], V.school, id => { V.school = id; toTabs(); render(); })),
     el("p", "dim", `You take up to ${me.maxSlots} techniques into a fight. Tap one to see it performed.`), el("div", "grid", ...list.map(card))];
 }
 function card(t) {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0a0e15">
+<meta name="theme-color" content="#140a0d">
 <meta name="description" content="Ninja duels in 3D, one on one or two on two. Learn techniques, dress your ninja, climb the tower.">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -46,22 +46,26 @@
 
 <!-- Hub -->
 <section id="hubView" class="hub">
+  <canvas id="village" class="village" aria-hidden="true" hidden></canvas>
   <header class="top">
+    <button type="button" class="home" id="homeB"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 11C7 10 9.5 7.5 12 4c2.5 3.5 5 6 9.5 7M5.5 11v9h13v-9M10 20v-5h4v5"/></svg><span>Village</span></button>
     <div class="who"><span class="lv" id="meLevel" title="Level">1</span><div><b id="meName"></b><span class="bar xp"><i id="meXp"></i></span></div></div>
     <div class="purse"><span class="cash ryo" title="Ryo"><i></i><b id="meRyo">0</b></span><span class="cash tokens" title="Tokens"><i></i><b id="meTokens">0</b></span><button type="button" class="cash gems" id="meGemsB" title="Gems, open the shop"><i></i><b id="meGems">0</b></button></div>
     <details class="menu"><summary aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary><div class="card">
       <button type="button" id="mute">Sound on</button><button type="button" id="gfx">Graphics</button><button type="button" id="saveMe" hidden>Save my fighter</button><button type="button" id="logout">Log out</button><button type="button" id="offline" hidden>Play offline</button><button type="button" id="quit" hidden>Quit game</button>
     </div></details>
   </header>
-  <nav class="rail" role="tablist">
-    <button role="tab" data-tab="fight" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11M20 4L9 15M4 20l4-4M20 20l-4-4M6 14l4 4M18 14l-4 4"/></svg><span>Fight</span></button>
-    <button role="tab" data-tab="techniques" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2.5-7 1.5 1 2.5 2 3 3.5C12.5 8.5 12.5 6 12 3z"/></svg><span>Techniques</span></button>
-    <button role="tab" data-tab="training" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 6.6-3.4 10.6H6.4L3 9.6zM12 8.5l4 3-1.5 4.7h-5L8 11.5z"/></svg><span>Training</span></button>
-    <button role="tab" data-tab="wardrobe" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4l4 4 4-4 5 3-2 5-3-1v9H8v-9l-3 1-2-5zM12 8v12"/></svg><span>Wardrobe</span></button>
-    <button role="tab" data-tab="rewards" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4zM3 6.5h18V10H3zM12 6.5V20M12 6.5C10 2 5.5 3 7 6.5M12 6.5C14 2 18.5 3 17 6.5"/></svg><span>Rewards</span></button>
-    <button role="tab" data-tab="shop" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12l4 6-10 11L2 10zM2 10h20M8.5 10L12 4l3.5 6L12 21z"/></svg><span>Shop</span></button>
-    <button role="tab" data-tab="ranking" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V12h5v8M9 20V5h6v15M15 20V9h5v11M2 20h20"/></svg><span>Ranking</span></button>
+  <nav class="signs" aria-label="Village">
+    <button data-tab="fight" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11M20 4L9 15M4 20l4-4M20 20l-4-4M6 14l4 4M18 14l-4 4"/></svg><span><b>Fight</b><small></small></span></button>
+    <button data-tab="techniques" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2.5-7 1.5 1 2.5 2 3 3.5C12.5 8.5 12.5 6 12 3z"/></svg><span><b>Techniques</b><small></small></span></button>
+    <button data-tab="training" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 6.6-3.4 10.6H6.4L3 9.6zM12 8.5l4 3-1.5 4.7h-5L8 11.5z"/></svg><span><b>Training</b><small></small></span></button>
+    <button data-tab="wardrobe" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4l4 4 4-4 5 3-2 5-3-1v9H8v-9l-3 1-2-5zM12 8v12"/></svg><span><b>Wardrobe</b><small></small></span></button>
+    <button data-tab="rewards" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4zM3 6.5h18V10H3zM12 6.5V20M12 6.5C10 2 5.5 3 7 6.5M12 6.5C14 2 18.5 3 17 6.5"/></svg><span><b>Rewards</b><small></small></span></button>
+    <button data-tab="shop" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12l4 6-10 11L2 10zM2 10h20M8.5 10L12 4l3.5 6L12 21z"/></svg><span><b>Shop</b><small></small></span></button>
+    <button data-tab="ranking" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V12h5v8M9 20V5h6v15M15 20V9h5v11M2 20h20"/></svg><span><b>Ranking</b><small></small></span></button>
   </nav>
+  <button type="button" class="go left" id="goLeft" aria-label="Look left" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="go right" id="goRight" aria-label="Look right" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  <section class="next" id="next" aria-label="What to do next" hidden></section>
   <main class="panel" id="panel"></main>
   <aside class="detail" id="detail" hidden></aside>
   <aside class="tray" id="tray" hidden></aside>

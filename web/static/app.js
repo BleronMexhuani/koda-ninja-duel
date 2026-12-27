@@ -42,7 +42,7 @@ document.addEventListener("pointerdown", e => { const m = document.querySelector
 
 /* ---------- start ---------- */
 async function begin(newcomer) {
-  const code = invited(); await loadMe(); if (S.me.player.guest && S.door?.guests === false) { await enterHub("fight"); $("keepLater").hidden = true; $("keepError").textContent = "Guests can't play here any more. Choose a name and a password, and your fighter stays yours."; $("keepDialog").showModal(); return; } if (code) history.replaceState(null, "", "#fight"); await enterHub(location.hash.slice(1) || "fight"); Engine.preload(); if (S.me.inRoom) { openStream(); return; }
+  const code = invited(); await loadMe(); if (S.me.player.guest && S.door?.guests === false) { await enterHub("fight"); $("keepLater").hidden = true; $("keepError").textContent = "Guests can't play here any more. Choose a name and a password, and your fighter stays yours."; $("keepDialog").showModal(); return; } if (code) history.replaceState(null, "", "#fight"); await enterHub(location.hash.slice(1) || "village"); Engine.preload(); if (S.me.inRoom) { openStream(); return; }
   if (code) await enterRoom({ code }); else if (newcomer) { const m = S.me.missions.find(x => x.id === "lesson" && !x.clears); if (m) await startMission(m); }
 }
 addEventListener("hashchange", () => { const code = invited(); if (!code || !S.me || S.fight || S.room) return; history.replaceState(null, "", "#fight"); enterRoom({ code }); });

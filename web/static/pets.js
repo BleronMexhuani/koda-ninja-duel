@@ -12,6 +12,8 @@ const KIND = {
   dragon: { kind: "quad", wings: true, pace: 5, stride: 1.1, tint: "#ff8a3a" }, toad: { kind: "toad", pace: 3.2 }, turtle: { kind: "turtle", len: .05, cells: 260, pace: .8 },
   crow: { kind: "bird", len: .030, cells: 200, pace: 6 }, owl: { kind: "bird", len: .040, cells: 190, pace: 4.6 },
 };
+// how big they stand beside their owner
+const SIZE = { cat: .80, fox: .72, lion: .72, hare: .74, wolf: .70, dragon: .74, toad: .74, turtle: .74, crow: .86, owl: .82 };
 export const PETS = Object.keys(KIND);
 export const petFile = id => part("pet_" + id);
 
@@ -69,7 +71,7 @@ export class Pet {
   static async make(id, env) { const g = await petFile(id); return new Pet(id, g, env); }
   // as: { c, b, solid } makes a likeness of it instead of the animal itself
   constructor(id, g, env, as = null) {
-    const K = this.K = KIND[id]; Object.assign(this, { id, env, geo: g, as }); this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
+    const K = this.K = KIND[id]; Object.assign(this, { id, env, geo: g, as }); this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); if (!as) this.root.scale.setScalar(SIZE[id] || 1);
     this.b = {}; this.rest = {}; const list = [], byName = {};
     for (const [n, p, x, y, z] of g.userData.head.bones) { const b = new THREE.Bone(); b.name = n; const P = byName[p]; b.position.set(x, y, z); if (P) { b.position.sub(P.at); P.b.add(b); } else this.body.add(b); byName[n] = { b, at: v3(x, y, z) }; this.b[n] = b; this.rest[n] = b.position.clone(); list.push(b); }
     this.at = Object.fromEntries(Object.entries(byName).map(([n, o]) => [n, o.at])); this.body.updateMatrixWorld(true); const skel = this.skel = new THREE.Skeleton(list);

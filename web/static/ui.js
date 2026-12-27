@@ -5,6 +5,7 @@ export const btn = (cls, label, fn) => { const b = el("button", cls, label); b.t
 export const img = (src, cls = "") => { const i = el("img", cls); i.src = src; i.alt = ""; i.loading = "lazy"; i.decoding = "async"; i.draggable = false; return i; };
 export const roman = n => ["", "I", "II", "III"][n] || String(n);
 export const num = n => n.toLocaleString("en-US");
+export const brief = n => n < 1e5 || innerWidth >= 760 ? num(n) : n < 1e6 ? Math.floor(n / 1e3) + "k" : (Math.floor(n / 1e5) / 10) + "M"; // for the narrow bar on a phone
 export const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 export const coin = (kind, n) => el("span", "cash " + kind, el("i"), el("b", "", num(n)), el("span", "sr", " " + kind));
 // Everything a player can spend. A price names some of it: { ryo, tokens, gems }
