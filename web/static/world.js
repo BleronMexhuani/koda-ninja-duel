@@ -43,7 +43,27 @@ export async function build() {
   sea.rotation.x = -Math.PI / 2; sea.position.y = -10; sea.renderOrder = -5; scene.add(sea);
   for (const a of [28, 62, 118, 152]) { const r = a * Math.PI / 180, l = new THREE.PointLight("#ffab55", 9, 7, 1.8); l.position.set(Math.cos(r) * 9.3, .9, -Math.sin(r) * 9.3); lamps.push(l); scene.add(l); }
 }
-export function detail(q) { if (leaves) { leaves.geometry.setDrawRange(0, Math.min(leaves.geometry.index.count, Math.floor(leaves.userData.full * [.22, .34, .8, 1][q] / 3) * 3)); leaves.castShadow = q > 1; } for (const l of lamps) l.visible = q > 1; }
+// Real leaf shapes for strong graphics cards: maple stars, fir twigs with needles, and leaves that have fallen on the stones
+const MAPLE = [[0, 0], [.05, .27], [.17, .17], [.30, .20], [.47, .50], [.50, .24], [.62, .16], [1, 0], [.62, -.16], [.50, -.24], [.47, -.50], [.30, -.20], [.17, -.17], [.05, -.27]];
+let fine = null;
+function finest(g0) {
+  if (fine) return fine; const A = g0.attributes, P = A.position.array, C = A.color.array, M = A.normal.array, nc = A.normal.itemSize, n = A.position.count / 4, pos = [], nor = [], col = [], idx = [], a = new THREE.Vector3(), d = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(), N = new THREE.Vector3(), reds = [];
+  const put = (u, v, h, c, shade) => { pos.push(a.x + d.x * u + s.x * v + up.x * h, a.y + d.y * u + s.y * v + up.y * h, a.z + d.z * u + s.z * v + up.z * h); nor.push(N.x, N.y, N.z); col.push(c[0] * shade, c[1] * shade, c[2] * shade, c[3]); return pos.length / 3 - 1; };
+  const maple = (c, curl) => { const m = put(.36, 0, 0, c, .90), f = MAPLE.map(([u, v]) => put(u, v * .92, -Math.abs(v) * curl - u * u * curl * .5, c, u === 0 ? .7 : 1.03)); const flip = d.clone().cross(s).dot(N) > 0; f.forEach((x, i) => { const y = f[(i + 1) % f.length]; idx.push(m, flip ? y : x, flip ? x : y); }); };
+  for (let i = 0; i < n; i++) {
+    const o = i * 12, c = C.slice(i * 16, i * 16 + 4); a.fromArray(P, o); d.fromArray(P, o + 6).sub(a); s.fromArray(P, o + 3); s.x -= P[o + 9]; s.y -= P[o + 10]; s.z -= P[o + 11]; const size = d.length(), wide = s.length() / size / 2; N.set(M[i * 4 * nc], M[i * 4 * nc + 1], M[i * 4 * nc + 2]).normalize(); s.normalize().multiplyScalar(size); up.copy(d).cross(s).normalize().multiplyScalar(size); if (up.dot(N) < 0) up.negate();
+    if (wide > .3) { maple(c, .22); if (i % 40 === 0) reds.push(c); }
+    else if (wide > .11) { const r = put(0, 0, 0, c, .55), q = put(.45, -.13, 0, c, .80), t = put(1, 0, 0, c, 1.05), w = put(.45, .13, 0, c, .80); idx.push(r, q, t, r, t, w); for (let k = 0; k < 9; k++) { const u = .04 + k * .10, L = .40 * (1 - u * .60); for (const z of [1, -1]) { const x = put(u, 0, 0, c, .72), y = put(u + .055, 0, 0, c, .72), e = put(u + L * .72, z * L, -.05, c, 1.1); idx.push(x, y, e); } } }
+    else { const k = [0, 1, 2, 3].map(j => { a.fromArray(P, o + j * 3); pos.push(a.x, a.y, a.z); nor.push(N.x, N.y, N.z); col.push(...c); return pos.length / 3 - 1; }); idx.push(k[0], k[1], k[2], k[0], k[2], k[3]); }
+  }
+  let seed = 11; const rn = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < 620; i++) { // more of them near the rim and under the two trees, few where people fight
+    const w = rn() * Math.PI * 2, r = 9.0 * Math.pow(rn(), .42), x = Math.cos(w) * r, z = Math.sin(w) * r; if (rn() > .22 + .78 * Math.min(1, Math.max(0, r - 3.5) / 5) * (z < 1 ? 1 : .55)) continue; const size = .10 + rn() * .07, t = rn() * 6.3, c = [...reds[Math.floor(rn() * reds.length)]], b = .55 + rn() * .55; c[3] = 12;
+    a.set(x, .014 + rn() * .012, z); d.set(Math.cos(t), (rn() - .4) * .22, Math.sin(t)).multiplyScalar(size); s.set(-Math.sin(t), (rn() - .5) * .22, Math.cos(t)).multiplyScalar(size); up.set(0, size, 0); N.set((rn() - .5) * .5, 1, (rn() - .5) * .5).normalize(); for (let k = 0; k < 3; k++) c[k] = Math.min(255, c[k] * Math.sqrt(b)); maple(c, -.22 * rn());
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("color", new THREE.BufferAttribute(Uint8Array.from(col, (v, i) => i % 4 === 3 ? v : Math.min(255, v)), 4, true)); g.setIndex(idx); g.userData.keep = true; return fine = g;
+}
+export function detail(q) { if (leaves) { leaves.userData.plain ||= leaves.geometry; leaves.geometry = q > 3 ? finest(leaves.userData.plain) : leaves.userData.plain; if (q > 3) leaves.castShadow = true; else leaves.geometry.setDrawRange(0, Math.min(leaves.geometry.index.count, Math.floor(leaves.userData.full * [.22, .34, .8, 1, 1][q] / 3) * 3)); leaves.castShadow = q > 1; } for (const l of lamps) l.visible = q > 1; }
 
 let leafT = 0, boltT = 4;
 export function update(dt, time, dim, fx, onBolt) {

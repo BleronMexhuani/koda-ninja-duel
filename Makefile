@@ -1,4 +1,4 @@
-.PHONY: run test build db up down smoke
+.PHONY: run test build pc db up down smoke
 
 # Start only Postgres in Docker, then run the server locally with live code.
 db:
@@ -9,6 +9,10 @@ run:
 
 build:
 	go build -o bin/server ./cmd/server
+
+# The Windows app. SERVER=https://… builds in the address of a server for online play
+pc:
+	GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui -X main.server=$(SERVER)" -o bin/Koda.exe ./cmd/koda-pc
 
 test:
 	go vet ./...

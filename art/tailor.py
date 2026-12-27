@@ -24,7 +24,7 @@ class Body:
     """A person from people.py with quick lookups."""
 
     def __init__(self, sex):
-        r = np.load(os.path.join(CACHE, {"m": "calm", "f": "sharp"}[sex] + ".npz"))
+        r = np.load(os.path.join(CACHE, "body_" + sex + ".npz"))
         self.sex, self.P, self.F, self.W = sex, r["pos"], r["faces"], r["wei"]
         self.arm = {s: self.W[:, [IX[x + s] for x in ["arm", "fore", "hand"] + DIGITS]].sum(1) for s in "LR"}
         self.leg = {s: self.W[:, [IX[x + s] for x in ("thigh", "shin", "foot")]].sum(1) for s in "LR"}
@@ -265,12 +265,14 @@ def lay(m, P, F, W, ref, col, thick=.0025, lining=None):
             for i in f:
                 if i in L:
                     near.setdefault(i, []).extend(j for j in f if j not in L)
+        n = len(loop)
         for i in loop:
             q = P[near[i]].mean(0) if near.get(i) else P[i]
-            d = q - P[i]
-            d = d / max(np.linalg.norm(d), 1e-9)
-            ins.append(m.vert(P[i] - N[i] * thick - d * .0005, ws[i])); deep.append(m.vert(P[i] - N[i] * thick * 1.2 + d * .012, ws[i]))
-        n = len(loop)
+            qn = N[near[i]].mean(0) if near.get(i) else N[i]
+            d = q - P[i]; far = max(np.linalg.norm(d), 1e-9)
+            t = min(1, .012 / far); o = N[i] * (1 - t) + qn * t; o /= max(np.linalg.norm(o), 1e-9)
+            d = d / far
+            ins.append(m.vert(P[i] - N[i] * thick - d * .0005, ws[i])); deep.append(m.vert(P[i] + d * far * t - o * thick * 1.7, ws[i]))
         for a in range(n):
             b = (a + 1) % n
             if np.linalg.norm(P[loop[a]] - P[loop[b]]) > .08:
@@ -350,11 +352,12 @@ def bent(kind, side, d):
     return k + (e - k).normalized() * (d - l), (e - k).normalized()
 
 
-def belt(m, tape, prof, col, n=64, w=None, tilt=0.0, taut=4, key="trunk"):
-    """A band around the trunk. prof: (height, lift) from bottom to top."""
+def belt(m, tape, prof, col, n=64, w=None, tilt=0.0, taut=4, key="trunk", base=None):
+    """A band around the trunk. prof: (height, lift) from bottom to top. base: what another belt returned, to lie on that one."""
     ids = []
     us = [u for u, _ in prof]
-    base = np.mean([tape.ring(u, n, taut=taut, key=key, tilt=tilt)[1] for u in np.linspace(min(us) + .008, max(us) - .008, 4)], 0)
+    if base is None:
+        base = np.mean([tape.ring(u, n, taut=taut, key=key, tilt=tilt)[1] for u in np.linspace(min(us) + .008, max(us) - .008, 4)], 0)
     for u, lift in prof:
         ring = []
         for k in range(n):
@@ -517,18 +520,34 @@ def skirt(body, tape, length=.40, waist=1.045, flare=.06, gaps=(), full=1.5, row
     ang = [math.tau * k / cols for k in range(cols)]
     P, F, use = [], [], {}
     rnd = np.random.default_rng(5); ph = rnd.uniform(0, 6.28, 6)
+    turn = lambda x: (x + math.pi) % math.tau - math.pi
+    grid = np.arange(129) * math.tau / 128; ring0, ring1 = np.append(r0, r0[0]), np.append(hipr, hipr[0])
+    # The columns next to an opening bend along its line, so the edge is one clean cut and not a staircase
+    cuts = []
+    for g, h in gaps:
+        reach = min([.7] + [abs(turn(g - g2)) - h2 for g2, h2 in gaps if g2 != g])
+        edge = {s: min(s * turn(a - g) for a in ang if s * turn(a - g) + (math.pi / cols if s > 0 else -math.pi / cols) * s >= h - 1e-9) for s in (1, -1)}
+        cuts.append((g, h, reach, edge))
+
+    def cut(a, t):
+        o = 0
+        for g, h, reach, edge in cuts:
+            d = turn(a - g); s = 1 if d > 0 else -1; e = edge[s]; d = abs(d)
+            if e - 1e-9 <= d < reach:
+                o += s * (h * (.55 + .45 * t) - e) * (1 - (d - e) / (reach - e))
+        return a + o
     for j in range(rows + 1):
         t = j / rows; u = waist - length * t
         for k, a in enumerate(ang):
-            r = lerp(r0[int(k * 128 / cols) % 128], hipr[int(k * 128 / cols) % 128], smooth(t * 3)) + lift + flare * t
+            a = cut(a, t)
+            r = lerp(float(np.interp(a % math.tau, grid, ring0)), float(np.interp(a % math.tau, grid, ring1)), smooth(t * 3)) + lift + flare * t
             r += (full - 1) * .020 * smooth((t - .06) * 3) * (math.sin(a * 11 + ph[0]) + .6 * math.sin(a * 17 + ph[1]) + .5 * math.sin(a * 5 + ph[2]))
             P.append((math.sin(a) * r, -(math.cos(a) * r - .005), u))
     P = np.array(P)
     for j in range(rows):
         for k in range(cols):
             a = (ang[k] + math.pi / cols)
-            t = (j + .5) / rows
-            if any(abs((a - g + math.pi) % math.tau - math.pi) < h * (.55 + .45 * t) for g, h in gaps):
+            if any(abs(turn(a - g)) < h for g, h in gaps):
                 continue
             F.append((j * cols + k, (j + 1) * cols + k, (j + 1) * cols + (k + 1) % cols, j * cols + (k + 1) % cols))
     used = sorted({i for f in F for i in f}); ren = {v: i for i, v in enumerate(used)}
@@ -704,8 +723,8 @@ def hakama(body, tape, waist=1.045, bottom=.13, width=.128, grow=.0, bend=1.4):
     return D, F, W, P
 
 
-def vest(body, tape, ease=.020, low=1.03, high=1.44, neck=.074, arm_r=.082, voxel=.0115, relax=10, open_front=0.0, D=None, quilt=0.0):
-    """A stiff sleeveless layer over whatever is worn already."""
+def vest(body, tape, ease=.020, low=1.03, high=1.44, neck=.074, arm_r=.082, voxel=.0115, relax=10, open_front=0.0, D=None, quilt=0.0, room=0.0):
+    """A stiff sleeveless layer over whatever is worn already. room: extra space around the armholes, where bare shoulders swell when the arms come forward."""
     P = smooth_attr(body.P, [tuple(f) for f in body.F], 8); N = normals(P, [tuple(f) for f in body.F])
     a = np.maximum(body.arm["L"], body.arm["R"]); lg = np.maximum(body.leg["L"], body.leg["R"])
     keep = np.array([(body.W[f][:, IX["head"]] < .4).all() and (lg[f] < .9).all() and P[f, 2].min() > .90 for f in body.F])
@@ -718,7 +737,7 @@ def vest(body, tape, ease=.020, low=1.03, high=1.44, neck=.074, arm_r=.082, voxe
         c.drop(lambda p: p.y < 0 and abs(p.x) < open_front)
     c.tidy()
     P0, F0 = c.arrays()
-    W = carry(P0, Q, [tuple(f) for f in F], body.W, F0, 6)
+    W = carry(P0, Q, [tuple(f) for f in F], body.W, F0, 2 if room else 6)
     # clear the layer underneath
     t = tape.tree("trunk"); NN = normals(P0, F0); push = np.zeros(len(P0))
     for i, p in enumerate(P0):
@@ -727,6 +746,9 @@ def vest(body, tape, ease=.020, low=1.03, high=1.44, neck=.074, arm_r=.082, voxe
             push[i] = max(0, .05 - h[3] + .003)
     push = smooth_attr(np.minimum(push, .03), F0, 3)
     P1 = P0 + NN * push[:, None]
+    if room:
+        o = AXIS["armL"][0]
+        P1 = P1 + NN * np.array([room * smooth((.175 - math.dist((abs(p[0]), p[1], p[2]), o)) / .06) for p in P0])[:, None]
     if quilt:
         P1 = P1 + NN * np.array([quilt * (abs(math.sin((p[2] - low) * math.pi / .042)) ** .5 - .6) for p in P0])[:, None]
     tape.add(P1, F0, W)

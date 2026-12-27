@@ -278,18 +278,179 @@ def hourglass():
     return m
 
 
+# ---------- head of the water dragon ----------
+def wyrm(lite=False):
+    """Sculpted as one piece, then horns, teeth, whiskers and a mane of foam. Looks along +f, the neck ends at f = -.45."""
+    from pets import Beast, C, mixc
+    mix = lambda a, b, t: mixc(C(a), C(b), t) + ("X",)
+    b = Beast("wyrm", voxel=.0125, tris=15000, lite=4200); X = lambda s, f, u: (s, f, u); hv = lambda s, f, u: V(s, f, u); PALE, FOAM = "X#8fd0e6", "X#d8f4fb"
+    b.bone("head", "", (0, 0, 0), (0, .3, 0), 1)
+    b.tube([(X(0, -.60, -.02), .255, .255), (X(0, -.42, 0), .265, .265), (X(0, -.20, .03), .275, .270), (X(0, .02, .04), .250, .235), (X(0, .16, .03), .205, .170)], n=22)
+    b.tube([(X(0, -.05, .06), .20, .19), (X(0, .16, .055), .205, .150), (X(0, .36, .020), .165, .105), (X(0, .56, .005), .128, .080), (X(0, .74, .010), .120, .078), (X(0, .86, .000), .100, .062), (X(0, .92, -.015), .05, .03)], n=22)  # upper jaw
+    b.tube([(X(0, -.10, -.17), .19, .085), (X(0, .12, -.245), .165, .062), (X(0, .34, -.330), .122, .045), (X(0, .54, -.392), .098, .042), (X(0, .69, -.420), .080, .042), (X(0, .76, -.420), .04, .025)], n=20)  # lower jaw, wide open
+    b.tubes([(X(.075, .40, .105), .030, .024), (X(.120, .26, .175), .050, .036), (X(.175, .12, .225), .056, .038), (X(.225, -.05, .245), .048, .036), (X(.262, -.22, .250), .022, .020)], n=12)  # brows
+    b.tubes([(X(.125, .60, -.030), .030, .034), (X(.150, .38, -.045), .036, .040), (X(.195, .14, -.060), .050, .055), (X(.235, -.06, -.090), .060, .085)], n=12)  # lips up to the cheek
+    b.blob(X(.215, -.08, -.10), (.095, .150, .125)); b.blob(X(.072, .840, .058), (.044, .052, .034)); b.blob(X(0, .30, .115), (.050, .15, .030)); b.blob(X(.115, .10, -.215), (.060, .11, .050))
+    def bump(p, n):
+        s, f, u = p[0], -p[1], p[2]; k = 0
+        if f > .28 and n[2] > .1:
+            k += .0055 * math.sin(f * 62) * smooth((f - .28) / .1) * smooth((.80 - f) / .08) * smooth(1 - abs(s) / .10)  # folds on the snout
+        if f < .30:  # scales grow larger towards the neck
+            q = 13 + 6 * smooth((f + .1) / .4); a = math.atan2(s, u - .02) * q * .30; r = f * q; a += .5 * (math.floor(r) % 2); k += .011 * (.5 - math.hypot((a % 1) - .5, (r % 1) - .42)) * smooth((.30 - f) / .15) * smooth((n[2] + .55) / .3)
+        return k
+    b.bump = bump
+    def colour(p, n):
+        s, f, u = p; top = smooth((n[2] + .15) / .7); jaw = -.17 - .36 * max(0, f + .05); c = mixc(C("X#1a6ea8"), C("X#0a3566"), top); c = mixc(c, C("X#3fa6d6"), .55 * smooth((abs(s) - .13) / .12) * (1 - top))
+        belly = smooth((-n[2] - .15) / .4) * smooth((jaw + .06 - u) / .05); c = mixc(c, C(PALE), belly)
+        if f > .02 and abs(s) < .19:
+            inside = smooth((-n[2] - .35) / .3) * smooth((u + .16) / .03) * smooth((-.02 - u) / .03) + smooth((n[2] - .35) / .3) * smooth((jaw + .16 - u) / .05); c = mixc(c, C("X#06182c"), min(1, inside))
+        if math.hypot(abs(s) - .078, f - .885, u - .064) < .026:
+            c = C("X#030a14")
+        return c, "X"
+    b.colour = colour
+    b.eye(X(.165, .165, .120), .056, (.80, .52, .16), "E#ffd86a", pupil="E#1a0d02", rim="X#06182c", big=.42, squash=.38, sunk=.42, lid="X#0f4c80", frown=1.05, cover=74)
+    m = b.hard
+    for q in (1, -1):
+        horn(m, [hv(q * .120, -.10, .20), hv(q * .19, -.46, .40), hv(q * .30, -.86, .40), hv(q * .25, -1.18, .72)], .058, "head", FOAM, n=12, tip=.06, rings=7)
+        horn(m, [hv(q * .200, -.52, .335), hv(q * .28, -.62, .50), hv(q * .26, -.78, .66)], .030, "head", FOAM, n=9, tip=.06)
+        horn(m, [hv(q * .240, -.06, -.02), hv(q * .36, -.26, -.05), hv(q * .43, -.52, .05)], .036, "head", FOAM, n=9, tip=.06)
+        horn(m, [hv(q * .195, -.04, -.17), hv(q * .28, -.22, -.25), hv(q * .33, -.42, -.23)], .028, "head", FOAM, n=8, tip=.06)
+        horn(m, [hv(q * .095, .83, .01), hv(q * .40, 1.02, .02), hv(q * .52, .62, .42), hv(q * .62, .10, .02), hv(q * .92, -.42, .46)], .017, "head", PALE, n=7, tip=.18)  # whiskers
+        for j, (f, h) in enumerate(((.80, .10), (.71, .175), (.61, .085), (.52, .075), (.43, .070), (.34, .062), (.26, .055))):
+            w = (.080, .100, .106, .112, .122, .136, .150)[j]; m.spike(hv(q * w, f, -.040), hv(q * (w - .006), f - .025, -.055 - h), .021 if j != 1 else .030, "head", "X#eef8fb", thick=1, n=7, segs=4)
+        for j, (f, h) in enumerate(((.72, .085), (.63, .140), (.53, .070), (.43, .065), (.33, .060))):
+            w = (.055, .078, .086, .098, .112)[j]; u = -.17 - .36 * (f + .05) + .02; m.spike(hv(q * w, f, u - .01), hv(q * (w + .002), f - .02, u + h), .019 if j != 1 else .027, "head", "X#eef8fb", thick=1, n=7, segs=4)
+        rnd = random.Random(4)
+        for ring, (f0, long) in enumerate(((-.16, .36), (-.27, .50), (-.38, .62))):  # the mane, three rows of foam
+            for j in range(9):
+                a = (j + .5 * (ring % 2) + .4) / 9 * PI * .94; r0 = .245; c = V(math.sin(a) * r0 * q, 0, .02 + math.cos(a) * r0); k = long * (1 - .35 * smooth((a - 1.6) / 1.4)) * rnd.uniform(.82, 1.15)
+                base = hv(c.x, f0, c.z); out = hv(math.sin(a) * q, 0, math.cos(a)); tip = base + hv(0, -1, 0) * k + out * k * rnd.uniform(.42, .62) + V(0, 0, .05)
+                m.spike(base, tip, .080, "head", mix("X#2f8fc4", FOAM, .35 + .25 * ring + rnd.uniform(-.1, .15)), bend=out * k * -.10, thick=.22, n=6, segs=6)
+    for j in range(5):  # crest and beard
+        f = .02 - j * .10; m.spike(hv(0, f, .245 + .02 * (j < 3)), hv(0, f - .22, .42 + .03 * j), .050, "head", mix("X#2f8fc4", FOAM, .3 + .1 * j), thick=.22, n=6, segs=5)
+    for j, (s, f, k) in enumerate(((0, .72, .24), (.035, .66, .19), (-.035, .66, .19), (.05, .56, .15), (-.05, .56, .15))):
+        m.spike(hv(s, f, -.445 + (.72 - f) * .22), hv(s * 1.6, f - .14, -.45 - k), .030, "head", FOAM, bend=hv(0, -.03, 0), thick=.45, n=6, segs=5)
+    m.loft([(hv(0, .02, -.170), .075, .022, "head"), (hv(0, .22, -.215), .070, .020, "head"), (hv(0, .42, -.262), .056, .017, "head"), (hv(0, .58, -.268), .038, .013, "head"), (hv(0, .70, -.235), .010, .006, "head")], "X#7a2f4c", n=10, hint=V(1, 0, 0))
+    parts, _ = b.finish(lite)
+    for p, n in zip(parts, ("WyrmSkin", "WyrmHard")):
+        p["name"] = n; p.pop("wt", None); p.pop("uv", None)
+    return parts
+
+
+# ---------- the thunder hawk ----------
+def feather(m, base, tip, w, up, c0, c1, bend=.0, segs=6):
+    """A flat blade with a round tip; w is half its width, up the side that faces the sky."""
+    base, tip = Vector(base), Vector(tip); side = (tip - base).cross(up).normalized(); rows = []
+    for i in range(segs + 1):
+        t = i / segs; k = w * min(1, .35 + t * 2.6) * (1 - max(0, t - .55) ** 2 * 3.6) if i < segs else w * .16
+        rows.append((base.lerp(tip, t) + up * (bend * 4 * t * (1 - t)), k, .0045 * (1 - .6 * t) + .001, "head"))
+    m.loft(rows, [mixf(c0, c1, (i + .5) / segs) for i in range(segs)], n=6, hint=side)
+
+
+def mixf(a, b, t):
+    from pets import C, mixc
+    return mixc(C(a), C(b), t) + ("X",)
+
+
+def hawk(lite=False):
+    """Body with head, tail and talons, and one wing that the game mirrors. Looks along +f."""
+    from pets import Beast, C, mixc
+    b = Beast("hawk", voxel=.0085, tris=12000, lite=3600); X = lambda s, f, u: (s, f, u); hv = lambda s, f, u: V(s, f, u); up = V(0, 0, 1)
+    INK, MID, SKY, ICE = "X#0a1030", "X#223a94", "X#6f96f0", "X#dbe7ff"
+    b.bone("head", "", (0, 0, 0), (0, .3, 0), 1)
+    b.tube([(X(0, -.66, .02), .050, .035), (X(0, -.45, .01), .125, .105), (X(0, -.18, -.02), .195, .190), (X(0, .10, -.02), .215, .215), (X(0, .32, .03), .180, .185), (X(0, .47, .09), .130, .135), (X(0, .60, .135), .120, .122), (X(0, .72, .140), .098, .098), (X(0, .80, .130), .050, .055)], n=22)
+    b.tubes([(X(.055, .77, .185), .020, .014), (X(.088, .66, .208), .030, .020), (X(.098, .52, .195), .018, .014)], n=10)  # a frown
+    b.tubes([(X(.095, -.14, -.12), .075, .095), (X(.105, -.12, -.25), .055, .065), (X(.105, -.04, -.35), .030, .032)], n=12)  # thighs
+    def bump(p, n):
+        s, f, u = p[0], -p[1], p[2]; q = 15 - 5 * smooth((.5 - f) / .7); r = f * q; a = math.atan2(s, u - .02) * 2.4 + .5 * (math.floor(r) % 2)
+        return .012 * (.55 - math.hypot(((a % 1) - .5) * .9, (r % 1) - .30)) * smooth((.74 - f) / .1)
+    b.bump = bump
+    def colour(p, n):
+        s, f, u = p; c = mixc(C(MID), C(INK), smooth((n[2] + .2) / .8)); c = mixc(c, C(SKY), .55 * smooth((-n[2] - .1) / .6)); return mixc(c, C(ICE), .8 * smooth((f - .42) / .16) * smooth((.20 - u) / .06 + .5)), "X"
+    b.colour = colour
+    b.eye(X(.085, .665, .150), .031, (.86, .44, .10), "E#ffe27a", pupil="E#120a02", rim="X#04060f", big=.50, sunk=.40, lid="X#141d50", frown=1.0, cover=72)
+    m = b.hard; GOLD, HORN = "X#ffd98a", "X#3a4a78"
+    m.loft([(hv(0, .755, .150), .056, .048, "head"), (hv(0, .850, .146), .042, .038, "head"), (hv(0, .930, .118), .027, .026, "head"), (hv(0, .975, .062), .013, .014, "head"), (hv(0, .975, .015), .003, .003, "head")], [GOLD, GOLD, HORN, HORN], n=12)
+    m.loft([(hv(0, .740, .088), .044, .014, "head"), (hv(0, .830, .040), .030, .011, "head"), (hv(0, .895, .010), .006, .005, "head")], [GOLD, HORN], n=10)  # it screams
+    m.loft([(hv(0, .740, .110), .030, .008, "head"), (hv(0, .850, .078), .012, .005, "head")], "X#a8304a", n=8)
+    for q in (1, -1):
+        for j in range(5):  # crest
+            feather(m, hv(q * (.02 + .016 * j), .60 - .03 * j, .235 - .012 * j), hv(q * (.05 + .055 * j), .22 - .05 * j, .50 - .075 * j), .024, V(q * .9, 0, .4), MID, ICE, bend=.02)
+        leg = [hv(q * .105, -.05, -.33), hv(q * .110, .06, -.44)]
+        m.loft([(leg[0], .024, .024, "head"), (leg[1], .019, .019, "head")], GOLD, n=8)
+        for a, k in ((-.55, .15), (0, .18), (.55, .15), (PI, .11)):
+            d = V(math.sin(a) * .8, math.cos(a), -.10 if a < 3 else -.45); p1 = leg[1] + d * k * .55 + V(0, 0, .018); p2 = leg[1] + d * k; horn(m, [leg[1], p1, p2], .015, "head", GOLD, n=7, tip=.55); horn(m, [p2, p2 + d * .05 + V(0, 0, .010), p2 + d * .075 + V(0, 0, -.075)], .013, "head", "X#0a0f22", n=7, tip=.05)
+    for j in range(11):  # tail
+        a = (j - 5) * .115; feather(m, hv(math.sin(a) * .08, -.52, .035 - abs(a) * .03 + .002 * (j % 2)), hv(math.sin(a) * 1.05, -.52 - math.cos(a) * 1.05, -.02 - abs(a) * .10), .070, up, INK, SKY, bend=.02)
+    for j in range(7):
+        a = (j - 3) * .13; feather(m, hv(math.sin(a) * .07, -.42, .070), hv(math.sin(a) * .50, -.42 - math.cos(a) * .48, .040), .052, up, INK, MID, bend=.02)
+    w = Mesh(); S0, S1, S2, S3 = hv(.06, .12, .07), hv(.66, .00, .17), hv(1.24, .33, .14), hv(1.74, .30, .10)
+    def arm(t):
+        t *= 3; return S0.lerp(S1, t) if t < 1 else S1.lerp(S2, t - 1) if t < 2 else S2.lerp(S3, t - 2)
+    w.loft([(arm(i / 12), lerp(.105, .018, (i / 12) ** .8), lerp(.085, .014, (i / 12) ** .8), "head") for i in range(13)], INK, n=12, hint=V(0, 0, 1))
+    way = lambda a, dz=0: hv(math.cos(a), -math.sin(a), dz)
+    for i in range(10):  # the long fingers of the wing
+        t = i / 9; p = S2.lerp(S3, t) + V(0, 0, .002 * i); a = lerp(1.32, .16, t ** .85); feather(w, p, p + way(a, -.05) * (1.12 + .30 * math.sin(PI * (.25 + .6 * t))), .078, up, INK, ICE, bend=.05, segs=7)
+    for i in range(15):
+        t = i / 14; p = arm(t * .667) + V(0, 0, .002 * (i % 3)); feather(w, p, p + way(lerp(1.72, 1.36, t), -.03) * lerp(.66, 1.06, t), .074, up, INK, SKY, bend=.04)
+    for row, (n, long, dz, k) in enumerate(((24, .50, .022, .058), (22, .32, .040, .046), (18, .19, .055, .036))):
+        for i in range(n):
+            t = i / (n - 1); p = arm(t * .97) + V(0, 0, dz * (1 - .5 * t) + .0015 * (i % 3)); a = lerp(1.70, 1.36, min(1, t * 1.5)) if t < .667 else lerp(1.34, .30, (t - .667) * 3)
+            feather(w, p, p + way(a, -.02) * long * (1.1 - .25 * t), k, up, INK, (SKY, MID, SKY)[row], bend=.018, segs=4)
+    parts, _ = b.finish(lite); wing = bake(w, "wing", skinned=False, ao=False, lite=.45 if lite else 0.)
+    for p, n in zip([*parts, wing], ("HawkSkin", "HawkHard", "HawkWing")):
+        p["name"] = n; p.pop("wt", None); p.pop("uv", None)
+    return [*parts, wing]
+
+
+# ---------- the viper ----------
+def viper(lite=False):
+    """A horned viper with its jaws open. Looks along +f, the neck ends at f = -.55."""
+    from pets import Beast, C, mixc
+    b = Beast("viper", voxel=.0115, tris=9000, lite=2600); X = lambda s, f, u: (s, f, u); hv = lambda s, f, u: V(s, f, u)
+    b.bone("head", "", (0, 0, 0), (0, .3, 0), 1)
+    b.tube([(X(0, -.60, -.01), .180, .155), (X(0, -.36, .01), .190, .165), (X(0, -.12, .04), .285, .180), (X(0, .08, .045), .300, .165), (X(0, .28, .035), .235, .125), (X(0, .47, .015), .165, .095), (X(0, .60, .000), .115, .070), (X(0, .66, -.01), .05, .03)], n=22)
+    b.tube([(X(0, -.16, -.12), .235, .070), (X(0, .08, -.225), .215, .050), (X(0, .30, -.340), .150, .038), (X(0, .47, -.420), .090, .032), (X(0, .54, -.445), .030, .018)], n=20)
+    b.tubes([(X(.105, .37, .115), .022, .018), (X(.165, .24, .175), .040, .030), (X(.215, .06, .180), .040, .030), (X(.235, -.12, .130), .020, .018)], n=12); b.blob(X(.225, -.06, -.04), (.110, .170, .105))
+    def bump(p, n):
+        s, f, u = p[0], -p[1], p[2]; q = 17; r = f * q; a = math.atan2(s, u - .01) * 3.4 + .5 * (math.floor(r) % 2)
+        return .010 * (.5 - math.hypot((a % 1) - .5, (r % 1) - .42)) * smooth((.58 - f) / .1) * smooth((n[2] + .5) / .3)
+    b.bump = bump
+    def colour(p, n):
+        s, f, u = p; jaw = -.14 - .52 * max(0, f + .1); c = mixc(C("X#4a2070"), C("X#150822"), smooth((n[2] + .1) / .7)); c = mixc(c, C("X#a884d0"), .8 * smooth((-n[2] - .2) / .4) * smooth((jaw + .05 - u) / .05)); c = mixc(c, C("X#7a3ab8"), .6 * math.exp(-(s / .03) ** 2) * smooth(n[2] / .4))
+        if f > -.05 and abs(s) < .24:
+            c = mixc(c, C("X#7a1c3e"), min(1, smooth((-n[2] - .35) / .3) * smooth((u + .19) / .03) * smooth((-.02 - u) / .03) + smooth((n[2] - .35) / .3) * smooth((jaw + .13 - u) / .05)))
+        return c, "X"
+    b.colour = colour
+    b.eye(X(.190, .215, .110), .046, (.84, .46, .18), "E#b4ff4a", pupil="E#0a1402", rim="X#0a0410", big=.50, squash=.28, sunk=.42, lid="X#1e0c30", frown=.95, cover=68)
+    m = b.hard; BONE = "X#f0ead8"
+    for q in (1, -1):
+        horn(m, [hv(q * .070, .52, -.045), hv(q * .078, .60, -.18), hv(q * .070, .50, -.36)], .024, "head", BONE, n=9, tip=.05)
+        horn(m, [hv(q * .170, .20, .19), hv(q * .23, .16, .30), hv(q * .28, .02, .36)], .026, "head", "X#c9b8e0", n=8, tip=.05, rings=5)
+        for j, (f, h) in enumerate(((.46, .085), (.36, .050), (.26, .045), (.16, .040))):
+            w = (.060, .105, .140, .170)[j]; u = -.14 - .52 * (f + .1) + .015; m.spike(hv(q * w, f, u), hv(q * w, f - .03, u + h), .014, "head", BONE, thick=1, n=6, segs=3)
+        horn(m, [hv(0, .58, -.31), hv(q * .015, .70, -.27), hv(q * .075, .84, -.27)], .010, "head", "X#c01a3c", n=6, tip=.2)
+    m.loft([(hv(0, .00, -.175), .045, .014, "head"), (hv(0, .25, -.270), .034, .012, "head"), (hv(0, .45, -.325), .018, .010, "head"), (hv(0, .59, -.310), .012, .009, "head")], "X#c01a3c", n=8)
+    parts, _ = b.finish(lite)
+    for p, n in zip(parts, ("ViperSkin", "ViperHard")):
+        p["name"] = n; p.pop("wt", None); p.pop("uv", None)
+    return parts
+
+
 FIGURE = {"back_ribs": ribs, "gear_titan": lambda: helm("titan"), "back_titan": lambda: mantle("titan"), "hold_titan": flameblade, "gear_colossus": lambda: helm("colossus"), "hold_colossus": cleaver,
           "gear_aureole": aureole, "back_ribbon": ribbon, "outfit_golem_m": golem}
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]
     out = os.path.abspath(args[0]); os.makedirs(os.path.join(out, "lite"), exist_ok=True); clear()
-    for name in args[1:] or [*FIGURE, "relics"]:
+    for name in args[1:] or [*FIGURE, "relics", "wyrm", "hawk", "viper"]:
         for o in list(bpy.data.objects):
             bpy.data.objects.remove(o, do_unlink=True)
         for sub, lite in (("", 0.), ("lite", .4)):
             if name == "relics":
                 b = [bake(hourglass(), "Hourglass", skinned=False, rays=14, reach=.5, lite=lite)]
+            elif name in ("wyrm", "hawk", "viper"):
+                b = {"wyrm": wyrm, "hawk": hawk, "viper": viper}[name](bool(lite))
             else:
                 b = [bake(FIGURE[name](), name, rays=16, reach=.10, lite=lite)]
             size = write(os.path.join(out, sub, name + ".bin"), b, {})

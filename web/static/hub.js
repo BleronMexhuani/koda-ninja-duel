@@ -41,7 +41,7 @@ const afford = t => (t.tokens ? S.me.player.tokens - t.tokens : S.me.player.ryo 
 const shortBy = t => { const n = -afford(t); return n > 0 ? `You need ${num(n)} more ${t.tokens ? "tokens" : "ryo"}.` : ""; };
 
 /* ---------- a guest keeps the fighter ---------- */
-const keepBar = () => el("div", "note-bar keep", el("div", "grow", el("b", "", "Keep this fighter"), el("div", "dim", "Choose a name and a password, and you can play on any device.")), btn("primary", "Save", () => $("saveMe").click()));
+const keepBar = () => el("div", "note-bar keep", el("div", "grow", el("b", "", S.me.solo ? "Name your fighter" : "Keep this fighter"), el("div", "dim", S.me.solo ? `Right now you are ${S.me.player.username}.` : "Choose a name and a password, and you can play on any device.")), btn("primary", S.me.solo ? "Choose a name" : "Save", () => $("saveMe").click()));
 
 /* ---------- fight ---------- */
 function fightTab() {
@@ -54,9 +54,10 @@ function fightTab() {
 function duels() {
   const mode = (m, name, text, pic) => { const b = btn("mode", null, () => { Engine.sfx("click"); on.room({ mode: m }); }); b.append(img(pic), el("span", "", el("b", "", name), text)); b.disabled = !!S.me.activeBattle; return b; };
   const f = el("form", "join"), i = el("input"); i.placeholder = "Room code"; i.maxLength = 5; i.autocomplete = "off"; i.autocapitalize = "characters"; i.setAttribute("aria-label", "Room code"); const go = el("button", "soft", "Join"); f.append(i, go); f.addEventListener("submit", e => { e.preventDefault(); const code = i.value.trim().toUpperCase(); if (code) on.room({ code }); });
-  const p = S.me.player;
+  const p = S.me.player, record = `Rating ${p.rating}, ${plural(p.duelWins, "win")} and ${plural(p.duelLosses, "loss", "losses")}.`;
+  if (S.me.solo) return [el("div", "modes", mode("1v1", "1 vs 1", "Against the computer", "img/t/bolt.webp"), mode("2v2", "2 vs 2", "The computer fights beside you too", "img/t/starfall.webp")), el("p", "dim", record)];
   return [el("div", "modes", mode("1v1", "1 vs 1", "Against one other player", "img/t/bolt.webp"), mode("2v2", "2 vs 2", "You and a partner", "img/t/starfall.webp")),
-    el("p", "dim", `Rating ${p.rating}, ${plural(p.duelWins, "win")} and ${plural(p.duelLosses, "loss", "losses")}. If nobody comes, bots take the free seats.`),
+    el("p", "dim", `${record} If nobody comes, bots take the free seats.`),
     el("h2", "", "Play with friends"), el("div", "row", btn("soft", "Private 1 vs 1", () => on.room({ mode: "1v1", private: true })), btn("soft", "Private 2 vs 2", () => on.room({ mode: "2v2", private: true }))), f];
 }
 function mission(m) {
@@ -153,7 +154,7 @@ async function preview(id) {
 /* ---------- wardrobe ---------- */
 const KINDS = [["outfit", "Clothes"], ["hair", "Hair"], ["face", "Face"], ["mark", "Marks"], ["iris", "Eyes"], ["gear", "Head"], ["back", "Back"], ["weapon", "Weapon"], ["pet", "Pet"], ["colours", "Colours"]];
 const BARE = { gear: "Nothing", back: "Nothing", mark: "No mark", iris: "Plain eyes", pet: "No pet" }; // what may be left off
-const SKIN = { ivory: "#f3cdb0", sand: "#e2ae86", honey: "#c98d60", bronze: "#9c6440", umber: "#6b4029", ash: "#c3b7b4" };
+const SKIN = { ivory: "#eec2a3", sand: "#e2ae86", honey: "#c98d60", bronze: "#9c6440", umber: "#6b4029", ash: "#c3b7b4" };
 const PAINT = { hairC: ["Hair", "#2a1c16", "#0f0f14", "#6a3a1c", "#a8451f", "#d9b56a", "#d8dde6", "#7d1c2c", "#2f4a86", "#3d6b57", "#7a4b9a"], eyes: ["Eyes", "#7a4a1e", "#3a2a1c", "#3f8f88", "#4d6b8c", "#6fb7dd", "#6d8a3a", "#c0161a", "#8a5fd0", "#ffd25e"],
   a: ["Main cloth", "#8f3526", "#1f4a4a", "#2d4a78", "#3b2c5c", "#17161b", "#b9c9da", "#d9d2bf", "#5c6b2e", "#c46a1c", "#7a2a4c"], b: ["Second cloth", "#2a3247", "#1b1c24", "#3a3f34", "#6e1214", "#3c5878", "#2f6a62", "#5a4632", "#8f97a3", "#e6e2d8"], t: ["Trim", "#b98d4c", "#d6a53e", "#cfd8c8", "#eef3f8", "#8f8a80", "#c8263a", "#4fa3a0", "#101218"] };
 const zoomFor = () => ({ zoom: ["hair", "face", "gear", "mark", "iris"].includes(V.kind) ? .8 : V.kind === "pet" ? -1 : 0 });

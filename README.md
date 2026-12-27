@@ -1,18 +1,26 @@
 # Koda: Path of the Storm
 
-A turn-based 3D ninja dueling game for the browser, with a Go backend. Players fight each other live, 1 vs 1 or 2 vs 2, follow a story of 9 opponents, climb an endless tower and hunt marked bosses. They buy 41 techniques, each with its own staging and its own effect on the opponent, and dress their ninja from 46 pieces. It runs on computers and phones. Every battle is resolved on the server, so results and rewards can't be faked from the browser.
+A turn-based 3D ninja dueling game with a Go backend, as an app for Windows and for the browser. Players fight each other live, 1 vs 1 or 2 vs 2, follow a story of 10 fights, climb an endless tower and hunt marked bosses. They buy 54 techniques, each with its own staging and its own effect on the opponent, and dress their ninja from 106 pieces, pets included. It runs on computers and phones, in five picture levels from Lowest to Ultra. Every battle is resolved on the server, so results and rewards can't be faked from the browser.
 
 The people, clothes, hair, weapons, arena and landscapes are made in Blender by the Python scripts in `art/`. The browser renders them with three.js: skinned characters with separate fingers and facial expressions, cloth physics, a moving camera, and a staged performance for every technique.
 
 ## Quick start
 
-With Docker:
+**As an app on a Windows PC.** One file, no database and no account:
+
+```bash
+make pc        # builds bin/Koda.exe
+```
+
+Double-click `Koda.exe`. It opens its own full-screen window (it uses the Chrome or Edge that is already installed) and runs on the fast graphics card. Fights are against the computer, and progress is saved in `%AppData%\Koda\save.json`. To play online with others, start it with `-server https://your-server`, or build that address in with `make pc SERVER=https://your-server`.
+
+**As a server**, with Docker:
 
 ```bash
 docker compose up --build
 ```
 
-Open http://localhost:8080 and create an account.
+Open http://localhost:8080 and press play. Players start as guests and can keep their progress later by setting a name and password.
 
 Without Docker you need Go 1.24+ and PostgreSQL 13+:
 
@@ -31,7 +39,7 @@ The server creates its tables on startup.
 
 **Combinations.** Some techniques react to a condition the target already has: steel and earth shatter a frozen target, storm runs through a soaked one, fire makes poison explode, wind spreads a fire, and water turns it to blinding steam.
 
-**Conditions.** 24 of them, from Burn and Black Flame to Sleep, Fear and Crow Veil. The game explains each one when you point at it or tap it.
+**Conditions.** 34 of them, from Burn and Black Flame to Sleep, Fear and Crow Veil. The game explains each one when you point at it or tap it.
 
 **Duels.** Pick 1 vs 1 or 2 vs 2 for a ranked match, or open a private room and share its five-letter code. The host can fill free seats with bots. Everyone has 160 health whatever their level, and each turn lasts 30 seconds. A bot takes over for anyone who misses two turns in a row.
 
@@ -102,6 +110,12 @@ The server creates its tables on startup.
 | Starfall | fire | 85 | 3000 ryo | 4 × 8–10 damage to every opponent, Burn 2 |
 | Void Lotus | void | 100 | 4500 ryo | 56–64 damage, Weakened 2, breaks storms, ignores guard |
 | Black Sun | fire | 75 | 60 tokens | 24–30 damage, Black Flame 4, can't be dodged, ignores guard |
+| Static Field | storm | 40 | 1300 ryo | 14–18 damage to all opponents, Static 3, can't be dodged |
+| Violet Rain | void | 45 | 1450 ryo | 4 × 3–4 damage to all opponents, Poison 3, Open Wound 1, can't be dodged |
+| Thorn Garden | earth | 40 | 1500 ryo | 14–18 damage to all opponents, Rooted 2, Bleed 2, can't be dodged |
+| Falling Leaf | wind | 40 | 1600 ryo | 20–24 damage, Weakened 1, blows away the target's good conditions, can't be dodged |
+| Ink Torrent | void | 50 | 2350 ryo | 20–25 damage to all opponents, Withered 2, drains 8 energy |
+| Ash Colossus | fire | 95 | 4200 ryo | 40–46 damage to all opponents, Burn 3, Open Wound 2, breaks Guard |
 
 **Genjutsu**
 
@@ -126,15 +140,23 @@ The server creates its tables on startup.
 | Ember Heart | fire | 25 | 800 ryo | Fury 3, clears conditions |
 | Spring Rain | spirit | 40 | 900 ryo | heals 22 for the team, Renewal 3 |
 | Blood Oath | void | +45 | 1300 ryo | Fury 2, costs 18 health |
+| Dance of Leaves | wind | 30 | 1000 ryo | Evasion 3 |
+| Storm Vein | storm | 30 | 1100 ryo | Keen 3, Haste 1 |
+| Still Water | water | 25 | 1200 ryo | heals 8, Still Water 3, clears conditions |
+| Golem's Embrace | earth | 45 | 1900 ryo | heals 18, Thorns 3, clears conditions |
+| Borrowed Hour | spirit | 15 | 2000 ryo | heals 6, Haste 3, other techniques are ready 2 turns sooner |
+| Dawn Guardian | spirit | 70 | 3200 ryo | heals 28 for the team, Fury 2, Steady 2, clears conditions |
+| Violet Warlord | spirit | 85 | 75 tokens | heals 8, Spirit Armour 3 |
 
 **Strategy scripts.** In missions, the Autoplay panel runs your own JavaScript at the start of each turn and returns a technique id.
 
 ## Architecture
 
 ```
-cmd/server/          entry point: config, DB connection, migrations, HTTP server
+cmd/server/          the shared server: config, DB connection, migrations, HTTP server
+cmd/koda-pc/         the Windows app: the same game with a local save file, in its own window
 internal/game/       rules: techniques, enemies, missions, levels, battle engine, enemy AI
-internal/store/      PostgreSQL access (players, sessions, techniques, battles, ledger)
+internal/store/      where players are kept: PostgreSQL for the server, one save file for the app
 internal/api/        HTTP routes, auth, rate limiting, JSON handlers
 migrations/          SQL schema, embedded and applied on startup
 web/static/          browser client (no build step)
@@ -142,6 +164,8 @@ web/static/          browser client (no build step)
   look.js            puts a ninja together from face, hair, clothes and colours
   world.js           arena, light, weather and time of day
   moves.js           choreography for every technique
+  lens.js            contact shadows and depth of field for the Ultra level
+  blend.js           smooth change from one movement to the next
   fx.js, sfx.js      particles and shaders, synthesized sound effects
   app.js, ui.js      start-up, shared helpers
   hub.js, battle.js  menus, fight screen
@@ -158,6 +182,8 @@ scripts/smoke.sh     end-to-end API check against a running server
 **Accounts.** Passwords are hashed with PBKDF2-HMAC-SHA256 (600,000 iterations, per-user salt) from Go's standard library. Sessions are random 256-bit tokens; only their SHA-256 hash is stored. Cookies are `HttpOnly` and `SameSite=Lax`. Login and registration are rate-limited per IP, and state-changing requests must be JSON, which blocks cross-site form posts.
 
 **Economy.** Every ryo change is written to a `ledger` table. Purchases use a conditional `UPDATE … WHERE ryo >= price`, so balances can't go negative.
+
+**Picture levels.** The game measures the graphics card and picks a level from 0 (Lowest) to 4 (Ultra); the player can change it. Ultra adds finer hair, rounder faces, real leaves and needles, stone with depth, contact shadows and depth of field. Phones and small graphics chips load lighter copies from `parts/lite/`.
 
 ## API
 
@@ -214,6 +240,8 @@ The battle tests play 200 seeded fights per mission to check every battle finish
 - **An achievement:** append to `Goals` in `goals.go`.
 - **A schema change:** add `migrations/004_….sql`. It runs once on the next start.
 
+The dense hair for the Ultra level is a second set: `python art/hair.py web/static/parts hd`.
+
 Rebuild the art with Blender 5.3 or newer. The faces start from MakeHuman bodies, so `people.py` needs the MPFB extension with the MakeHuman system assets (CC0). The other Python scripts need numpy and Pillow.
 
 ```bash
@@ -223,6 +251,8 @@ python art/hair.py web/static/parts                                       # hair
 blender -b --factory-startup -P art/wardrobe.py -- web/static/parts       # clothes, headgear, weapons
 blender -b --factory-startup -P art/animations.py -- web/static/models/anims.glb
 blender -b --factory-startup -P art/world.py -- web/static/parts          # arena and props
+blender -b --factory-startup -P art/spirits.py -- web/static/parts        # giants, relics, dragon, hawk, viper
+blender -b --factory-startup -P art/pets.py -- web/static/parts           # pets
 blender -b --factory-startup -P art/sky.py -- web/static/img              # landscapes
 node scripts/lighter.mjs                                                  # light copies of faces, hair and arena for phones
 ```

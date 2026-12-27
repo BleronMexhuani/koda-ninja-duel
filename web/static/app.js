@@ -8,15 +8,19 @@ wire({ mission: startMission, resume: resumeMission, room: enterRoom, leave: lea
 Engine.mount($("stage")); Engine.start();
 
 /* ---------- signing in ---------- */
+// The PC app opens the page with ?app, and with ?solo when the whole game runs on this computer: nobody logs in there.
+const asks = new URLSearchParams(location.search), SOLO = asks.has("solo"), APP = SOLO || asks.has("app");
+if (APP) { $("quit").hidden = false; $("quit").addEventListener("click", () => window.close()); addEventListener("contextmenu", e => { if (!e.target.closest("input, textarea")) e.preventDefault(); }); }
+if (SOLO) { $("account").hidden = $("logout").hidden = document.querySelector("[data-tab=ranking]").hidden = $("keepPass").hidden = document.querySelector("label[for=keepPass]").hidden = true; document.querySelector("#keepDialog h2").textContent = "Name your fighter"; document.querySelector("#keepDialog p").textContent = "3 to 20 letters or numbers."; $("saveMe").textContent = "Name my fighter"; }
 let fresh = false; const invited = () => (location.hash.match(/^#join=([a-z0-9]{4,8})$/i) || [])[1]?.toUpperCase();
 function mode(isNew) { fresh = isNew; $("modeLogin").setAttribute("aria-selected", !isNew); $("modeRegister").setAttribute("aria-selected", isNew); $("authSubmit").textContent = isNew ? "Create my ninja" : "Log in"; $("authHint").textContent = isNew ? "Choose a name with 3 to 20 letters or numbers, and a password with 8 or more characters." : ""; $("password").autocomplete = isNew ? "new-password" : "current-password"; $("authError").textContent = ""; }
 $("modeLogin").addEventListener("click", () => mode(false)); $("modeRegister").addEventListener("click", () => mode(true));
-function showAuth() { S.me = S.fight = S.room = null; mode(false); const code = invited(); $("playNow").textContent = code ? "Join the duel" : "Play now"; $("playHint").textContent = code ? `A friend is waiting for you in room ${code}. No account needed.` : "No account needed. You can save your fighter later."; $("account").open = false; show("auth"); const tall = innerHeight > innerWidth; Engine.setInset(tall ? { bottom: innerHeight * .5 } : { left: innerWidth * .34 }); Engine.showcase(HERO, { theme: "dusk" }); }
+function showAuth() { S.me = S.fight = S.room = null; mode(false); const code = invited(); $("playNow").textContent = code ? "Join the duel" : "Play now"; $("playHint").textContent = code ? `A friend is waiting for you in room ${code}. No account needed.` : SOLO ? "Your fighter is saved on this computer." : "No account needed. You can save your fighter later."; $("account").open = false; show("auth"); const tall = innerHeight > innerWidth; Engine.setInset(tall ? { bottom: innerHeight * .5 } : { left: innerWidth * .34 }); Engine.showcase(HERO, { theme: "dusk" }); }
 $("authForm").addEventListener("submit", async e => {
   e.preventDefault(); $("authError").textContent = ""; $("authSubmit").disabled = true;
   try { await api("POST", fresh ? "/api/auth/register" : "/api/auth/login", { username: $("username").value.trim(), password: $("password").value }); $("password").value = ""; await begin(fresh); } catch (x) { $("authError").textContent = x.message; } finally { $("authSubmit").disabled = false; }
 });
-$("playNow").addEventListener("click", async () => { $("authError").textContent = ""; $("playNow").disabled = true; try { await api("POST", "/api/auth/guest"); await begin(true); } catch (x) { $("account").open = true; $("authError").textContent = x.message; } finally { $("playNow").disabled = false; } });
+$("playNow").addEventListener("click", async () => { $("authError").textContent = ""; $("playNow").disabled = true; try { await api("POST", "/api/auth/guest"); await begin(true); } catch (x) { if (SOLO) $("playHint").textContent = x.message; else { $("account").open = true; $("authError").textContent = x.message; } } finally { $("playNow").disabled = false; } });
 $("saveMe").addEventListener("click", () => { document.querySelector(".menu").open = false; $("keepError").textContent = ""; $("keepDialog").showModal(); }); $("keepLater").addEventListener("click", () => $("keepDialog").close());
 $("keepForm").addEventListener("submit", async e => {
   e.preventDefault(); $("keepError").textContent = ""; $("keepGo").disabled = true;
@@ -28,10 +32,10 @@ $("logout").addEventListener("click", async () => {
 });
 
 /* ---------- settings ---------- */
-const NAMES = ["Lowest", "Low", "High", "Highest"], store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
+const NAMES = ["Lowest", "Low", "High", "Highest", "Ultra"], store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
 const labels = () => { const s = Engine.isMuted() ? "Sound off" : "Sound on"; $("mute").textContent = s; $("muteB").textContent = s; $("gfx").textContent = `Graphics: ${NAMES[Engine.quality].toLowerCase()}`; };
 for (const id of ["mute", "muteB"]) $(id).addEventListener("click", () => { Engine.setMuted(!Engine.isMuted()); labels(); });
-$("gfx").addEventListener("click", () => { Engine.setQuality((Engine.quality + 1) % 4); store.set("koda-gfx", Engine.quality); labels(); });
+$("gfx").addEventListener("click", () => { Engine.setQuality((Engine.quality + 1) % 5); store.set("koda-gfx", Engine.quality); labels(); });
 document.addEventListener("pointerdown", e => { const m = document.querySelector(".menu"); if (m.open && !m.contains(e.target)) m.open = false; });
 
 /* ---------- start ---------- */

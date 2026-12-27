@@ -7,11 +7,13 @@ import { EffectComposer } from "./vendor/EffectComposer.js";
 import { RenderPass } from "./vendor/RenderPass.js";
 import { ShaderPass } from "./vendor/ShaderPass.js";
 import { UnrealBloomPass } from "./vendor/UnrealBloomPass.js";
+import { Lens } from "./lens.js";
 import { OutputPass } from "./vendor/OutputPass.js";
 import { Effects, NOISE, rnd, pick, clamp, smooth, easeOut, easeIn, v3, col, TAU } from "./fx.js";
 import { SLOT, fullLook, FEMALE, STAVES, dress, loadLook, part, quality as parts, surfaceMaterial } from "./look.js";
 import { Pet, ACTS } from "./pets.js";
 import { Spirit, SPIRITS } from "./spirits.js";
+import { Blend, MOVED } from "./blend.js";
 import * as World from "./world.js";
 import { MOVES } from "./moves.js";
 import { sfx, isMuted, setMuted } from "./sfx.js";
@@ -26,7 +28,7 @@ const glowOf = eyes => { const h = {}, c = new THREE.Color(eyes); c.getHSL(h); c
 const G = { time: 0, scale: 1, hold: 0, slow: 0, shake: 0, epoch: 0, timers: [], dim: 0, dimT: 0, active: null };
 let renderer, scene, camera, composer, bloom, warp, ink, fx, canvas, wrap, overlay, bars, titleEl, flashEl, bannerEl;
 let assets = null, loading = null, running = false, last = 0, myTeam = "p", mode = "none";
-let giants = [], fighters = [], selectable = null, hovered = null, target = null, targetRing = null, quality = 3, sharp = 1, edges = null, inset = { top: 0, bottom: 0, left: 0, right: 0, now: 0, side: 0 }, home = "dusk";
+let giants = [], fighters = [], selectable = null, hovered = null, target = null, targetRing = null, quality = 3, sharp = 1, edges = null, glass = null, inset = { top: 0, bottom: 0, left: 0, right: 0, now: 0, side: 0 }, home = "dusk";
 let hooks = { hud() {}, log() {}, moveName: x => x, condition: x => ({ name: x, good: false }), acting() {}, target() {}, petLine: (id, name) => `${name}'s ${id} helps.`, petting() {}, petMove: id => id };
 
 /* ---------- loading ---------- */
@@ -35,7 +37,7 @@ function load(onProgress = () => {}) {
   let done = 0; const step = p => p.then(x => { onProgress(++done / 4); return x; });
   loading = Promise.all([step(new GLTFLoader().loadAsync("models/anims.glb")), step(part("props")), step(World.build()), step(World.setTheme(home))]).then(([anims, props]) => {
     assets = { rig: anims.scene, clips: {}, props: {} };
-    for (const c of anims.animations) { c.tracks = c.tracks.filter(t => !t.name.endsWith(".position") || t.name.startsWith("hips")); assets.clips[c.name] = c; }
+    for (const c of anims.animations) { c.tracks = c.tracks.filter(t => !t.name.endsWith(".position") || t.name.startsWith("hips")); for (const t of c.tracks) { finer(t); finer(t); } assets.clips[c.name] = c; }
     for (const g of props.userData.all) assets.props[g.name] = g;
     targetRing = new THREE.Mesh(new THREE.RingGeometry(.60, .68, 64), new THREE.MeshBasicMaterial({ color: "#ff5a4a", transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     targetRing.rotation.x = -Math.PI / 2; targetRing.position.y = .04; targetRing.visible = false; scene.add(targetRing); World.detail(quality);
@@ -56,14 +58,26 @@ function impact(at, k = 1) { lines(at, k); if (!REDUCED && G.time - (G.inkAt ?? 
 function flash(c, a = .5) { a *= REDUCED ? .3 : .58; flashEl.style.transition = "none"; flashEl.style.background = c; flashEl.style.opacity = a; void flashEl.offsetWidth; flashEl.style.transition = "opacity .35s ease-out"; flashEl.style.opacity = 0; }
 
 /* ---------- fighters ---------- */
-const tmpC = new THREE.Color(), TAINT = [["poison", "#6fb01c", .85], ["wound", "#c4141f", .85], ["bleed", "#b3121b", .62], ["wither", "#6d5796", .95], ["static", "#f0c63c", .50], ["weak", "#7d4bb0", .55], ["kindled", "#ff7a1e", .50], ["keen", "#f2cf7c", .34], ["regen", "#5fd48c", .36]];
+const tmpC = new THREE.Color(), TAINT = [["poison", "#7f9c4a", .34], ["wound", "#a8242c", .36], ["bleed", "#98222a", .28], ["wither", "#75688c", .50], ["static", "#e8c86a", .24], ["weak", "#7a5c9c", .30], ["kindled", "#f08a3c", .26], ["keen", "#f2cf7c", .20], ["regen", "#7fd0a0", .20]];
 const TAILS = [["tailA", 5], ["tailB", 4]];
 const STAFF = { idle: "m_idle", run: "m_glide", seal: "m_raise", cast: "m_cast", summon: "m_raise", crush: "m_cast", throw: "m_cast", slash: "m_swing", slam: "m_swing", punch: "m_swing", guard: "m_guard", block: "m_guard", backflip: "m_glide", step: "m_glide", stepb: "m_glide" };
 const LOOPS = new Set(["seal", "m_raise", "m_cast", "m_glide", "run", "guard", "m_guard", "idle", "m_idle", "proud", "k_idle", "o_idle", "d_idle", "f_idle", "s_idle", "w_guard"]);
 // In a fight the weapon stays in the hand, with a stance of its own; it is put away only while the hands are needed for something else
 const STANCE = { katana: "k_idle", odachi: "o_idle", daggers: "d_idle", fan: "f_idle", scythe: "s_idle" }, FREE = new Set(["seal", "cast", "throw", "punch", "uppercut", "summon", "crush", "leap", "dive", "meditate", "kick", "stun"]);
 const NATURE = { fire: "#ff7a2a", wind: "#9ff5e0", storm: "#8fb4ff", water: "#5cc8ff", earth: "#e0a860" };
+// Clips are stored at 30 poses a second; in between runs a curve instead of straight lines, so quick strokes stay round on fast screens
+function finer(t) {
+  const n = t.times.length, k = t.getValueSize(), v = t.values; if (n < 4) return; const T = new Float32Array(n * 2 - 1), W = new Float32Array((n * 2 - 1) * k), quat = k === 4;
+  for (let i = 0; i < n; i++) { T[i * 2] = t.times[i]; for (let j = 0; j < k; j++) W[i * 2 * k + j] = v[i * k + j]; }
+  for (let i = 0; i < n - 1; i++) {
+    const a = Math.max(0, i - 1), d = Math.min(n - 1, i + 2), o = (i * 2 + 1) * k; T[i * 2 + 1] = (t.times[i] + t.times[i + 1]) / 2; let L = 0;
+    const sg = q => { if (!quat) return 1; let s = 0; for (let j = 0; j < 4; j++) s += v[q * 4 + j] * v[i * 4 + j]; return s < 0 ? -1 : 1; }, sa = sg(a), sc = sg(i + 1), sd = sg(d);
+    for (let j = 0; j < k; j++) { const x = (9 * (v[i * k + j] + sc * v[(i + 1) * k + j]) - sa * v[a * k + j] - sd * v[d * k + j]) / 16; W[o + j] = x; L += x * x; } if (quat) { L = Math.sqrt(L); for (let j = 0; j < 4; j++) W[o + j] /= L; }
+  }
+  t.times = T; t.values = W;
+}
 const tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion(), tmpV = v3(), tmpV2 = v3();
+const SP = { low: v3(), up: v3(), side: v3(), front: v3(), a: v3(), b: v3(), p: v3() };
 class Fighter {
   constructor(d, home, dir) {
     Object.assign(this, { side: d.side, team: d.team || d.side, kind: d.kind, name: d.name, title: d.title || "", wears: fullLook(d.look) });
@@ -79,12 +93,12 @@ class Fighter {
     this.mat = surfaceMaterial({ scale: 13 }); const d = this.doll = await dress(assets.rig, this.wears, cloneSkinned, this.mat);
     this.model = d.root; this.model.scale.setScalar(this.scale); this.root.add(this.model); this.bones = d.bones; this.u = this.mat.userData.u; this.u.uRim.value.set(this.look.glow); this.arm(this.monk);
     this.rest = {}; for (const [n, k] of TAILS) for (let i = 1; i <= k; i++) if (this.bones[n + i]) this.rest[n + i] = this.bones[n + i].quaternion.clone();
-    this.mixer = new THREE.AnimationMixer(this.model); this.idle(0); this.root.visible = true; if (this.status.guard) this.raiseWard();
+    this.mixer = new THREE.AnimationMixer(this.model); this.flow = new Blend(MOVED.map(n => this.bones[n]).filter(Boolean)); this.idle(0); this.root.visible = true; if (this.status.guard) this.raiseWard();
     if (this.wears.pet) await this.call(this.wears.pet).catch(e => console.warn("pet", e));
   }
   // The companion keeps its own place beside its owner
-  async call(id) { const p = await Pet.make(id, { scene, fx, sfx, wait }); if (this.left) return p.dispose(); this.pet?.dispose(); this.pet = p; p.place(this.den(), this.dir > 0 ? 1.1 : -1.1); }
-  den() { const s = spread(), back = this.home.z < -.5; if (mode !== "show" && !this.home.z) return s < 1 ? v3(this.home.x + this.dir * .40, 0, -.92) : v3(this.home.x - this.dir * .86, 0, -.46); return mode === "show" ? v3(this.home.x + .74, 0, this.home.z + .34) : v3(this.home.x - this.dir * (back ? .66 : .80) * s, 0, this.home.z + (back ? .42 : .52)); }
+  async call(id) { const p = await Pet.make(id, { scene, fx, sfx, wait }); if (this.left) return p.dispose(); this.pet?.dispose(); this.pet = p; p.others = () => fighters; p.place(this.den(), this.dir > 0 ? 1.1 : -1.1); }
+  den() { const s = spread(), back = this.home.z < -.5, big = clamp(this.pet?.size || .5, .3, 1.1); if (mode !== "show" && !this.home.z) return s < 1 ? v3(this.home.x + this.dir * .40, 0, -.80 - .30 * big) : v3(this.home.x - this.dir * (.74 + .34 * big), 0, -.38 - .42 * big); return mode === "show" ? v3(this.home.x + .74, 0, this.home.z + .34) : v3(this.home.x - this.dir * (back ? .66 : .80) * s, 0, this.home.z + (back ? .42 : .52)); }
   sync(s) { this.hp = s.hp; this.energy = s.energy; this.stance = s.stance || ""; this.status = { ...s.status }; this.cooldowns = { ...(s.cooldowns || {}) }; this.petIn = s.petIn || 0; }
   get monk() { return STAVES.has(this.wears.weapon); }
   get pos() { return this.root.position; }
@@ -108,9 +122,9 @@ class Fighter {
     const clip = assets.clips[name]; if (!clip || !this.mixer) return Promise.resolve();
     if (LOOPS.has(name) && !loop) { loop = true; }
     const a = this.acts[name] || (this.acts[name] = this.mixer.clipAction(clip));
-    if (this.once) { const o = this.once; this.once = null; o.res(); }
+    if (this.once) { const o = this.once; this.once = null; o.res(false); } // cut short: whoever waited must not start anything on top of the new movement
     a.reset(); a.time = Math.min(from, clip.duration * .9); a.timeScale = rate; a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true; a.enabled = true; a.setEffectiveWeight(1); a.play();
-    if (this.cur && this.cur !== a) this.cur.crossFadeTo(a, fade, false);
+    if (this.cur && this.cur !== a) this.cur.stop(); this.flow.start(fade ? clamp(fade * 1.7, .10, .42) : 0);
     this.cur = a; this.clip = name;
     if (loop) return Promise.resolve();
     return new Promise((res, rej) => { this.once = { res, rej, end: G.time + (clip.duration - from) / rate, hold }; });
@@ -129,11 +143,11 @@ class Fighter {
   // Ready stance: toward the opponent, opened a little toward the audience
   faceHome() { const foe = nearestFoe(this), y = foe ? Math.atan2(foe.home.x - this.home.x, foe.home.z - this.home.z) : this.dir * Math.PI / 2; this.yawT = y - Math.sign(Math.sin(y)) * (this.dir > 0 ? .22 : .70); }
   // Glide the root somewhere. arc lifts the path into a jump.
-  move(to, d, ease = smooth, arc = 0) { const a = this.pos.clone(), b = to.clone(); const it = this.tween = { t: 0 }; return new Promise((res, rej) => { G.timers.push({ at: G.time + d, res, rej, tick: () => { if (this.tween !== it) return; const u = clamp(1 - (it.end - G.time) / d, 0, 1), e = ease(u); this.pos.lerpVectors(a, b, e); this.pos.y += arc * 4 * u * (1 - u); } }); it.end = G.time + d; }); }
+  move(to, d, ease = smooth, arc = 0, bow = 0) { const a = this.pos.clone(), b = to.clone(); const it = this.tween = { t: 0 }; return new Promise((res, rej) => { G.timers.push({ at: G.time + d, res, rej, tick: () => { if (this.tween !== it) return; const u = clamp(1 - (it.end - G.time) / d, 0, 1), e = ease(u); this.pos.lerpVectors(a, b, e); this.pos.y += arc * 4 * u * (1 - u); this.pos.z += bow * 4 * e * (1 - e); } }); it.end = G.time + d; }); }
   // A short way on foot: the feet really take the step
   stepTo(to, d = .36) {
     const fx_ = Math.sin(this.yawT) * (to.x - this.pos.x) + Math.cos(this.yawT) * (to.z - this.pos.z), n = fx_ >= 0 ? "step" : "stepb";
-    if (this.mixer && this.hp > 0 && !this.still() && this.pos.distanceTo(to) > .1) this.play(n, { fade: .08, rate: assets.clips[n].duration / d }).then(() => this.idle(.12)).catch(() => {});
+    if (this.mixer && this.hp > 0 && !this.status.freeze && this.pos.distanceTo(to) > .1) this.play(n, { fade: .08, rate: assets.clips[n].duration / d }).then(over => over && this.idle(.12)).catch(() => {});
     return this.move(to, d);
   }
   async dash(to, { speed = 13, trail = true } = {}) {
@@ -143,8 +157,10 @@ class Fighter {
   }
   streaks(d, c = this.look.glow) { fx.item({ dur: d, step: () => { for (let i = 0; i < 2; i++) { const p = this.chest(); fx.emit({ x: p.x + rnd(-.2, .2), y: rnd(.2, 1.7), z: p.z + rnd(-.2, .2), vx: 0, vy: .01, vz: 0, life: .28, size: rnd(.08, .22), kind: 0, c, alpha: .35 }); } } }); }
   near(t, dist = 1.0) { const d = v3().subVectors(this.home, t.home).setY(0).normalize(); return t.pos.clone().setY(0).addScaledVector(d, dist * (t.scale + this.scale) / 2); }
-  async goHome() { if (this.hp <= 0) return; if (this.pos.distanceTo(this.home) < .1) { this.faceHome(); return; } this.play("backflip", { fade: .06 }); if (this.monk) await this.move(this.home, .45); else { sfx("whoosh"); await this.move(this.home, .82, smooth, .25); } this.faceHome(); this.idle(); }
-  hit(kind = "hurt", c = "#ffffff") { this.flash = 1; this.flashC.set(c); this.pain = 1; if (this.hp <= 0) return; if (this.status.freeze) { this.jolt = .12; return; } this.play(this.status.guard && kind !== "stagger" ? "block" : kind, { fade: .04 }).then(() => this.idle()).catch(() => {}); }
+  async goHome() { if (this.hp <= 0) return; if (this.pos.distanceTo(this.home) < .1) { this.faceHome(); return; } this.play("backflip", { fade: .06 }); const d = this.monk ? .45 : .82, bow = this.around(this.home); if (!this.monk) sfx("whoosh"); wait(d * .42).then(() => { if (this.hp > 0) this.faceHome(); }).catch(() => {}); await this.move(this.home, d, smooth, this.monk ? 0 : .25, bow); this.faceHome(); this.idle(); }
+  // How far to the side a straight way has to bend so it does not lead through somebody
+  around(to) { const dx = to.x - this.pos.x, dz = to.z - this.pos.z, L = Math.hypot(dx, dz); let far = 0; if (L < 1) return 0; for (const f of fighters) { if (f === this || !f.root.visible || f.gone > .5) continue; const x = f.pos.x - this.pos.x, z = f.pos.z - this.pos.z, u = (x * dx + z * dz) / (L * L); if (u < .12 || u > .88) continue; const s = (x * dz - z * dx) / L; if (Math.abs(s) < .75) far = Math.max(far, (.95 + s * Math.sign(dx || 1)) / Math.max(.3, 4 * u * (1 - u))); } return -Math.min(far, 2); }
+  hit(kind = "hurt", c = "#ffffff") { this.flash = 1; this.flashC.set(c); this.pain = 1; if (this.hp <= 0) return; if (this.status.freeze) { this.jolt = .12; return; } this.play(this.status.guard && kind !== "stagger" ? "block" : kind, { fade: .04 }).then(over => over && this.idle()).catch(() => {}); }
   /* Take the body apart (1) or put it back together (0), edges burning in colour c. */
   // To another place at once; loose cloth comes along instead of being torn across the stage
   jump(p) { this.pos.copy(p); for (const c of this.chains || []) c.pts = null; }
@@ -155,17 +171,26 @@ class Fighter {
   }
   update(dt) {
     if (!this.doll) return;
-    if (this.once && G.time >= this.once.end) { const o = this.once; this.once = null; o.res(); if (!this.once && !o.hold && this.cur && this.cur.loop === THREE.LoopOnce && !this.busy) this.idle(); }
+    if (this.once && G.time >= this.once.end) { const o = this.once; this.once = null; o.res(true); if (!this.once && !o.hold && this.cur && this.cur.loop === THREE.LoopOnce && !this.busy) this.idle(); }
     let d = this.yawT - this.yaw; d = ((d + Math.PI) % TAU + TAU) % TAU - Math.PI; this.yaw += d * (1 - Math.exp(-dt * 14)); this.root.rotation.y = this.yaw;
-    const S = this.status, alive = this.hp > 0; this.doll.undo(); this.mixer.update(S.freeze && alive ? 0 : S.sleep && alive ? dt * .35 : dt);
+    const S = this.status, alive = this.hp > 0; this.doll.undo(); this.flow.undo(); this.mixer.update(S.freeze && alive ? 0 : S.sleep && alive ? dt * .35 : dt); if (this.flow.apply(S.freeze && alive ? 0 : dt)) this.spare();
     this.model.position.x = this.jolt > 0 ? Math.sin(G.time * 90) * .02 : S.fear && alive ? Math.sin(G.time * 47) * .0045 : 0; this.jolt = Math.max(0, (this.jolt || 0) - dt);
-    this.doll.live(G.time, { clip: this.clip, grip: this.armed || this.monk, dt: S.freeze ? 0 : dt, shout: this.shout || 0, asleep: !alive || !!S.sleep, pain: this.pain = Math.max(0, (this.pain || 0) - dt * 1.7), gaze: S.stun || S.freeze ? null : this.gaze() }); this.trail(dt); this.root.updateMatrixWorld(true); this.cloth(dt);
+    this.doll.live(G.time, { clip: this.clip, grip: this.armed || this.monk, dt: S.freeze ? 0 : dt, shout: this.shout || 0, asleep: !alive || !!S.sleep, pain: this.pain = Math.max(0, (this.pain || 0) - dt * 1.7), gaze: S.stun || S.freeze ? null : this.gaze() }); this.trail(dt); this.model.position.y = 0; this.root.updateMatrixWorld(true); if (alive) { const y = this.pos.y, low = Math.min(this.bones.footL.matrixWorld.elements[13], this.bones.footR.matrixWorld.elements[13]) - y - .074 * this.scale; if (low < -.004) { this.model.position.y = -low; this.root.updateMatrixWorld(true); } } this.cloth(dt);
     const u = this.u, ease = (k, v) => { this[k] += (v - this[k]) * Math.min(1, dt * 5); return this[k]; };
     this.flash *= Math.exp(-dt * 9); u.uFlash.value.copy(this.flashC).multiplyScalar(this.flash * .55); u.uFrost.value = ease("frost", !alive ? 0 : S.freeze ? .92 : S.chill ? .24 : 0); u.uWet.value = ease("wet", alive && S.wet ? 1 : 0); this.taint(u, alive ? S : {}, dt); u.uStone.value = this.stone; u.uBurnt.value = ease("burnt", S.blackfire ? .8 : 0); u.uGone.value = this.gone > .001 ? .12 + this.gone * .95 : 0;
     u.uRimK.value += ((G.active === this ? .55 : .12) + (S.fury ? .5 : 0) - u.uRimK.value) * Math.min(1, dt * 5);
     if (this.ward) this.ward.visible = !!S.guard && alive; if (S.guard && alive && !this.ward) this.raiseWard();
     if (alive && this.gone < .5 && dt > 0) this.aura(dt); if (dt > 0) this.charge(dt);
+    for (const k in this.halos || {}) { const h = this.halos[k]; if (!h) continue; if (!alive) { this.halo(k, false); continue; } const see = this.root.visible && this.gone < .5 && !(k === "root" && this.pos.distanceTo(this.home) > .7); for (const x of h.all || [h]) if (x.m) x.m.visible = see; }
     if (this.pet) this.pet.update(dt, { see: mode === "show" ? camera.position : this.pet.busy ? null : this.gaze(), down: !alive, joy: this.won || this.pet.glad > G.time });
+  }
+  spare() {
+    const B = this.bones; this.model.updateMatrixWorld(true); const low = B.spine.getWorldPosition(SP.low), up = B.neck.getWorldPosition(SP.up).sub(low), n = up.length(), s = this.scale; up.divideScalar(n); const side = SP.side.subVectors(B.armR.getWorldPosition(SP.a), B.armL.getWorldPosition(SP.b)).addScaledVector(up, -SP.side.dot(up)).normalize(), front = SP.front.crossVectors(side, up);
+    for (const q of ["L", "R"]) {
+      const p = B["fing" + q].getWorldPosition(SP.p), d = SP.b.subVectors(p, low), z = d.dot(up); if (z < -.08 * s || z > n) continue; const x = d.dot(side) / (.20 * s), y = d.dot(front) / (.158 * s), r = Math.hypot(x, y); if (r >= 1) continue;
+      const k = smooth(clamp((z / s + .08) / .08, 0, 1)) * smooth(clamp((n - z) / (.08 * s), 0, 1)), Y = y + (y > -.35 ? .55 : -.35) * (1 - r), g = 1 / Math.max(1e-3, Math.hypot(x, Y)), arm = B["arm" + q], o = arm.getWorldPosition(SP.a); d.subVectors(p, o).normalize(); p.addScaledVector(side, (x * g - x) * .20 * s * k).addScaledVector(front, (Y * g - y) * .158 * s * k).sub(o).normalize();
+      tmpQ.setFromUnitVectors(d, p); arm.parent.getWorldQuaternion(tmpQ2); arm.quaternion.premultiply(tmpQ2).premultiply(tmpQ).premultiply(tmpQ2.invert());
+    }
   }
   edgeColour() { return NATURE[this.stance] || this.look.glow; }
   // Base and tip of blade i in the world
@@ -223,24 +248,27 @@ class Fighter {
   async summon(kind, { scale = 2.1, rise = .9, held = false } = {}) {
     const hold = this.giant = { held: true, leave() { this.gone = true; }, dispose() {}, play: async () => {}, root: { rotation: {} } }, ep = G.epoch, g = await Spirit.make(kind, { scene, fx, assets, clone: cloneSkinned }); if (ep !== G.epoch || this.giant !== hold) { g.dispose(); return null; }
     this.giant = g; g.held = held; g.owner = this; g.size = g.sizeT = scale; g.reach = 0; g.back = g.backT = held ? .06 : .26; g.root.rotation.y = this.yaw; giants.push(g); const at = v3(), dir = v3();
-    g.follow = dt => { g.size += (g.sizeT - g.size) * Math.min(1, dt * 4); dir.set(Math.sin(g.root.rotation.y), 0, Math.cos(g.root.rotation.y)); at.copy(this.pos).addScaledVector(dir, -(g.back += (g.backT - g.back) * Math.min(1, dt * 2.5)) * g.size + g.reach); at.y = this.pos.y - .68 * g.size + .05 * Math.sin(G.time * 1.7); g.pos.lerp(at, dt > 0 && g.set ? 1 - Math.exp(-dt * 7) : 1); g.set = true; g.root.scale.setScalar(g.size); let t = this.yaw - g.root.rotation.y; t = ((t + Math.PI) % TAU + TAU) % TAU - Math.PI; g.root.rotation.y += t * Math.min(1, dt * 7); if (this.hp <= 0 && this.giant === g) { g.leave(.7); this.giant = null; } };
+    g.follow = dt => { g.size += (g.sizeT - g.size) * Math.min(1, dt * 4); dir.set(Math.sin(g.root.rotation.y), 0, Math.cos(g.root.rotation.y)); const out = !g.held && this.pos.distanceTo(this.home) > .7; at.copy(out ? this.home : this.pos).addScaledVector(dir, -(g.back += (g.backT - g.back) * Math.min(1, dt * 2.5)) * g.size + g.reach); at.y = (out ? 0 : this.pos.y) - .68 * g.size + .05 * Math.sin(G.time * 1.7); g.pos.lerp(at, dt > 0 && g.set ? 1 - Math.exp(-dt * 7) : 1); g.set = true; g.root.scale.setScalar(g.size); let t = (out ? g.root.rotation.y : this.yaw) - g.root.rotation.y; t = ((t + Math.PI) % TAU + TAU) % TAU - Math.PI; g.root.rotation.y += t * Math.min(1, dt * 7); if (this.hp <= 0 && this.giant === g) { g.leave(.7); this.giant = null; } };
     g.follow(0); if (rise) g.rise(rise); return g;
   }
   // Thorny shoots around the legs
   brambles() {
-    const g = new THREE.Group(), mat = propMat, n = 4; for (let i = 0; i < n; i++) g.add(bramble(i, .30 + .05 * (i % 2), .46 + i * .13, .62 + i * .17, .020 + .004 * (i % 2), i * 1.63)); return fx.mesh(g, 0, it => { g.position.set(this.pos.x, 0, this.pos.z); const k = easeOut(clamp(it.t * 2.2, 0, 1)); for (const m of g.children) m.geometry.setDrawRange(0, Math.floor(m.userData.count * k / 3) * 3); });
+    const g = new THREE.Group(), mat = propMat, n = 4; for (let i = 0; i < n; i++) g.add(bramble(i, .30 + .05 * (i % 2), .46 + i * .13, .62 + i * .17, .020 + .004 * (i % 2), i * 1.63)); return Object.assign(fx.mesh(g, 0, (it, dt) => { if (it.bye) { if ((it.bye -= dt * 2.2) <= 0) return false; } else g.position.set(this.pos.x, 0, this.pos.z); const k = easeOut(clamp(it.t * 2.2, 0, 1)) * smooth(it.bye || 1); for (const m of g.children) m.geometry.setDrawRange(0, Math.floor(m.userData.count * k / 3) * 3); }), { soft: true });
   }
   // Two ribbons of water that never stop turning
   stream() {
     const g = new THREE.Group(), mk = (i, c, w) => { const N = 34, P = Array.from({ length: N }, () => v3()); return fx.cord(t => { for (let k = 0; k < N; k++) { const a = G.time * (2.3 + i * .5) * (i ? -1 : 1) - k * .085 * (i ? -1 : 1), y = (i ? 1.22 : .62) + .16 * Math.sin(G.time * 1.6 + k * .10 + i * 2), r = .60 + .05 * Math.sin(k * .3 + G.time * 3); P[k].set(this.pos.x + Math.cos(a) * r, this.pos.y + y, this.pos.z + Math.sin(a) * r); } return P; }, 1e5, { c, w, add: true, gain: 1.2 }); }; const L = [mk(0, "#5cc3ee", .055), mk(1, "#8fe0ff", .045), mk(0, "#e9fbff", .014), mk(1, "#ffffff", .012)];
-    return { set dead(v) { for (const x of L) x.dead = v; } };
+    return { all: L, set dead(v) { for (const x of L) x.dead = v; } };
   }
   // Splinters of stone that circle the body and strike back
   stones() {
     const g = new THREE.Group(), n = 6; for (let i = 0; i < n; i++) { const m = new THREE.Mesh(assets.props.StoneFang, propMat); m.userData.shared = true; m.castShadow = true; m.scale.setScalar(.115 + .03 * (i % 3)); g.add(m); }
-    return fx.mesh(g, 0, it => { const k = easeOut(clamp(it.t * 1.6, 0, 1)); g.children.forEach((m, i) => { const a = G.time * .9 + i * TAU / n, y = .55 + (i % 3) * .42 + .06 * Math.sin(G.time * 2 + i); m.position.set(this.pos.x + Math.cos(a) * .72 * k, this.pos.y + y * k, this.pos.z + Math.sin(a) * .72 * k); m.rotation.set(Math.sin(a) * 1.35, G.time * .7 + i, -Math.cos(a) * 1.35); }); });
+    const face = v3(), way = v3(), at = v3();
+    return Object.assign(fx.mesh(g, 0, (it, dt) => { if (it.bye && (it.bye -= dt * 2) <= 0) return false; const k = easeOut(clamp(it.t * 1.6, 0, 1)), b = it.bye || 1; if (!it.bye) this.bone("head", face); way.subVectors(face, camera.position); const L = way.length(); way.divideScalar(L);
+      g.children.forEach((m, i) => { const a = G.time * .9 + i * TAU / n, y = (.40 + (i % 3) * .27 + .05 * Math.sin(G.time * 2 + i)) * b * b; m.position.set(this.pos.x + Math.cos(a) * .76 * k, this.pos.y + y * k, this.pos.z + Math.sin(a) * .76 * k); m.rotation.set(Math.sin(a) * 1.35, G.time * .7 + i, -Math.cos(a) * 1.35);
+        const s = at.subVectors(m.position, camera.position).dot(way), off = at.addScaledVector(way, -s).length(), clear = s < L && s > 0 ? smooth(clamp((off - .16) / .26, 0, 1)) : 1; m.scale.setScalar(Math.max(.001, (.115 + .03 * (i % 3)) * clear * smooth(b))); }); }), { soft: true }); // never across the face
   }
-  halo(k, on, make) { this.halos ||= {}; if (on && !this.halos[k]) this.halos[k] = make(); else if (!on && this.halos[k]) { this.halos[k].dead = true; this.halos[k] = null; } }
+  halo(k, on, make) { this.halos ||= {}; if (on && !this.halos[k]) this.halos[k] = make(); else if (!on && this.halos[k]) { const h = this.halos[k]; if (h.soft && h.m.visible) h.bye = 1; else h.dead = true; this.halos[k] = null; } }
   mark(c, n) { const g = new THREE.Group(), mat = fx.basic(c, { gain: 1.3 }); for (let i = 0; i < n; i++) { const m = new THREE.Mesh(new THREE.RingGeometry(.52, .57, 24, 1, i * TAU / n, TAU / n * .62), mat); g.add(m); } g.rotation.x = -Math.PI / 2; return fx.mesh(g, 0, () => { g.position.set(this.pos.x, .04, this.pos.z); g.rotation.z = G.time * .8; mat.opacity = .5 + .3 * Math.sin(G.time * 5); }); }
   glyph() { const m = new THREE.Mesh(new THREE.PlaneGeometry(.62, .62), new THREE.MeshBasicMaterial({ map: fx.sigil_, color: "#050308", transparent: true, depthWrite: false, side: THREE.DoubleSide })), e = m.clone(); e.material = fx.basic("#8a3ad0", { gain: 1.1, mat: { map: fx.sigil_ } }); e.scale.setScalar(1.06); const g = new THREE.Group(); g.add(e, m); g.renderOrder = 9; return fx.mesh(g, 0, (it, dt) => { const p = this.bone("chest"), f = tmpV2.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); g.position.copy(p).addScaledVector(f, .24); g.position.y += .06; g.lookAt(p.addScaledVector(f, 3).setY(g.position.y)); g.children.forEach(x => { x.rotation.z += dt * .7; x.material.opacity = .85 * easeOut(it.t * 3); }); }); }
   pane() { const m = new THREE.Mesh(new THREE.CircleGeometry(.95, 48), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uT: World.state.uT }, vertexShader: "varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "uniform float uT; varying vec2 vP; void main(){ float r = length(vP) / .95, s = smoothstep(.12, .0, abs(fract((vP.x + vP.y * .6) * .55 - uT * .25) - .5) - .06); gl_FragColor = vec4(mix(vec3(.55, .7, .9), vec3(1.5, .4, .4), smoothstep(.86, .97, r)), (s * .22 + smoothstep(.84, 1., r) * .9 + .06)); }" })); return fx.mesh(m, 0, it => { const f = tmpV2.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); m.position.copy(this.pos).addScaledVector(f, .75).setY(1.05); m.rotation.y = this.yaw; m.scale.setScalar(easeOut(it.t * 3)); }); }
@@ -296,27 +324,27 @@ const foesOf = f => fighters.filter(x => x.team !== f.team);
 const nearestFoe = f => foesOf(f).find(x => x.hp > 0) || foesOf(f)[0];
 
 /* ---------- camera ---------- */
-const cam = { pos: v3(0, 2.4, 9), look: v3(0, 1.2, 0), fov: 34, posT: v3(0, 2.4, 9), lookT: v3(0, 1.2, 0), fovT: 34, k: 3.2, follow: null };
+const cam = { room: 1, keep: null, pos: v3(0, 2.4, 9), look: v3(0, 1.2, 0), fov: 34, posT: v3(0, 2.4, 9), lookT: v3(0, 1.2, 0), fovT: 34, k: 3.2, follow: null };
 // On narrow screens the lens widens so fighters stay in frame
 const lens = fov => { const w = clamp(1.25 / camera.aspect, 1, 1.9); return 2 * Math.atan(Math.tan(fov * Math.PI / 360) * w) * 180 / Math.PI; };
 // Close shots also have to fit between the panels
 const closeLens = fov => { const W = wrap?.clientWidth || 1, H = wrap?.clientHeight || 1, w = clamp(Math.max(1.25 / (camera.aspect * clamp(1 - (inset.left + inset.right) / W, .3, 1)), .86 / clamp(1 - (inset.top + inset.bottom) / H, .3, 1)), 1, 2.2); return 2 * Math.atan(Math.tan(fov * Math.PI / 360) * w) * 180 / Math.PI; };
 const spread = () => camera.aspect < 1 ? .60 : 1;
 function wide(k = 3.2) {
-  cam.follow = null; cam.k = k; cam.fovT = lens(34);
+  cam.follow = cam.keep = null; cam.k = k; cam.fovT = lens(34);
   const duo = fighters.length > 2, solo = mode === "show", span = solo ? .95 : (duo ? 4.0 : fighters.some(f => f.wears.pet) ? 3.26 : 2.95) * (spread() < 1 ? .67 : 1), a = camera.aspect, W = wrap?.clientWidth || 1, H = wrap?.clientHeight || 1, tv = Math.tan(cam.fovT * Math.PI / 360), seeW = clamp(1 - (inset.left + inset.right) / W, .3, 1), seeH = clamp(1 - (inset.top + inset.bottom) / H, .3, 1), dist = clamp(Math.max(span / (tv * a * seeW), (solo ? 1.16 : 1.5) / (tv * seeH)), solo ? 3.9 : duo ? 6.9 : 5.6, 19);
   const tall = !solo && fighters.some(f => f.giant && f.status.warlord);
   if (solo) { const f = fighters[0], z = cam.zoom || 0; if (!f) return; if (z < 0) { cam.posT.set(f.pos.x + .95, .78, dist * .74); cam.lookT.set(f.pos.x + .46, .60, 0); return; } // the companion comes first
     const x = f.pos.x + (cam.shift + (f.wears.pet ? .20 : 0)) * (1 - z); cam.posT.set(x + .25, 1.25 + z * .34, dist * (1 - z * .72) * (f.wears.pet && !z ? 1.07 : 1)); cam.lookT.set(x, .93 + z * .62, 0); return; }
   cam.posT.set(0, duo ? 2.35 : 1.5, dist * (tall ? 1.18 : 1)); cam.lookT.set(0, (duo ? .95 : 1.08) + (tall ? .30 : 0), 0);
 }
-function shot(pos, look, { k = 6, fov = 34, cut = false } = {}) { cam.follow = null; cam.posT.copy(pos); cam.lookT.copy(look); cam.fovT = fov = closeLens(fov); cam.k = k; if (cut && !REDUCED) { cam.pos.copy(pos); cam.look.copy(look); cam.fov = fov; } }
+function shot(pos, look, { k = 6, fov = 34, cut = false, keep = null } = {}) { cam.follow = null; cam.keep = keep; cam.posT.copy(pos); cam.lookT.copy(look); cam.fovT = fov = closeLens(fov); cam.k = k; if (cut && !REDUCED) { cam.pos.copy(pos); cam.look.copy(look); cam.fov = fov; cam.fresh = true; } }
 // Low hero shot of a caster, from the front and slightly to the side
 function closeup(f, { cut = true, side = 1, dist = 2.5, h = 1.05, fov = 36 } = {}) { const d = f.dir; shot(v3(f.pos.x + d * dist * .78, h, f.pos.z + dist * .74 * side), v3(f.pos.x - d * .05, 1.30 * f.scale, f.pos.z), { cut, fov, k: 2.2 }); }
 // The hands forming a sign, close enough to see the fingers
 function handshot(f, { side = 1 } = {}) { const x = Math.sin(f.yawT), z = Math.cos(f.yawT), p = f.pos.clone().add(v3(x * .24, 1.30 * f.scale, z * .24)); shot(p.clone().add(v3(x * 1.05 - z * .42 * side, .10, z * 1.05 + x * .42 * side)), p, { cut: true, fov: 26, k: 1.6 }); cam.posT.add(v3(x * -.22, .03, z * -.22)); }
-function over(a, d, { cut = false, k = 5 } = {}) { const far = Math.abs(d.pos.x - a.pos.x); shot(v3(a.pos.x - a.dir * 1.55, 1.55, a.pos.z + 2.9), v3(a.pos.x + a.dir * far * .52, 1.08, (a.pos.z + d.pos.z) / 2), { cut, k, fov: 38 }); }
-function on(d, { cut = false, k = 6, dist = 4.6, h = 1.7, fov = 36 } = {}) { shot(v3(d.pos.x - d.dir * -1 * dist * .45, h, d.pos.z + dist), v3(d.pos.x, 1.1, d.pos.z), { cut, k, fov }); }
+function over(a, d, { cut = false, k = 5 } = {}) { const far = Math.abs(d.pos.x - a.pos.x); shot(v3(a.pos.x - a.dir * 1.55, 1.55, a.pos.z + 2.9), v3(a.pos.x + a.dir * far * .52, 1.08, (a.pos.z + d.pos.z) / 2), { cut, k, fov: 38, keep: [a, d] }); }
+function on(d, { cut = false, k = 6, dist = 4.6, h = 1.7, fov = 36 } = {}) { shot(v3(d.pos.x - d.dir * -1 * dist * .45, h, d.pos.z + dist), v3(d.pos.x, 1.1, d.pos.z), { cut, k, fov, keep: G.active && G.active !== d && G.active.pos.distanceTo(d.pos) < 3 ? [d, G.active] : [d] }); }
 // Keeps a companion and the one it runs to in one picture, and moves in as they meet
 function track(p, d, { near = 2.5, h = 1.15, fov = 34 } = {}) { cam.k = 5; cam.follow = () => { if (p.gone) return; const L = Math.hypot(p.pos.x - d.pos.x, p.pos.z - d.pos.z), y = Math.max(p.pos.y, 0), x = p.pos.x * .45 + d.pos.x * .55, z = p.pos.z * .45 + d.pos.z * .55; cam.lookT.set(x, .82 + y * .32, z); cam.posT.set(x - (d.pos.x - p.pos.x) * .16, h + y * .2, z + near + Math.max(L * .85, y * 1.05)); cam.fovT = closeLens(fov); }; }
 function updateCamera(dt) {
@@ -325,19 +353,35 @@ function updateCamera(dt) {
   const t = G.time, s = G.shake; G.shake *= Math.exp(-dt * 7);
   camera.position.copy(cam.pos); camera.position.x += Math.sin(t * .35) * .16 + rnd(-s, s); camera.position.y += Math.sin(t * .5) * .06 + rnd(-s, s); camera.position.z += rnd(-s, s) * .5;
   if (camera.position.y < .25) camera.position.y = .25;
+  if (glass.enabled) { const d = camera.position.distanceTo(cam.look), near = clamp((4.6 - d) / 2.6, 0, 1), show = mode === "show", e = 1 - Math.exp(-dt * 5); glass.focus += (d - glass.focus) * e; glass.blur += ((show ? .75 : .22 + near * .55) - glass.blur) * e; glass.reach = show ? 9 : 13 - near * 7; } // what the camera looks at is sharp, the mountains behind it are not
   camera.lookAt(cam.look); if (G.warpK > .01) camera.rotateZ(Math.sin(t * .9) * .05 * G.warpK);
   const off = Math.round((inset.bottom - inset.top) / 2 * (mode === "show" || inset.firm || !G.active?.busy ? 1 : .55)); inset.now += (off - inset.now) * k; inset.side += (Math.round((inset.right - inset.left) / 2) - inset.side) * k; // keep the fight clear of the panels
-  camera.fov = cam.fov; if (wrap) { const w = wrap.clientWidth, h = wrap.clientHeight; camera.setViewOffset(w, h, inset.side, inset.now, w, h); } camera.updateProjectionMatrix();
+  camera.fov = widen(cam.fov, cam.room); if (wrap) { const w = wrap.clientWidth, h = wrap.clientHeight; camera.setViewOffset(w, h, inset.side, inset.now, w, h); } camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  if (mode === "fight") { const n = room(); cam.room = cam.fresh ? n : cam.room + (n - cam.room) * (1 - Math.exp(-dt * (n > cam.room ? 11 : 2.4))); cam.fresh = false; camera.fov = widen(cam.fov, cam.room); camera.updateProjectionMatrix(); } else cam.room = 1;
+  pinAll();
+}
+const widen = (fov, k) => k === 1 ? fov : 2 * Math.atan(Math.tan(fov * Math.PI / 360) * k) * 180 / Math.PI;
+// How far the lens has to open so nobody loses their head in a leap. In shots of two people their feet and sides count too.
+function room() {
+  let n = 1; const now = camera.projectionMatrix.elements, r = cam.room;
+  for (const f of fighters) {
+    if (!f.doll || !f.root.visible || f.gone > .5 || f.hp <= 0) continue; const keep = cam.keep?.includes(f), h = f.bone("head", tmpV); h.y += .30 * f.scale; if (h.y > 3.1 || !keep && h.distanceTo(camera.position) < 2.2) continue;
+    h.project(camera); if (h.z > 1 || !keep && Math.abs(h.x) > .9) continue; n = Math.max(n, h.y * r / .90); if (!keep) continue; n = Math.max(n, Math.abs(h.x) * r / .92);
+    for (const q of ["footL", "footR"]) { const p = f.bone(q, tmpV); p.y -= .10; p.project(camera); if (p.z < 1) n = Math.max(n, -p.y * r / .90, Math.abs(p.x) * r / .94); }
+  }
+  return Math.min(n, 1.5);
 }
 
 /* ---------- text over the stage ---------- */
 function floater(f, text, cls = "", sub = "") {
-  const p = f.head(); p.y += .22; p.project(camera); if (p.z > 1) return;
   const e = document.createElement("div"); e.className = "dmg " + cls; e.textContent = text; if (sub) { const s = document.createElement("small"); s.textContent = sub; e.append(s); }
   const n = overlay.querySelectorAll(`[data-f="${f.side}"]`).length; e.dataset.f = f.side;
-  e.style.left = clamp((p.x * .5 + .5) * 100 + rnd(-2, 2), 6, 94) + "%"; e.style.top = clamp((-p.y * .5 + .5) * 100 - (n % 4) * 7, 8, 88) + "%";
+  const T = { e, f, n: n % 4, dx: rnd(-2, 2), up: f.pos ? f.head().sub(f.pos) : null }; pin(T); tags.push(T);
   overlay.append(e); setTimeout(() => e.remove(), 1300);
 }
+const tags = []; // texts that stay with the one they are about, also when the camera cuts
+function pin(T) { const p = T.up ? tmpV.copy(T.f.pos).add(T.up) : T.f.head(tmpV), e = T.e; p.y += .22; p.project(camera); const away = p.z > 1 || Math.abs(p.x) > 1.2; e.style.visibility = away ? "hidden" : ""; if (away) return; e.style.left = clamp((p.x * .5 + .5) * 100 + T.dx, 6, 94) + "%"; e.style.top = clamp((-p.y * .5 + .5) * 100 - T.n * 7, 8, 88) + "%"; }
+function pinAll() { for (let i = tags.length; i--;) if (tags[i].e.isConnected) pin(tags[i]); else tags.splice(i, 1); }
 function title(text, c) { titleEl.textContent = text; titleEl.style.setProperty("--c", c); titleEl.classList.remove("show"); void titleEl.offsetWidth; titleEl.classList.add("show"); }
 const letterbox = v => bars.classList.toggle("show", v);
 function banner(text, foe) { bannerEl.textContent = text; bannerEl.className = "banner" + (foe ? " foe" : ""); void bannerEl.offsetWidth; bannerEl.classList.add("show"); }
@@ -352,7 +396,7 @@ function applyHit(m, h, opt = {}) {
   if (h.miss) {
     if (d.hp <= 0 || h.miss === "down") return h;
     if (h.miss === "veil") { d.status.veil = 0; d.scatter(30); d.gone = 1; d.fade(0, .7).catch(() => {}); floater(d, "Only crows", "note"); hooks.log(`${m.a.name} strikes a flock of crows.`, "w"); if (h.back) afflict(a, h.back); hooks.hud(); return h; }
-    if (!m.missed) { m.missed = 1; floater(d, "Miss", "miss", h.miss === "blind" ? "Blind" : h.miss === "smoke" ? "Smoke" : h.miss === "dodge" ? "Dodged" : ""); if (h.miss === "dodge") { fx.puff(ground(d), 6, ["#c9c1b8"], .5); fx.spray(d.chest(), 16, { kind: 3, c: ["#7fb04a", "#a8c95a", "#d9a441"], s0: 1, s1: 4, size: .1, life: 1.1, grav: 1, spin: 8, gain: 1 }); } sfx("whoosh"); if (h.miss === "smoke") fx.puff(d.chest().setY(.5), 14); d.play("dodge", { fade: .04 }).then(() => d.idle()).catch(() => {}); }
+    if (!m.missed) { m.missed = 1; floater(d, "Miss", "miss", h.miss === "blind" ? "Blind" : h.miss === "smoke" ? "Smoke" : h.miss === "dodge" ? "Dodged" : ""); if (h.miss === "dodge") { fx.puff(ground(d), 6, ["#c9c1b8"], .5); fx.spray(d.chest(), 16, { kind: 3, c: ["#7fb04a", "#a8c95a", "#d9a441"], s0: 1, s1: 4, size: .1, life: 1.1, grav: 1, spin: 8, gain: 1 }); } sfx("whoosh"); if (h.miss === "smoke") fx.puff(d.chest().setY(.5), 14); d.play("dodge", { fade: .04 }).then(over => over && d.idle()).catch(() => {}); }
     return h;
   }
   if (d.giant && h.amount > 0) { d.giant.heat = 1.3; fx.ring(d.chest(), "#b06bff", 2.2, .35, { w: .1 }); }
@@ -426,7 +470,7 @@ async function playEvent(ev) {
   } else if (ev.kind === "confused") {
     const f = bySide(ev.actor); f.busy = true; on(f, { k: 4 }); floater(f, "Confused", "note bad"); hooks.log(`${f.name} is confused and strikes the wrong ninja.`, "w"); f.play("punch", { rate: 1.1 }).catch(() => {}); await wait(.35);
     f.busy = false; for (const h of ev.hits || []) { fx.burst(bySide(h.target).chest(), "impact", .8); applyHit({ a: f, ev }, { ...h }, { kind: "stagger" }); } await wait(.8); wide();
-  } else if (ev.kind === "ko") { const f = bySide(ev.actor); f.hp = 0; f.status = {}; f.gone = 0; f.play("ko", { fade: .06, hold: true }).catch(() => {}); hooks.log(`${f.name} is down.`, "w"); hooks.hud(); sfx("boom", .6); slowmo(.5); await wait(.8);
+  } else if (ev.kind === "ko") { const f = bySide(ev.actor); f.hp = 0; f.status = {}; f.gone = 0; f.play("ko", { fade: .06, hold: true }).catch(() => {}); hooks.log(`${f.name} is down.`, "w"); hooks.hud(); sfx("boom", .6); slowmo(.5); const p = f.pet; if (p && !p.busy) p.go(v3(f.home.x - f.dir * .55, 0, f.home.z - .82 - .25 * p.size), { speed: 1.5 }).then(() => p.gone || p.face(v3(f.home.x - f.dir * .9, 0, f.home.z))); await wait(.8);
   } else if (ev.kind === "move") {
     const a = bySide(ev.actor), all = (ev.hits || []).map(h => ({ ...h })), hits = all.filter(h => !h.spirit), ghosts = all.filter(h => h.spirit), heals = (ev.heals || []).map(h => ({ ...h })), mine = a.team === myTeam;
     const d = bySide(ev.target || (hits[0] && hits[0].target)) || nearestFoe(a), ds = [...new Set(hits.map(h => h.target))].map(bySide).filter(Boolean); if (!ds.length) ds.push(d);
@@ -478,7 +522,7 @@ function thorny(curve, w, n = 90, side = 7) {
     if (i % 9 === 5 && w > .012) { const a = i * 1.3, m = F.normals[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(F.binormals[i], Math.sin(a)), T = F.tangents[i], X = v3().crossVectors(m, T).normalize(), s = w * 4.2; curve.getPointAt(i / n, P); const B = P.clone().addScaledVector(m, w * .6), g1 = [88, 118, 48, bark], g2 = [138, 160, 66, bark], N = v3().crossVectors(X, m).normalize(), q = [put(B, N, g1), put(B.clone().addScaledVector(m, s * .5).addScaledVector(X, s * .30), N, g2), put(B.clone().addScaledVector(m, s).addScaledVector(T, s * .3), N, g1), put(B.clone().addScaledVector(m, s * .5).addScaledVector(X, -s * .30), N, g2)]; idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); } }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(colr), 4, true)); g.setIndex(idx); const m = new THREE.Mesh(g, propMat); m.userData = { sharedMat: true, count: idx.length }; m.castShadow = true; m.frustumCulled = false; return m;
 }
-ctx.thorny = thorny; ctx.relic = async n => { const ep = G.epoch, g = (await part("relics")).userData.all.find(x => x.name === n); if (ep !== G.epoch) throw ABORT; const m = new THREE.Mesh(g, propMat); m.userData.shared = true; m.castShadow = true; return m; }; ctx.spirit = async (kind, { scale = 2.8, at = v3(), yaw = 0, rise = .8 } = {}) => { const ep = G.epoch, g = await Spirit.make(kind, { scene, fx, assets, clone: cloneSkinned }); if (ep !== G.epoch) { g.dispose(); throw ABORT; } g.root.scale.setScalar(scale); g.pos.copy(at); g.root.rotation.y = yaw; giants.push(g); if (rise) g.rise(rise); return g; };
+ctx.thorny = thorny; ctx.relic = async (n, file = "relics") => { const ep = G.epoch, g = (await part(file)).userData.all.find(x => x.name === n); if (ep !== G.epoch) throw ABORT; const m = new THREE.Mesh(g, propMat); m.userData.shared = true; m.castShadow = true; return m; }; ctx.spirit = async (kind, { scale = 2.8, at = v3(), yaw = 0, rise = .8 } = {}) => { const ep = G.epoch, g = await Spirit.make(kind, { scene, fx, assets, clone: cloneSkinned }); if (ep !== G.epoch) { g.dispose(); throw ABORT; } g.root.scale.setScalar(scale); g.pos.copy(at); g.root.rotation.y = yaw; giants.push(g); if (rise) g.rise(rise); return g; };
 
 /* The caster's face slides across the picture before a great technique. It is the fighter itself, filmed by a second
    camera in the middle of the fight, with its own clothes, mask and expression. */
@@ -505,10 +549,10 @@ function drawCut(build = false) {
   const { rt, eye, stage, mat, flat } = cutKit, { f, t, d, dir } = cut, u = mat.uniforms, A = camera.aspect / .37, wideStrip = A > 2, h = f.bone("head"), n = v3(Math.sin(f.yaw), 0, Math.cos(f.yaw)); if (!f.doll) return;
   f.root.traverse(o => o.layers.enable(2)); scene.traverse(o => { if (o.isLight) o.layers.enable(2); });
   // three quarters from the front, a little below the eyes, drifting closer
-  const D = (wideStrip ? 1.62 : 1.95) - t * .13, turn = .74, toward = v3(-n.z * n.x, 0, 1 - n.z * n.z).normalize(), eyeDir = n.clone().multiplyScalar(Math.cos(turn)).addScaledVector(toward, Math.sin(turn)), aim = h.clone().add(v3(0, .055 * f.scale, 0)); eye.aspect = A; eye.position.copy(aim).addScaledVector(eyeDir, D * f.scale).add(v3(0, -.07, 0)); eye.lookAt(aim); eye.updateProjectionMatrix(); eye.updateMatrixWorld();
+  const D = (wideStrip ? 1.30 : 1.70) - t * .10, turn = .74, toward = v3(-n.z * n.x, 0, 1 - n.z * n.z).normalize(), eyeDir = n.clone().multiplyScalar(Math.cos(turn)).addScaledVector(toward, Math.sin(turn)), aim = h.clone().add(v3(0, .055 * f.scale, 0)); eye.aspect = A; eye.position.copy(aim).addScaledVector(eyeDir, D * f.scale).add(v3(0, -.07, 0)); eye.lookAt(aim); eye.updateProjectionMatrix(); eye.updateMatrixWorld();
   const right = v3().setFromMatrixColumn(eye.matrixWorld, 0), off = Math.tan(eye.fov * Math.PI / 360) * D * A * (wideStrip ? .44 : .20) * dir; eye.position.addScaledVector(right, off); eye.updateMatrixWorld();
   if (!cutKit.lamp) { cutKit.lamp = new THREE.DirectionalLight("#fff4e6", 0); cutKit.rim = new THREE.DirectionalLight("#ffffff", 0); for (const l of [cutKit.lamp, cutKit.rim]) { l.layers.set(2); scene.add(l, l.target); } }
-  const { lamp, rim } = cutKit; lamp.position.copy(aim).addScaledVector(eyeDir, 2).addScaledVector(right, -1.4 * dir).add(v3(0, 1.3, 0)); lamp.target.position.copy(aim); rim.position.copy(aim).addScaledVector(eyeDir, -2).addScaledVector(right, -1.2 * dir).add(v3(0, .6, 0)); rim.target.position.copy(aim); lamp.target.updateMatrixWorld(); rim.target.updateMatrixWorld(); lamp.intensity = 1.5; rim.intensity = 5; rim.color.copy(cut.c).lerp(new THREE.Color("#ffffff"), .25);
+  const { lamp, rim } = cutKit; lamp.position.copy(aim).addScaledVector(eyeDir, 2).addScaledVector(right, -1.4 * dir).add(v3(0, 1.3, 0)); lamp.target.position.copy(aim); rim.position.copy(aim).addScaledVector(eyeDir, -2).addScaledVector(right, -1.2 * dir).add(v3(0, .6, 0)); rim.target.position.copy(aim); lamp.target.updateMatrixWorld(); rim.target.updateMatrixWorld(); lamp.intensity = 2.7; rim.intensity = 3.4; rim.color.copy(cut.c).lerp(new THREE.Color("#ffffff"), .4);
   const bg = scene.background, fogs = scene.fog, auto = renderer.shadowMap.autoUpdate; scene.background = null; scene.fog = null; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); if (build) made = renderer.compileAsync(f.root, eye, scene); else renderer.render(scene, eye); renderer.setRenderTarget(null); lamp.intensity = rim.intensity = 0; scene.background = bg; scene.fog = fogs; renderer.shadowMap.autoUpdate = auto;
   const back = clamp((t - d + .16) / .16, 0, 1); u.uC.value.copy(cut.c); u.uK.value = easeOut(clamp(t / .13, 0, 1)) * (1 - back * back); u.uIn.value = REDUCED ? 1 : 1 - Math.pow(1 - clamp((t - .04) / .30, 0, 1), 4); u.uT.value = t; u.uDir.value = dir;
   const k = easeOut(clamp((t - .12) / .26, 0, 1)), out = clamp((t - d + .22) / .18, 0, 1); titleEl.style.opacity = k * (1 - out); titleEl.style.letterSpacing = (.14 * (1 - k) + .01).toFixed(3) + "em"; titleEl.style.transform = REDUCED ? "none" : `translateX(${(((1 - k) * 60 - t * 9 + out * 40) * dir).toFixed(1)}px) scale(${(1.45 - .45 * k).toFixed(3)})`; const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(stage, flat); renderer.autoClear = ac;
@@ -609,20 +653,21 @@ function pace(now) {
 }
 // Which level a machine starts with: small graphics chips begin low and stay fluid
 function guess() {
-  let q = null; try { q = localStorage.getItem("koda-auto"); } catch { /* storage blocked */ } if (q !== null) return clamp(+q, 0, 3);
+  let q = null; try { q = localStorage.getItem("koda-auto"); } catch { /* storage blocked */ } if (q !== null) return clamp(+q, 0, 4);
   const gl = renderer.getContext(), x = gl.getExtension("WEBGL_debug_renderer_info"), n = x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ""; if (/swiftshader|llvmpipe|basic render/i.test(n)) return 0;
-  return /intel(?!.*arc)|radeon(\(tm\))? (graphics|vega|[0-9]{3}m\b)|mali|adreno|powervr/i.test(n) ? 1 : 3;
+  return /intel(?!.*arc)|radeon(\(tm\))? (graphics|vega|[0-9]{3}m\b)|mali|adreno|powervr/i.test(n) ? 1 : /rtx|radeon rx [6-9]\d{3}|arc\W+b\d/i.test(n) ? 4 : 3;
 }
-// 3 desktop, 2 modest desktop, 1 phone or small graphics chip, 0 whatever still runs
+// 4 strong graphics card, 3 desktop, 2 modest desktop, 1 phone or small graphics chip, 0 whatever still runs
 function applyQuality() {
-  const lite = quality < 2; fx.low = lite; bloom.enabled = quality > 0; edges.enabled = lite; World.shadows([0, 1024, 2048, 2048][quality]); World.detail(quality); fx.lights.forEach((l, i) => { l.visible = !lite || !i; }); renderer.shadowMap.autoUpdate = !lite; renderer.shadowMap.needsUpdate = true;
-  composer.renderTarget1.samples = 0; const n = [0, 0, 2, 4][quality], t = composer.renderTarget2; if (t.samples !== n) { t.samples = n; t.dispose(); }
-  parts.lite = lite; const all = new Set([propMat, iceMat]); scene.traverse(o => { if (o.material?.userData?.u) all.add(o.material); }); for (const m of all) if (!!m.defines.LITE !== lite) { if (lite) m.defines.LITE = 1; else delete m.defines.LITE; m.needsUpdate = true; }
+  const lite = quality < 2; fx.low = lite; bloom.enabled = quality > 0; edges.enabled = lite; World.shadows([0, 1024, 2048, 2048, 4096][quality]); World.detail(quality); fx.lights.forEach((l, i) => { l.visible = !lite || !i; }); renderer.shadowMap.autoUpdate = !lite; renderer.shadowMap.needsUpdate = true;
+  composer.renderTarget1.samples = 0; const ultra = quality > 3, n = [0, 0, 2, 4, 4][quality], t = composer.renderTarget2; if (t.samples !== n || !!t.depthTexture !== ultra) { t.samples = n; t.dispose(); t.depthTexture?.dispose(); t.depthTexture = ultra ? new THREE.DepthTexture(t.width, t.height, THREE.FloatType) : null; } glass.enabled = ultra; glass.depth.value = t.depthTexture; parts.ultra = ultra;
+  parts.lite = lite; const all = new Set([propMat, iceMat]); scene.traverse(o => { if (o.material?.userData?.u) all.add(o.material); }); for (const m of all) if (!!m.defines.LITE !== lite || !!m.defines.ULTRA !== ultra) { if (lite) m.defines.LITE = 1; else delete m.defines.LITE; if (ultra) m.defines.ULTRA = 1; else delete m.defines.ULTRA; m.needsUpdate = true; }
   resize();
 }
+// The best level draws larger than the screen and shrinks the picture
 function resize() {
   if (!wrap || !renderer) return; const w = wrap.clientWidth, h = wrap.clientHeight; if (!w || !h) return;
-  const pr = Math.min(window.devicePixelRatio || 1, [.9, 1.4, 1.25, 1.75][quality]) * sharp; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); composer.setPixelRatio(pr); composer.setSize(w, h); edges.uniforms.uPx.value.set(1 / (w * pr), 1 / (h * pr));
+  const dpr = window.devicePixelRatio || 1, pr = (quality > 3 ? Math.max(1, Math.min(dpr * 1.5, Math.sqrt(8.3e6 / (w * h)))) : Math.min(dpr, [.9, 1.4, 1.25, 1.75][quality])) * sharp; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); composer.setPixelRatio(pr); composer.setSize(w, h); edges.uniforms.uPx.value.set(1 / (w * pr), 1 / (h * pr));
   camera.aspect = w / h; camera.updateProjectionMatrix(); if (mode !== "none" && !G.active?.busy) wide();
   if (running && !G.blind) composer.render(); // a new size clears the picture
 }
@@ -642,9 +687,9 @@ window.KodaEngine = {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" }); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
     scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(34, 2, .1, 400); World.lights(scene, renderer);
     const small = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 900, ask = new URLSearchParams(location.search).get("q");
-    quality = ask !== null ? clamp(+ask, 0, 3) : small ? Math.min(1, guess()) : guess(); parts.lite = quality < 2;
+    quality = ask !== null ? clamp(+ask, 0, 4) : small ? Math.min(1, guess()) : guess(); parts.lite = quality < 2; parts.ultra = quality > 3;
     fx = new Effects(scene, camera, G);
-    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 }); composer = new EffectComposer(renderer, rt); composer.addPass(new RenderPass(scene, camera));
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 }); composer = new EffectComposer(renderer, rt); composer.addPass(new RenderPass(scene, camera)); glass = new Lens(camera, null); glass.enabled = false; composer.addPass(glass);
     { const draw = composer.render.bind(composer); composer.render = () => { composer.writeBuffer = composer.renderTarget1; composer.readBuffer = composer.renderTarget2; draw(); }; } // the scene always lands in the target with smooth edges
     warp = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uK: { value: 0 }, uT: { value: 0 } }, vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
       fragmentShader: `uniform sampler2D tDiffuse; uniform float uK, uT; varying vec2 vUv; void main(){ vec2 p = vUv - .5; float r = length(p); vec2 o = p * sin(r * 26. - uT * 4.) * .010 + vec2(sin(p.y * 17. + uT * 2.), cos(p.x * 14. - uT * 1.7)) * .0045; vec2 u = vUv + o * uK; vec2 s = p * .010 * uK;
@@ -680,8 +725,8 @@ window.KodaEngine = {
   setSelectable(s) { selectable = s; if (!s) { hovered = null; canvas.style.cursor = ""; } },
   setTarget(s) { target = s; },
   setInset(i) { Object.assign(inset, { top: 0, bottom: 0, left: 0, right: 0, firm: false }, i); if (mode !== "none" && !G.active?.busy) wide(); },
-  get quality() { return quality; }, setQuality(q) { quality = clamp(q, 0, 3); sharp = clock.roof = 1; clock.wait = 40; applyQuality(); },
-  banner, preload: (ids = []) => Promise.all([World.skyOf("crimson"), ...[["warlord", "warlord"], ["ashcolossus", "colossus"], ["dawnguardian", "dawn"], ["golem", "golem"]].filter(([id]) => ids.includes(id)).map(([, k]) => loadLook(SPIRITS[k].look)), ...(ids.includes("hourglass") ? [part("relics")] : [])]).catch(() => {}),
+  get quality() { return quality; }, setQuality(q) { quality = clamp(q, 0, 4); sharp = clock.roof = 1; clock.wait = 40; applyQuality(); },
+  banner, preload: (ids = []) => Promise.all([World.skyOf("crimson"), ...[["warlord", "warlord"], ["ashcolossus", "colossus"], ["dawnguardian", "dawn"], ["golem", "golem"]].filter(([id]) => ids.includes(id)).map(([, k]) => loadLook(SPIRITS[k].look)), ...(ids.includes("hourglass") ? [part("relics")] : []), ...[["tidewyrm", "wyrm"], ["thunderhawk", "hawk"], ["viperkiss", "viper"]].filter(([id]) => ids.includes(id)).map(([, f]) => part(f))]).catch(() => {}),
   flushed: () => chain,
   start() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } resize(); },
   stop() { running = false; },

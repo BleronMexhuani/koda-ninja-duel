@@ -2,19 +2,20 @@
 // drawn as flame and light (or, for the golem, as stone).
 import * as THREE from "./vendor/three.module.js";
 import { NOISE, rnd, pick, clamp, smooth, easeOut, v3, TAU } from "./fx.js";
+import { Blend, MOVED } from "./blend.js";
 import { dress, loadLook, part, surfaceMaterial, wind, quality } from "./look.js";
 
 const BASE = { face: "calm", hair: "shaved", outfit: "samurai", gear: "", back: "", weapon: "", skin: "ash", hairC: "#ffffff", eyes: "#ffffff", a: "#ffffff", b: "#8a8a8a", t: "#ffffff" };
 /* c: deep, middle and edge colour. solid: how much of the background it hides. hem: rest height where the body turns into flame. */
 export const SPIRITS = {
-  warlord:  { look: { ...BASE, gear: "titan", back: "titan", extra: ["hold_titan", "back_ribs"] }, c: ["#0b0220", "#6a22e0", "#d6a2ff"], spark: ["#b06bff", "#ff8af0", "#7a4dff"], solid: .84, hem: 1.02, stance: "o_idle", lift: .02, stages: { back_ribs: 0, hold_titan: 2, gear_titan: 2, back_titan: 2 } },
+  warlord:  { look: { ...BASE, gear: "titan", back: "titan", extra: ["hold_titan", "back_ribs"] }, c: ["#0b0220", "#6a22e0", "#d6a2ff"], spark: ["#b06bff", "#ff8af0", "#7a4dff"], solid: .84, hem: 1.02, stance: "o_idle", lift: .02, stages: { back_ribs: 0, hold_titan: 2, gear_titan: 1, back_titan: 2 } },
   colossus: { look: { ...BASE, gear: "colossus", back: "titan", extra: ["hold_colossus"] }, c: ["#0c0403", "#8a1f06", "#ffa23a"], spark: ["#ff6a14", "#ffb347", "#ff3d1a"], solid: .94, hem: .98, stance: "o_idle", lift: .06, crust: 1 },
-  dawn:     { look: { ...BASE, hair: "topknot", outfit: "monk", gear: "aureole", back: "ribbon" }, c: ["#5a2a06", "#e09a2c", "#ffe9b0"], spark: ["#ffe7a8", "#fff6de", "#ffc65a"], solid: .96, hem: .95, stance: "seal", hands: "pray", arms: 6, metal: 1, shut: true, calm: true },
+  dawn:     { look: { ...BASE, hair: "topknot", outfit: "monk", gear: "aureole", back: "ribbon" }, c: ["#5a2a06", "#e09a2c", "#ffe9b0"], spark: ["#ffe7a8", "#fff6de", "#ffc65a"], solid: .96, hem: .95, stance: "seal", hands: "pray", arms: 6, metal: 1, shut: true, calm: true, stages: { back_ribbon: 1.2 } },
   golem:    { look: { ...BASE, outfit: "golem" }, stone: true, bare: true, stance: "proud", lift: -.10, spark: ["#a8f0ff", "#8fdca0"], hem: 0 },
 };
 
 function spiritMaterial(K, share = null) {
-  const u = share ? { ...share, uTurn: { value: new THREE.Matrix4() } } : { uShut: { value: K.shut ? 1 : 0 }, uTurn: { value: new THREE.Matrix4() }, uC0: { value: new THREE.Color(K.c[0]) }, uC1: { value: new THREE.Color(K.c[1]) }, uC2: { value: new THREE.Color(K.c[2]) }, uT: wind, uForm: { value: 0 }, uFade: { value: 1 }, uSolid: { value: K.solid }, uHem: { value: K.hem }, uCrust: { value: K.crust || 0 }, uMetal: { value: K.metal || 0 }, uHeat: { value: 0 }, uPart: { value: 1 }, uWob: { value: K.metal || K.crust ? 0 : 1 } };
+  const u = share ? { ...share, uTurn: { value: new THREE.Matrix4() } } : { uShut: { value: K.shut ? 1 : 0 }, uTurn: { value: new THREE.Matrix4() }, uArms: { value: 1 }, uC0: { value: new THREE.Color(K.c[0]) }, uC1: { value: new THREE.Color(K.c[1]) }, uC2: { value: new THREE.Color(K.c[2]) }, uT: wind, uForm: { value: 0 }, uFade: { value: 1 }, uSolid: { value: K.solid }, uHem: { value: K.hem }, uCrust: { value: K.crust || 0 }, uMetal: { value: K.metal || 0 }, uHeat: { value: 0 }, uPart: { value: 1 }, uWob: { value: K.metal || K.crust ? 0 : 1 } };
   const vert = `#include <common>
     #include <morphtarget_pars_vertex>
     #include <skinning_pars_vertex>
@@ -27,16 +28,16 @@ function spiritMaterial(K, share = null) {
       #include <skinning_vertex>
       vec4 mv = viewMatrix * (uTurn * (modelMatrix * vec4(transformed, 1.))); vN = mat3(viewMatrix) * mat3(uTurn) * mat3(modelMatrix) * objectNormal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`;
   const cut = `float flow = sn(vec3(vR.x * 5., vR.y * 3.2 - uT * 1.5, vR.z * 5.)) * .6 + sn(vec3(vR.x * 13., vR.y * 8. - uT * 3.1, vR.z * 13.)) * .4;
-      float arm = smoothstep(.25, .31, abs(vR.x)) * step(vR.y, 1.36); float born = (uForm * uPart) * 3.0 - .1 - mix(vR.y, 1.30 + abs(vR.x) * .7, arm) + flow * .16; float hem = vR.y - uHem + flow * .22 + .06 + arm * 2.; if (born < 0. || hem < 0. || uFade < .5 + flow * .55 * step(uFade, .985) - .02 * step(.985, uFade)) discard;`;
+      float arm = smoothstep(.25, .31, abs(vR.x)) * step(vR.y, 1.36) * uArms; float born = (uForm * uPart) * 3.0 - .1 - mix(vR.y, 1.30 + abs(vR.x) * .7, arm) + flow * .16; float hem = vR.y - uHem + flow * .22 + .06 + arm * 2.; if (born < 0. || hem < 0. || uFade < .5 + flow * .55 * step(uFade, .985) - .02 * step(.985, uFade)) discard;`;
   const main = new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, transparent: true, premultipliedAlpha: true, blending: THREE.NormalBlending, depthWrite: false, depthFunc: THREE.LessEqualDepth, vertexShader: vert, fragmentShader: NOISE + `
-    varying vec3 vN, vV, vR, vC; flat varying int vS; uniform vec3 uC0, uC1, uC2; uniform float uT, uForm, uFade, uSolid, uHem, uCrust, uMetal, uHeat, uPart;
+    varying vec3 vN, vV, vR, vC; flat varying int vS; uniform vec3 uC0, uC1, uC2; uniform float uT, uForm, uFade, uSolid, uHem, uCrust, uMetal, uHeat, uPart, uArms;
     void main(){ ${cut}
       vec3 N = normalize(vN), V = normalize(vV); if (!gl_FrontFacing) N = -N; float ndv = clamp(dot(N, V), 0., 1.), rim = pow(1. - ndv, 2.2), lum = dot(vC, vec3(.34)), key = clamp(dot(N, normalize(vec3(-.35, .8, .55))), 0., 1.);
       float edge = 1. - smoothstep(0., .10, born), low = 1. - smoothstep(0., .30, hem), vein = pow(1. - abs(sn(vec3(vR * 7. + vec3(0., -uT * .5, 0.)))), 9.);
       vec3 c; float a;
       if (uCrust > .5) { float crack = pow(1. - abs(sn(vR * 6.5 + 3.)), 26.) + .6 * pow(1. - abs(sn(vR * 15.)), 34.), pulse = .65 + .35 * sin(uT * 3. + vR.y * 5.); c = mix(uC0, vec3(.052, .036, .032), key * .9) * (.5 + lum); c += uC1 * crack * pulse * (1.3 + uHeat * .9) + uC2 * crack * crack * pulse * (.9 + uHeat * .6) + uC1 * rim * rim * (.75 + .3 * uHeat); a = uSolid; }
       else if (uMetal > .5) { // polished gold: a dark ground, a bright horizon and a warm sky mirrored in it
-        vec3 q = reflect(-V, N); float h = q.y + .10 * sn(vR * 9.) + .05 * q.x, line = exp(-pow((h - .10) / .10, 2.)); vec3 sky = mix(uC1, uC2, smoothstep(.15, .95, h)); c = mix(uC0 * .55, sky * .80, smoothstep(-.32, .10, h)) + uC2 * line * .28; float sp = pow(clamp(dot(N, normalize(V + vec3(-.35, .8, .55))), 0., 1.), 40.); c = c * (.30 + .75 * lum) + uC2 * (sp * .8 + pow(rim, 1.6) * .8); a = uSolid; }
+        vec3 q = reflect(-V, N); float h = q.y + .10 * sn(vR * 9.) + .05 * q.x, line = exp(-pow((h - .10) / .10, 2.)); vec3 sky = mix(uC1, uC2, smoothstep(.15, .95, h)); c = mix(uC0 * .55, sky * .80, smoothstep(-.32, .10, h)) + uC2 * line * .28; float sp = pow(clamp(dot(N, normalize(V + vec3(-.35, .8, .55))), 0., 1.), 40.); c = c * (.24 + .60 * lum) + uC2 * (sp * .7 + pow(rim, 1.9) * .62); a = uSolid; }
       else { float in_ = smoothstep(.15, .95, lum); c = mix(uC0, uC1, .02 + .50 * key * key * key + .10 * smoothstep(0., .9, flow)) * (.25 + .85 * in_) + uC1 * pow(rim, 1.8) * .85 + uC2 * (pow(rim, 4.) * 1.5 + vein * .14 * in_); c += uC1 * uHeat * (.10 + .8 * rim) + uC2 * uHeat * pow(rim, 3.); a = clamp(uSolid + rim * .4, 0., 1.); }
       if (vS == 16) c = mix(c, mix(uC0 + uC1 * .30, mix(uC1, uC2, .55), clamp(key * key * key * 1.2 + rim * rim * .6, 0., 1.)) * (.35 + .75 * lum), uCrust > .5 ? .45 : .85); // bone and horn
       if (vS == 5) c += uC1 * .10 + uC2 * .30 * pow(key, 5.); // trim
@@ -46,7 +47,7 @@ function spiritMaterial(K, share = null) {
       #include <colorspace_fragment>
     }` });
   main.toneMapped = false;
-  const depth = new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, colorWrite: false, vertexShader: vert, fragmentShader: NOISE + `varying vec3 vN, vV, vR, vC; flat varying int vS; uniform float uT, uForm, uFade, uHem, uPart; void main(){ ${cut} gl_FragColor = vec4(0.); }` });
+  const depth = new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, colorWrite: false, vertexShader: vert, fragmentShader: NOISE + `varying vec3 vN, vV, vR, vC; flat varying int vS; uniform float uT, uForm, uFade, uHem, uPart, uArms; void main(){ ${cut} gl_FragColor = vec4(0.); }` });
   return { u, main, depth };
 }
 
@@ -58,10 +59,10 @@ export class Spirit {
     this.meshes.forEach((m, i) => {
       m.castShadow = !!K.stone; const n = m.name; if (n === "nails" || n.startsWith("face_") && K.bare || n === "hair_shaved") { m.visible = false; return; } if (K.stone) { m.castShadow = m.receiveShadow = true; mat.userData.u.uMoss.value = 1; return; }
       const S = this.sets.find(s => s.stage === (K.stages?.[n] ?? 1)) || (this.sets.push({ stage: K.stages?.[n] ?? 1, ...spiritMaterial(K) }), this.sets[this.sets.length - 1]);
-      m.customDepthMaterial = undefined; m.material = S.main; m.renderOrder = 21 + S.stage * 2; m.receiveShadow = false; const d = new THREE.SkinnedMesh(m.geometry, S.depth); d.bind(m.skeleton, m.bindMatrix); d.frustumCulled = false; d.renderOrder = 20 + S.stage * 2; if (m.morphTargetInfluences) d.morphTargetInfluences = m.morphTargetInfluences; m.parent.add(d);
+      if (n === "back_ribbon") S.u.uArms.value = 0; m.customDepthMaterial = undefined; m.material = S.main; m.renderOrder = 21 + S.stage * 2; m.receiveShadow = false; const d = new THREE.SkinnedMesh(m.geometry, S.depth); d.bind(m.skeleton, m.bindMatrix); d.frustumCulled = false; d.renderOrder = 20 + S.stage * 2; if (m.morphTargetInfluences) d.morphTargetInfluences = m.morphTargetInfluences; m.parent.add(d);
     });
     if (K.stages) this.sets.sort((a, b) => a.stage - b.stage); for (const s of this.sets) { s.at = K.stages ? s.stage * .28 : 0; s.main.defaultAttributeValues.color = [1, 1, 1, 1]; }
-    this.mixer = new THREE.AnimationMixer(doll.root); this.play(K.stance, { loop: true, fade: 0 }); this.root.visible = false; env.scene.add(this.root); if (K.arms) this.fan(K.arms, bare);
+    this.mixer = new THREE.AnimationMixer(doll.root); this.flow = new Blend(MOVED.map(n => this.bones[n]).filter(Boolean)); this.play(K.stance, { loop: true, fade: 0 }); this.root.visible = false; env.scene.add(this.root); if (K.arms) this.fan(K.arms, bare);
   }
   get pos() { return this.root.position; }
   /* Extra pairs of arms, opened like a fan. They keep the straight pose the model was built in and hang on the chest. */
@@ -75,7 +76,7 @@ export class Spirit {
   }
   play(n, { loop = false, rate = 1, fade = .18, hold = true, from = 0 } = {}) {
     const c = this.env.assets.clips[n]; if (!c) return Promise.resolve(); const a = this.acts[n] ||= this.mixer.clipAction(c); a.reset(); a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce); a.clampWhenFinished = true; a.timeScale = rate; a.time = from; a.setEffectiveWeight(1); a.play();
-    if (this.cur && this.cur !== a) { if (fade) { this.cur.crossFadeTo(a, fade, false); } else this.cur.stop(); } this.cur = a; this.clip = n; this.once?.(); return loop ? Promise.resolve() : new Promise(res => { this.left = (c.duration - from) / rate; this.once = () => { this.once = null; res(); }; this.after = hold ? null : this.K.stance; });
+    if (this.cur && this.cur !== a) this.cur.stop(); this.flow.start(fade ? clamp(fade * 1.7, .14, .5) : 0); this.cur = a; this.clip = n; this.once?.(); return loop ? Promise.resolve() : new Promise(res => { this.left = (c.duration - from) / rate; this.once = () => { this.once = null; res(); }; this.after = hold ? null : this.K.stance; });
   }
   rise(d = 1) { this.root.visible = true; this.fade = this.fadeT = 1; this.form = 0; this.formT = 1; this.speed = 1 / d; }
   leave(d = .7) { this.fadeT = 0; this.speed2 = 1 / d; }
@@ -84,7 +85,7 @@ export class Spirit {
   edge(b, t) { const L = this.kind === "colossus" ? 1.75 : 1.40; this.bones.staff.localToWorld(b.set(0, .15, 0)); this.bones.staff.localToWorld(t.set(0, L, 0)); }
   swing(d, c = this.K.c[2]) { const end = this.t + d; this.env.fx.blade((b, t) => { if (this.t > end || this.dead) return false; this.edge(b, t); }, c, { gain: this.K.crust ? .55 : .9, d: d + .3, life: .24 }); }
   update(dt) {
-    if (this.dead || !this.root.visible) return; this.t = (this.t || 0) + dt; const K = this.K, fx = this.env.fx; this.doll.undo(); this.mixer.update(dt); if (this.once && (this.left -= dt) <= 0) { const f = this.once, b = this.after; f(); if (b && !this.once) this.play(b, { loop: true, fade: .3 }); }
+    if (this.dead || !this.root.visible) return; this.t = (this.t || 0) + dt; const K = this.K, fx = this.env.fx; this.doll.undo(); this.flow.undo(); this.mixer.update(dt); this.flow.apply(dt); if (this.once && (this.left -= dt) <= 0) { const f = this.once, b = this.after; f(); if (b && !this.once) this.play(b, { loop: true, fade: .3 }); }
     if (K.hem) { const h = this.bones.hips.position; this.hipY ??= h.y; h.y = this.hipY + (h.y - this.hipY) * .15; } if (K.lift != null) this.face(dt); this.bend?.(this.bones, this.t); this.doll.live(this.t, { asleep: this.shut, clip: K.hands || this.clip, grip: !!this.doll.held.length, dt, gaze: null, shout: this.roar = Math.max(0, (this.roar || 0) - dt) }); if (this.form < this.formT) this.form = Math.min(1, this.form + dt * this.speed); this.fade += clamp(this.fadeT - this.fade, -dt * (this.speed2 || 1.4), dt * 3); this.heat = Math.max(0, this.heat - dt * 1.6);
     for (const s of this.sets) { s.u.uForm.value = clamp((this.form - s.at) / (1 - .56 * (K.stages ? 1 : 0)), 0, 1); s.u.uFade.value = this.fade; s.u.uHeat.value = this.heat; }
     this.root.updateMatrixWorld(true); if (this.extra.length) this.fanOut(); if (this.fadeT === 0 && this.fade <= .02) { this.dispose(); return; }

@@ -27,6 +27,7 @@ const (
 	perEventTime = 3200 * time.Millisecond // room for the client to animate a move
 	botDelay     = 900 * time.Millisecond
 	fillAfter    = 25 * time.Second // how long a public room waits for people before bots sit down
+	soloFill     = 2 * time.Second  // the same when nobody else can come
 	roomIdle     = 15 * time.Minute
 	maxMissed    = 2 // turns a player may sleep through before a bot takes over
 )

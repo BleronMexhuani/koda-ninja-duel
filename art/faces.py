@@ -20,6 +20,7 @@ SEX = {"calm": "m", "young": "m", "worn": "m", "stern": "m", "sharp": "f", "gent
        "refined": "m", "fierce": "m", "elder": "m", "steady": "m", "fair": "f", "soft": "f", "wise": "f", "fiery": "f"}
 DARK = ("stern", "bold", "steady", "fiery")
 AW, AH = 1024, 2048
+IRIS = 57.  # its radius in the 250 pixel eye picture
 # source box in the 2048 skin photo -> place in the atlas
 SKIN = {"head": ((1294, 358, 2048, 1772), (0, 0, 754, 1414)), "chest": ((0, 40, 1567, 810), (0, 1420, 784, 1805)), "hand": ((727, 1640, 1577, 2033), (0, 1812, 510, 2048)),
         "mouth": ((1540, 1755, 1910, 2032), (764, 1040, 1014, 1227)), "socket": ((10, 738, 318, 940), (764, 1240, 1014, 1404))}
@@ -67,6 +68,9 @@ def atlas(name, r, data):
             c = c / ref
             g = c.mean(-1, keepdims=True); dark = name in DARK
             c = g ** .62 * (1 + (c / np.maximum(g, 1e-3) - 1) * .22) if dark else g + (c - g) * 1.15
+        if k == "head":  # lips keep their own colour on every skin tone
+            yy, xx = np.mgrid[0:c.shape[0], 0:c.shape[1]]; lips = smooth((1.08 - np.hypot((xx - 572) / 34, (yy - 700) / 44)) / .30)[..., None]
+            c = c * (1 - lips * (1 - np.array([.98, .70, .68] if SEX[name] == "f" else [.94, .82, .80])))
         A[d[1]:d[3], d[0]:d[2], :3] = c * .5
     eye = rgba(os.path.join(data, "eyes", "materials", "brown_eye.png"))
     for n, (bx, at) in enumerate((((16, 420, 592, 996), (764, 0)), ((420, 20, 996, 596), (764, 256)))):
@@ -75,17 +79,17 @@ def atlas(name, r, data):
         yy, xx = np.mgrid[0:250, 0:250]
         sat = (e[..., 0] - e[..., 2]) + (e[..., :3].sum(-1) < .5) * .5
         m = sat > .3; cy, cx = yy[m].mean(), xx[m].mean()
-        q = np.hypot(xx - cx, yy - cy) / 50.5  # 1 = edge of the iris
+        q = np.hypot(xx - cx, yy - cy) / IRIS  # 1 = edge of the iris
         iris = 1 - smooth((q - .94) / .10)
         a = np.arctan2(yy - cy, xx - cx); rnd = np.random.default_rng(4)
-        fib = sum(np.sin(a * f + p) * w for f, p, w in zip((37, 61, 97, 23), rnd.uniform(0, 6, 4), (.25, .2, .2, .2)))
-        g = (.55 + .30 * fib * smooth((q - .3) / .2)) * (1.25 - .75 * smooth((q - .62) / .36)) + .35 * np.exp(-((q - .48) / .08) ** 2)
-        g *= smooth((q - .30) / .07)
+        fib = sum(np.sin(a * f + p) * w for f, p, w in zip((37, 61, 97, 23), rnd.uniform(0, 6, 4), (.42, .36, .30, .30)))
+        g = np.clip(.52 + .42 * fib * smooth((q - .3) / .2), .08, 1.4) * (1.35 - .85 * smooth((q - .60) / .34)) + .38 * np.exp(-((q - .50) / .07) ** 2) * (1 + .5 * fib)
+        g *= smooth((q - .36) / .07) * (1 - .62 * smooth((q - .84) / .12))  # pupil, and the dark ring around the iris
         c = c / np.median(c[q > 1.3], 0) * .74 * (1 - .30 * smooth((q - 1.6) / .9))[..., None]
         c = c * (1 - iris[..., None]) + g[..., None] * iris[..., None]
         y, x = at[1], at[0]
         A[y:y + 250, x:x + 250, :3] = c * .5; A[y:y + 250, x:x + 250, 3] = 1 - .5 * iris
-    b = rgba(str(r["brow"]), None, (410, 234)); A[1812:2046, 600:1010] = np.dstack([np.full((234, 410, 3), .5), np.clip(b[..., 3] * 1.9, 0, 1)])
+    b = rgba(str(r["brow"]), None, (410, 234)); A[1812:2046, 600:1010] = np.dstack([np.full((234, 410, 3), .5), np.clip(b[..., 3] * 1.7, 0, 1)])
     ld = os.path.join(data, "eyelashes", "eyelashes02" if SEX[name] == "f" else "eyelashes01"); l = rgba(os.path.join(ld, next(f for f in os.listdir(ld) if f.endswith(".png"))), None, (250, 250))
     A[520:770, 764:1014] = np.dstack([np.full((250, 250, 3), .5), l[..., 3]])
     t = rgba(os.path.join(data, "teeth", "teeth_base", "teeth.png"), None, (250, 250)); A[780:1030, 764:1014, :3] = lin(t[..., :3]) * .5
@@ -109,7 +113,7 @@ def vnormals(P, F):
 
 
 def build(name, out):
-    r = np.load(os.path.join(CACHE, name + ".npz")); ref = np.load(os.path.join(CACHE, {"m": "calm", "f": "sharp"}[SEX[name]] + ".npz")); std = np.load(os.path.join(CACHE, "calm.npz"))
+    r = np.load(os.path.join(CACHE, name + ".npz")); ref = np.load(os.path.join(CACHE, "body_" + SEX[name] + ".npz")); std = np.load(os.path.join(CACHE, "body_m.npz"))
     data = os.path.dirname(os.path.dirname(os.path.dirname(str(r["skin"]))))
     W = r["wei"]; hw = W[:, IX["head"]:IX["head"] + 1]
     # one skull size, so every hairstyle and mask fits everybody
@@ -118,6 +122,8 @@ def build(name, out):
     J = np.array([0, -.005, 1.50]); off = np.array([0, (b[:, 1].max() + b[:, 1].min()) / 2 - (J[1] + ((a[:, 1].max() + a[:, 1].min()) / 2 - J[1]) * s), b[:, 2].max() - (J[2] + (a[:, 2].max() - J[2]) * s)])
     H = lambda p: J + (p - J) * s + off
     P = r["pos"] * (1 - hw) + H(r["pos"]) * hw
+    slim = {"m": .07, "f": .05}[SEX[name]] * (.35 if name in ("worn", "steady") else 1)  # the jaw runs in towards the chin
+    P[:, :1] *= 1 - slim * smooth((1.600 - P[:, 2:3]) / .060) * smooth((P[:, 2:3] - 1.455) / .05)
     t = smooth((r["pos"][:, 2:3] - 1.40) / .06) * (1 - W[:, [IX[x + q] for q in "LR" for x in ["arm", "fore", "hand"] + DIGITS]].sum(1, keepdims=True))
     P = ref["pos"] * (1 - t) + P * t
     F, UV = r["faces"], r["uv"]
@@ -138,9 +144,11 @@ def build(name, out):
         print("  faces without skin:", ((zone >= 0) & (reg < 0)).sum())
     zone[reg < 0] = -1
     co, no, wt, mor = [P], [N], [W], {k: [r[k] * (1 + (s - 1) * hw)] for k in ("blink", "shout")}
+    lid = H(r["lash_pos"]); near = np.nonzero((P[:, 2] > 1.58) & (P[:, 2] < 1.65) & (P[:, 1] < -.05))[0]  # the dark line where the lashes grow
+    edge = np.min(np.linalg.norm(P[near][:, None] - lid[None], axis=2), 1); lash = np.ones(len(P)); lash[near] = 1 - (.62 if SEX[name] == "f" else .42) * np.exp(-(edge / .0022) ** 2)
     items = []  # (zone, slot, face vertices, uv, vertex shade)
     down = smooth((-N[:, 2] - .1) / .7) * smooth((1.56 - P[:, 2]) / .05) * smooth((P[:, 2] - 1.40) / .04)
-    shade = 1 - .42 * down
+    shade = (1 - .42 * down) * lash
     for z in range(7):
         for i in np.nonzero(zone == z)[0]:
             k = names[reg[i]]
@@ -166,7 +174,7 @@ def build(name, out):
                 U = place(u, 1024, (16, 420, 592, 996), (764, 0, 1014, 250)) if u[:, 0].mean() + (1 - u[:, 1].mean()) * -1 < 0 else place(u, 1024, (420, 20, 996, 596), (764, 256, 1014, 506))
                 d = n[g]; c = np.repeat((1 - .55 * smooth((d[:, 2] - .05) / .55) - .25 * smooth((np.abs(d[:, 0]) - .35) / .4))[:, None], 3, 1); sl = "E"
             elif kind == "teeth":
-                U = place(u, 2048, (0, 0, 2048, 2048), (764, 780, 1014, 1030)); c = c * .8; sl = "W"
+                U = place(u, 2048, (0, 0, 2048, 2048), (764, 780, 1014, 1030)); c = c * .36; sl = "W"
             elif kind == "brow":
                 U = place(u, 512, (0, 0, 512, 512), (600, 1812, 1010, 2046)); c = c * .42 * [1, .93, .86]; sl = "H"
             else:
@@ -188,7 +196,7 @@ def build(name, out):
     top = [sorted(((w[i], i) for i in np.nonzero(w > .004)[0]), reverse=True)[:4] for w in wt]
     jn = {n: [round(float(v), 5) for v in (p[0], p[2], -p[1])] for n, p in zip(ref["joint_names"], ref["joints"])}
     size = write(os.path.join(out, "face_%s.bin" % name), [dict(name="face_" + name, co=co, no=no, wt=top, out=verts, idx=idx, uv=np.array(uvs), morph=mor)], dict(zones=zones, sex=SEX[name], joints=jn, tex=1))
-    im = atlas(name, r, data); im.save(os.path.join(out, "face_%s.webp" % name), quality=86, alpha_quality=90, method=6)
+    im = atlas(name, r, data); im.save(os.path.join(out, "face_%s.webp" % name), quality=92, alpha_quality=94, method=6)
     im.resize((AW // 2, AH // 2), Image.LANCZOS).save(os.path.join(out, "lite", "face_%s.webp" % name), quality=84, alpha_quality=90, method=6)
     print("FACE", name, len(verts), "vertices", len(idx) // 3, "triangles", size // 1024, "KB, texture", os.path.getsize(os.path.join(out, "face_%s.webp" % name)) // 1024, "KB, skull x%.3f" % s, {k: v[1] // 3 for k, v in zones.items()})
 
@@ -202,7 +210,7 @@ def curve(pts, n=60):
 class Skin:
     """Finds the place in the atlas for a point on the front of the face (x to the left, z up, metres)."""
     def __init__(self):
-        r = np.load(os.path.join(CACHE, "calm.npz")); std = r["pos"]; W = r["wei"][:, IX["head"]]; F, UV = r["faces"], r["uv"]; px = UV.mean(1) * [2048, -2048] + [0, 2048]; x0, y0, x1, y1 = SKIN["head"][0]
+        r = np.load(os.path.join(CACHE, "body_m.npz")); std = r["pos"]; W = r["wei"][:, IX["head"]]; F, UV = r["faces"], r["uv"]; px = UV.mean(1) * [2048, -2048] + [0, 2048]; x0, y0, x1, y1 = SKIN["head"][0]
         c = std[F].mean(1); n = np.cross(std[F[:, 2]] - std[F[:, 0]], std[F[:, 3]] - std[F[:, 1]]); ok = (px[:, 0] > x0) & (px[:, 0] < x1) & (px[:, 1] > y0) & (px[:, 1] < y1) & (c[:, 1] < .02) & (n[:, 1] < 0) & (W[F].mean(1) > .5)
         F, UV = F[ok], place(UV[ok], 2048, *SKIN["head"]) * [AW, -AH] + [0, AH]; self.T = np.concatenate([std[F[:, [0, 1, 2]]], std[F[:, [0, 2, 3]]]]); self.U = np.concatenate([UV[:, [0, 1, 2]], UV[:, [0, 2, 3]]])
 
@@ -275,14 +283,14 @@ def marks(out):
             a = a.filter(ImageFilter.GaussianBlur(.5))
         Image.merge("RGBA", (Image.new("L", a.size, 255),) * 3 + (a,)).save(os.path.join(out, "mark_%s.webp" % k), quality=60, alpha_quality=88, method=6)
         print("MARK", k, a.size, os.path.getsize(os.path.join(out, "mark_%s.webp" % k)) // 1024, "KB", round(float(np.asarray(a).mean()), 2))
-    data = os.path.dirname(os.path.dirname(os.path.dirname(str(np.load(os.path.join(CACHE, "calm.npz"))["skin"])))); eye = rgba(os.path.join(data, "eyes", "materials", "brown_eye.png")); C = []
+    data = os.path.dirname(os.path.dirname(os.path.dirname(str(np.load(os.path.join(CACHE, "body_m.npz"))["skin"])))); eye = rgba(os.path.join(data, "eyes", "materials", "brown_eye.png")); C = []
     for bx in ((16, 420, 592, 996), (420, 20, 996, 596)):
         e = np.asarray(Image.fromarray((eye[bx[1]:bx[3], bx[0]:bx[2]] * 255).astype(np.uint8)).resize((250, 250), Image.LANCZOS), float) / 255; m = (e[..., 0] - e[..., 2]) + (e[..., :3].sum(-1) < .5) * .5 > .3; yy, xx = np.mgrid[0:250, 0:250]; C.append((yy[m].mean(), xx[m].mean()))
-    S = 4; yy, xx = np.mgrid[0:250 * S, 0:250 * S] / S; cl = lambda d: np.clip(d * 50.5 * 1.2 + .5, 0, 1)
+    S = 4; yy, xx = np.mgrid[0:250 * S, 0:250 * S] / S; cl = lambda d: np.clip(d * IRIS * 1.2 + .5, 0, 1)
     def paint(name, dark, fill=.62):
         O = np.zeros((506, 250, 4))
         for (cy, cx), top in zip(C, (0, 256)):
-            q, a = np.hypot(xx - cx, yy - cy) / 50.5, np.arctan2(xx - cx, cy - yy); base = cl(.40 - q) * (fill > 0); d = np.clip(dark(q, a, (xx - cx) / 50.5, (yy - cy) / 50.5), 0, 1) * cl(.93 - q); al = np.maximum(base, d); g = fill * .5 * (1 - .4 * q) * (1 - d) + .004 * d
+            q, a = np.hypot(xx - cx, yy - cy) / IRIS, np.arctan2(xx - cx, cy - yy); base = cl(.40 - q) * (fill > 0); d = np.clip(dark(q, a, (xx - cx) / IRIS, (yy - cy) / IRIS), 0, 1) * cl(.93 - q); al = np.maximum(base, d); g = fill * .5 * (1 - .4 * q) * (1 - d) + .004 * d
             t = np.dstack([np.where(al > 0, g, 0)] * 3 + [al]).reshape(250, S, 250, S, 4).mean((1, 3)); t[..., :3] = enc(np.clip(t[..., :3], 0, 1)); O[top:top + 250] = t
         Image.fromarray((O * 255 + .5).astype(np.uint8), "RGBA").save(os.path.join(out, "iris_%s.webp" % name), quality=88, alpha_quality=95, method=6); print("IRIS", name, os.path.getsize(os.path.join(out, "iris_%s.webp" % name)) // 1024, "KB")
     paint("slit", lambda q, a, x, y: cl(.13 * np.sqrt(np.clip(1 - (y / .84) ** 2, 0, 1)) - np.abs(x)))

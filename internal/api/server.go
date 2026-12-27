@@ -18,11 +18,12 @@ import (
 type Config struct {
 	SecureCookies bool // set the Secure flag on cookies (use behind HTTPS)
 	TrustProxy    bool // read client IPs from X-Forwarded-For
+	Solo          bool // one player on their own computer: no passwords, no waiting for other people
 }
 
 // Server holds dependencies for the handlers.
 type Server struct {
-	st      *store.Store
+	st      Data
 	cfg     Config
 	log     *slog.Logger
 	authLim *limiter
@@ -35,15 +36,18 @@ type ctxKey int
 const playerKey ctxKey = 1
 
 // New builds the router. static serves the web client.
-func New(st *store.Store, cfg Config, static fs.FS, log *slog.Logger) *Server {
+func New(st Data, cfg Config, static fs.FS, log *slog.Logger) *Server {
 	s := &Server{st: st, cfg: cfg, log: log, authLim: newLimiter(10, 10), mux: http.NewServeMux()}
 	s.arena = newArena(st.SettleDuel, log)
+	if cfg.Solo {
+		s.arena.fill = soloFill
+	}
 	m := s.mux
 
 	m.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-		if err := st.DB.PingContext(ctx); err != nil {
+		if err := st.Ping(ctx); err != nil {
 			writeErr(w, http.StatusServiceUnavailable, "database unavailable")
 			return
 		}
@@ -83,12 +87,21 @@ func New(st *store.Store, cfg Config, static fs.FS, log *slog.Logger) *Server {
 // Close ends live connections so the HTTP server can shut down cleanly.
 func (s *Server) Close() { s.arena.close() }
 
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+// secure sets the headers every answer carries.
+func secure(w http.ResponseWriter) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("X-Frame-Options", "DENY")
 	// 'unsafe-eval' lets the strategy script tab run the player's own code in their own browser.
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' blob:")
+}
+
+func secured(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { secure(w); next.ServeHTTP(w, r) })
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	secure(w)
 	if strings.HasPrefix(r.URL.Path, "/api/") {
 		w.Header().Set("Cache-Control", "no-store")
 		// Every state-changing request must be JSON. Browsers can't send that
@@ -123,11 +136,19 @@ func (s *Server) auth(next func(http.ResponseWriter, *http.Request, *store.Playe
 	return func(w http.ResponseWriter, r *http.Request) {
 		c, err := r.Cookie(cookieName)
 		if err != nil || c.Value == "" {
+			if p := s.lastPlayer(w, r); p != nil {
+				next(w, r, p)
+				return
+			}
 			writeErr(w, http.StatusUnauthorized, "log in first")
 			return
 		}
 		p, err := s.st.PlayerBySession(r.Context(), tokenHash(c.Value))
 		if errors.Is(err, store.ErrNotFound) {
+			if p := s.lastPlayer(w, r); p != nil {
+				next(w, r, p)
+				return
+			}
 			s.setSessionCookie(w, "", -1)
 			writeErr(w, http.StatusUnauthorized, "your session expired, log in again")
 			return
@@ -138,6 +159,22 @@ func (s *Server) auth(next func(http.ResponseWriter, *http.Request, *store.Playe
 		}
 		next(w, r, p)
 	}
+}
+
+// lastPlayer picks up whoever played last when the game runs on one player's own
+// computer, so a cleared browser never costs them their fighter.
+func (s *Server) lastPlayer(w http.ResponseWriter, r *http.Request) *store.Player {
+	last, ok := s.st.(interface {
+		LastPlayer(context.Context) (*store.Player, error)
+	})
+	if !s.cfg.Solo || !ok {
+		return nil
+	}
+	p, err := last.LastPlayer(r.Context())
+	if err != nil || s.openSession(w, r, p) != nil {
+		return nil
+	}
+	return p
 }
 
 func (s *Server) limited(next http.HandlerFunc) http.HandlerFunc {
