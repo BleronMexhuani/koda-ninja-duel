@@ -77,7 +77,7 @@ func TestContract(t *testing.T) {
 		t.Fatal("gems come once a day")
 	}
 	p.Roll(testDay.Add(24 * time.Hour))
-	if p.Enter(m, false) != ErrContract {
+	if p.Enter(m, false) != ErrOldContract {
 		t.Fatal("yesterday's paper is worth nothing")
 	}
 	next, _ := MissionByID(ContractFor(p.Day, 12))

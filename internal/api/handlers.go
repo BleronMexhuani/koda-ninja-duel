@@ -423,6 +423,11 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		s.internal(w, err)
 		return
 	}
+	allies, err := s.allyState(ctx, p, at)
+	if err != nil {
+		s.internal(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"player": p, "techniques": techs, "missions": missions, "activeBattle": active, "inRoom": s.arena.has(p.ID), "solo": s.cfg.Solo,
 		"wardrobe": wardrobe, "legends": game.Legends, "goals": goals, "daily": daily,
@@ -433,7 +438,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		"paths": map[string]any{"points": game.PointsFor(p.Level), "split": rec.Paths, "list": game.PathList, "mastery": game.Mastery, "duel": game.DuelPoints},
 		"body":  map[string]any{"points": game.PointsFor(p.Level), "split": rec.Attrs, "list": game.AttrList, "presets": game.Presets, "most": game.AttrMost, "duel": game.DuelPoints},
 		"pouch": map[string]any{"size": game.PouchSize, "list": game.PouchList, "packed": rec.Carried()},
-		"pets":  game.Pets, "treasury": s.treasury(p, rec),
+		"allies": allies, "pets": game.Pets, "treasury": s.treasury(p, rec),
 		"natures": s.natures(rec), "exams": s.exams(at), "grade": rec.Grade(), "forms": game.Forms, "formRank": game.FormRank, "awakenings": game.Awakenings, "awakenRank": game.AwakenRank,
 		"stats": rec.Stats, "conditions": game.Conditions, "allTechniques": game.Techniques,
 		"maxSlots": game.MaxSlots, "maxRank": game.MaxRank,
@@ -645,6 +650,11 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 		writeJSON(w, http.StatusOK, map[string]any{"battle": battleView{old.ID, m.Name, &old.State}, "events": []game.Event{}})
 		return
 	}
+	allies, err := s.allies(ctx, p, at)
+	if err != nil {
+		s.internal(w, err)
+		return
+	}
 	var b *game.Battle
 	var refused error
 	id, err := s.st.StartBattle(ctx, p.ID, func(rec *game.Progress) (*game.State, error) {
@@ -656,7 +666,11 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 			case "exam":
 				hero.HP = rec.Exam.HP
 			}
-			b, refused = game.NewBattle(m, hero, newRNG())
+			if b, refused = game.NewBattle(m, hero, newRNG()); refused == nil && rec.Calls < game.CallsPerDay {
+				if a := standby(allies, rec.Ally); m.Welcomes(a.ID) {
+					b.S.Ally = a
+				}
+			}
 		}
 		if refused != nil {
 			return nil, refused
@@ -698,7 +712,7 @@ func (s *Server) turn(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	s.advance(w, r, p, func(b *game.Battle) error {
+	s.advance(w, r, p, func(b *game.Battle, _ *game.Progress) error {
 		if body.At != nil && *body.At != b.S.Moves {
 			return errMoved
 		}
@@ -707,12 +721,12 @@ func (s *Server) turn(w http.ResponseWriter, r *http.Request, p *store.Player) {
 }
 
 func (s *Server) forfeit(w http.ResponseWriter, r *http.Request, p *store.Player) {
-	s.advance(w, r, p, func(b *game.Battle) error { b.Forfeit(); return nil })
+	s.advance(w, r, p, func(b *game.Battle, _ *game.Progress) error { b.Forfeit(); return nil })
 }
 
 // advance loads the battle, applies fn, settles rewards if it ended, and
 // returns the events for the client to animate.
-func (s *Server) advance(w http.ResponseWriter, r *http.Request, p *store.Player, fn func(*game.Battle) error) {
+func (s *Server) advance(w http.ResponseWriter, r *http.Request, p *store.Player, fn func(*game.Battle, *game.Progress) error) (ok bool) {
 	var (
 		events  []game.Event
 		reward  *game.Reward
@@ -723,11 +737,11 @@ func (s *Server) advance(w http.ResponseWriter, r *http.Request, p *store.Player
 	id := r.PathValue("id")
 	if !uuidRe.MatchString(id) {
 		writeErr(w, http.StatusNotFound, "that battle is not running")
-		return
+		return false
 	}
 	err := s.st.WithBattle(r.Context(), p.ID, id, func(row *store.BattleRow, rec *game.Progress, firstClear bool, xpBefore int) (*store.Settlement, error) {
 		b := game.Load(&row.State, newRNG())
-		if err := fn(b); err != nil {
+		if err := fn(b, rec); err != nil {
 			moveErr = err
 			return nil, err
 		}
@@ -747,13 +761,13 @@ func (s *Server) advance(w http.ResponseWriter, r *http.Request, p *store.Player
 	switch {
 	case moveErr != nil:
 		writeErr(w, http.StatusConflict, moveErr.Error())
-		return
+		return false
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "that battle is not running")
-		return
+		return false
 	case err != nil:
 		s.internal(w, err)
-		return
+		return false
 	}
 	resp := map[string]any{"battle": battleView{id, name, state}, "events": events}
 	if reward != nil {
@@ -763,6 +777,7 @@ func (s *Server) advance(w http.ResponseWriter, r *http.Request, p *store.Player
 		}
 	}
 	writeJSON(w, http.StatusOK, resp)
+	return true
 }
 
 func (s *Server) leaderboard(w http.ResponseWriter, r *http.Request, p *store.Player) {

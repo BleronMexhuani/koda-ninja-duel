@@ -86,7 +86,18 @@ function fightTab() {
   if (S.room && S.room.state === "lobby") return [...out, lobby()];
   if (me.activeBattle) { const n = el("div", "note-bar", el("div", "grow", el("b", "", `You are still fighting ${me.activeBattle.enemy}.`))); n.append(btn("primary", "Resume", on.resume), btn("soft", "Give up", async e => deal(e.currentTarget, () => api("POST", `/api/battles/${me.activeBattle.id}/forfeit`), () => "You gave up that fight."))); out.push(n); }
   out.push(stick(segment([["duels", "Duels"], ["story", "Story"], ["contract", "Contract"], ["tower", "Tower"], ["hunts", "Hunts"], ["exams", "Exams"]], V.fight, id => { V.fight = id; toTabs(); render(); })));
-  return out.concat({ duels, story, contract, tower, hunts, exams: examsTab }[V.fight]());
+  if (["story", "contract", "hunts"].includes(V.fight)) out.push(allies()); return out.concat({ duels, story, contract, tower, hunts, exams: examsTab }[V.fight]());
+}
+// Who comes along: one of the people of the story, or a friend's fighter
+const allyPic = a => { const p = el("span", "ally-pic", img(a.friend ? `img/t/${a.move}.webp` : `img/e/${a.id}.webp`)); return p; };
+function allies() {
+  const A = S.me.allies, a = A.list.find(x => x.id === A.chosen), box = el("article", "ally-bar"), head = el("div", "ally-now", allyPic(a), el("div", "grow", el("b", "", a.name, " stands by"), el("span", "dim", A.left ? `Comes once a fight with ${tech(a.move).name}. ${plural(A.left, "call")} left today.` : "No calls left today. They come again tomorrow.")), btn("soft", V.ally ? "Done" : "Change", () => { V.ally = !V.ally; render(); })); box.append(head); if (!V.ally) return box;
+  const pick = (x, b) => deal(b, () => api("PUT", "/api/ally", { id: x.id }), () => `${x.name} stands by.`);
+  const row = x => { const b = btn("ally" + (x.id === a.id ? " on" : ""), null, () => x.id !== a.id && pick(x, b)); b.disabled = !!x.need; b.append(allyPic(x), el("span", "grow", x.friend ? named(x.name, x) : el("b", "", x.name), el("span", "dim", x.need ? `Win "${x.need}" first` : (x.level ? `Level ${x.level}, ` : "") + tech(x.move).name))); if (!x.friend) return b; const o = btn("icon", "×", e => deal(e.currentTarget, () => api("DELETE", `/api/friends/${encodeURIComponent(x.name)}`), () => `${x.name} is off your list.`)); o.setAttribute("aria-label", `Take ${x.name} off the list`); return el("div", "ally-row", b, o); };
+  const mates = A.list.filter(x => x.friend); box.append(el("h4", "", "People of the story"), el("div", "ally-list", ...A.list.filter(x => !x.friend).map(row)));
+  if (!S.me.solo) { const f = el("form", "join"), i = el("input"), go = el("button", "soft", "Add"); i.placeholder = "Name of a player"; i.maxLength = 20; i.autocomplete = "off"; i.className = "link"; i.setAttribute("aria-label", "Name of a player"); f.append(i, go); f.addEventListener("submit", e => { e.preventDefault(); const n = i.value.trim(); if (n) deal(go, () => api("POST", "/api/friends", { name: n }), () => `${n} is on your list.`); });
+    box.append(el("h4", "", "Your friends' fighters"), mates.length ? el("div", "ally-list", ...mates.map(row)) : el("p", "dim", "Nobody yet. Add a player, and their fighter can help you with its strongest attack."), f, el("p", "dim", `When others call your fighter, you earn ${A.pay} ryo each time, up to ${A.payMost} a day.` + (A.lent ? ` Today: ${plural(A.lent, "call")}, ${Math.min(A.payMost, A.lent * A.pay)} ryo.` : ""))); }
+  return box;
 }
 // The story by chapters: the one you are in is open, the others fold away
 function story() {

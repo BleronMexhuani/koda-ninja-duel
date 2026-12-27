@@ -75,12 +75,12 @@ const energyWord = (f, t) => (t.id === WAIT ? "Next sooner" : f?.pouch && t.id i
 function buildMoves() {
   const y0 = you();
   const ms = myMoves(), jutsu = ms.length - plainMoves().length; $("moves").style.setProperty("--n", Math.max(4, jutsu)); const made = ms.map((m, i) => { const t = tech(m.id, m.form, m.awake), b = btn("mv", null, () => { if (performance.now() - heldAt < 700) return; choose(m.id); }), g = el("span", "glyph", GLYPH[t.element]); b.dataset.id = m.id; b.dataset.e = t.element; b.append(img(`img/t/${m.id === WAIT ? "smoke" : m.id}.webp`), g, el("span", "key", String(i + 1)), el("b", "", formName(t, m.form) + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "en", energyWord(y0, t)), el("span", "hint"), el("span", "cd")); b.firstChild.loading = "eager"; const w = b; hold(w, () => moveTip(m)); b.classList.toggle("plain", i >= jutsu); if (m.word) b.querySelector(":scope > b").textContent = m.word; return b; });
-  $("moves").replaceChildren(...made.slice(0, jutsu)); $("basics").replaceChildren(...made.slice(jutsu));
+  $("moves").replaceChildren(...made.slice(0, jutsu)); $("basics").replaceChildren(...made.slice(jutsu)); if (S.fight.ally) $("basics").append(allyBtn(S.fight.ally));
   renderMoves(); requestAnimationFrame(layout);
 }
 function renderMoves() {
   const y = you(); if (!y) return; const f = Engine.bySide(target); $("moves").classList.toggle("off", !open);
-  $("basics").classList.toggle("off", !open); for (const b of [...$("moves").children, ...$("basics").children]) { const t = as(y, b.dataset.id), why = whyNot(y, t.id), h = b.querySelector(".hint"), c = f && comboFor(t, f.status), k = f && t.hits ? edge(t.element, f.stance) : 0; b.disabled = !!why; b.setAttribute("aria-disabled", !open || !!why); b.querySelector(".cd").textContent = y.cooldowns[t.id] > 0 ? y.cooldowns[t.id] : ""; const seen = t.hits && stale(y, t) < 1; h.textContent = seen ? "Seen" : c || (k > 0 ? "Strong" : k < 0 ? "Weak" : ""); h.hidden = !h.textContent; h.className = "hint" + (seen || !c && k < 0 ? " weak" : ""); const en = b.querySelector(".en"), cost = costOf(y, t); en.textContent = cost > t.cost ? `${cost} energy` : energyWord(y, t); en.classList.toggle("up", cost > t.cost); }
+  $("basics").classList.toggle("off", !open); for (const b of [...$("moves").children, ...$("basics").children]) { if (b.id === "callAlly") { b.disabled = S.fight.ally.used; continue; } const t = as(y, b.dataset.id), why = whyNot(y, t.id), h = b.querySelector(".hint"), c = f && comboFor(t, f.status), k = f && t.hits ? edge(t.element, f.stance) : 0; b.disabled = !!why; b.setAttribute("aria-disabled", !open || !!why); b.querySelector(".cd").textContent = y.cooldowns[t.id] > 0 ? y.cooldowns[t.id] : ""; const seen = t.hits && stale(y, t) < 1; h.textContent = seen ? "Seen" : c || (k > 0 ? "Strong" : k < 0 ? "Weak" : ""); h.hidden = !h.textContent; h.className = "hint" + (seen || !c && k < 0 ? " weak" : ""); const en = b.querySelector(".en"), cost = costOf(y, t); en.textContent = cost > t.cost ? `${cost} energy` : energyWord(y, t); en.classList.toggle("up", cost > t.cost); }
 }
 export function layout() { if (!inBattle()) return; const d = $("deck").offsetHeight, h = document.querySelector(".hud").offsetHeight; document.documentElement.style.setProperty("--deck", d + "px"); const tall = innerHeight > innerWidth; Engine.setInset({ top: tall ? h : h * .5, bottom: tall ? d : d * .72 }); }
 addEventListener("resize", () => requestAnimationFrame(layout));
@@ -94,7 +94,7 @@ function threat(F) {
 }
 // Who acts next, worked out the way the server lets the gauges run
 function order() {
-  const box = $("order"), F = Engine.fighters.filter(f => f.hp > 0), me = you(); if (!me || F.length < 2 || S.fight.over) { box.replaceChildren(); box.dataset.sig = ""; return; }
+  const box = $("order"), F = Engine.fighters.filter(f => f.hp > 0 && !f.guest), me = you(); if (!me || F.length < 2 || S.fight.over) { box.replaceChildren(); box.dataset.sig = ""; return; }
   const g = F.map(f => f.gauge || 0), now = open ? F.indexOf(me) : F.reduce((b, f, i) => ((f.gauge || 0) < g[b] ? i : b), 0), out = [now]; g[now] = 0; let last = now;
   while (out.length < 6) { let n = -1, best = 1e9; for (let k = 1; k <= F.length; k++) { const i = (last + k) % F.length, t = (1000 - g[i]) / (F[i].speed || 1); if (t < best - 1e-6) { best = t; n = i; } } F.forEach((f, i) => { g[i] = Math.min(1000, g[i] + best * (f.speed || 1)); }); g[n] = 0; last = n; out.push(n); }
   const sig = out.map(i => F[i].side).join(); if (box.dataset.sig === sig) return; box.dataset.sig = sig;
@@ -114,15 +114,20 @@ function openTurn() {
   ask(); if (S.fight.kind === "mission") coach.turn(you(), id => myMoves().some(m => m.id === id) && canUse(you(), id));
 }
 async function choose(id) {
-  const y = you(), f = S.fight; if (!open || busy || !y || !canUse(y, id)) return; busy = true; const tally = f.tally ||= {}; tally[id] = (tally[id] || 0) + 1; closeTurn(); Engine.sfx("click"); let again = false;
+  const y = you(), f = S.fight; if (!open || busy || !y || (id ? !canUse(y, id) : !f.ally || f.ally.used)) return; busy = true; if (id) { const tally = f.tally ||= {}; tally[id] = (tally[id] || 0) + 1; } closeTurn(); Engine.sfx("click"); let again = false;
   try {
     if (f.kind === "duel") { await api("POST", "/api/arena/move", { move: id, target: target || "" }); return; }
-    const d = await api("POST", `/api/battles/${f.id}/turn`, { move: id, at: f.moves }); f.moves = d.battle.state.moves; await Engine.playEvents(d.events); if (f !== S.fight) return; $("turnNo").textContent = `Turn ${d.battle.state.turn}`;
+    const d = await api("POST", `/api/battles/${f.id}/${id ? "turn" : "ally"}`, { move: id || undefined, at: f.moves }); if (!id) { f.ally = d.battle.state.ally; const b = $("callAlly"); if (b) b.querySelector(".en").textContent = "Has helped"; } f.moves = d.battle.state.moves; await Engine.playEvents(d.events); if (f !== S.fight) return; $("turnNo").textContent = `Turn ${d.battle.state.turn}`;
     if (d.reward) finish(d.reward); else again = true;
   } catch (e) { if (f !== S.fight) return; if (f.kind === "mission" && (!e.status || e.status === 404 || e.status === 409)) { if (await catchUp(f, e)) return; } again = f.kind === "mission" || S.room?.duel?.active === f.you; if (again) { busy = false; openTurn(); again = false; } say(e.message, "err"); }
   finally { busy = false; if (again && f === S.fight) openTurn(); }
 }
 
+// Somebody who stands by: comes once, and the turn is still yours
+function allyBtn(a) {
+  const t = tech(a.move), b = btn("mv plain call", null, () => { if (performance.now() - heldAt < 700) return; choose(null); }); b.id = "callAlly"; b.append(img(`img/t/${a.move}.webp`), el("span", "key", "C"), el("b", "", a.name), el("span", "en", a.used ? "Has helped" : "Once, free")); b.firstChild.loading = "eager";
+  hold(b, () => { const ul = el("ul", "facts"); for (const [k, text] of facts(t, 1)) if (k !== "dmg") ul.append(el("li", k, text)); return el("div", "guide", el("h3", "", `Call ${a.name}`), el("p", "", `Jumps in with ${t.name}, at 70% strength.`), ul, el("p", "dim", "Once a fight, and it doesn't take your turn. Use it when your opponent is open.")); }); return b;
+}
 // The answer to a move got lost, or the fight went on somewhere else: ask the server how it stands
 async function catchUp(f, e) {
   for (let i = 0; i < 6; i++) {
@@ -179,7 +184,7 @@ const placeOf = m => { const id = m.split(":"); return id[0] === "tower" ? ["dus
 function enterFight(f, list, o) { S.fight = f; $("log").replaceChildren(); $("endcard").hidden = true; drawers(); open = false; coach.hush(); show("battle"); say("Get ready"); Engine.preload(list.flatMap(x => (x.moves || []).map(m => m.id))); const p = Engine.setup(list, o); buildHud(); buildMoves(); layout(); return p; }
 function enterMission(b) {
   const st = b.state, first = st.missionId === "lesson" && !S.me.missions.find(m => m.id === "lesson")?.clears; if (first) coach.begin(); else coach.end(); target = "e"; $("autoBtn").hidden = false; $("clock").textContent = ""; $("turnNo").textContent = `Turn ${st.turn}`;
-  return enterFight({ kind: "mission", you: "p", id: b.id, missionId: st.missionId, moves: st.moves, first, over: false }, [{ ...st.p, name: S.me.player.username, look: st.p.look || S.me.player.look }, st.e], { team: "p", theme: placeOf(st.missionId) });
+  Engine.expect(st.ally); return enterFight({ kind: "mission", you: "p", id: b.id, ally: st.ally, missionId: st.missionId, moves: st.moves, first, over: false }, [{ ...st.p, name: S.me.player.username, look: st.p.look || S.me.player.look }, st.e], { team: "p", theme: placeOf(st.missionId) });
 }
 export async function startMission(m, b) {
   if (busy) return; if (S.room) { toast("You are waiting for a duel. Leave the room first.", true); return; } busy = true; if (b) b.disabled = true; let mineF = null, again = false;
@@ -234,7 +239,7 @@ function drawers(which) { for (const [b, d] of [["logBtn", "logDrawer"], ["autoB
 $("logBtn").addEventListener("click", () => drawers("logDrawer")); $("autoBtn").addEventListener("click", () => drawers("autoDrawer"));
 document.addEventListener("keydown", e => {
   if (!S.fight || S.fight.over || !inBattle() || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("textarea,input")) return; const m = myMoves()["123456789".indexOf(e.key)];
-  if (m) { choose(m.id); e.preventDefault(); } else if (e.key.toLowerCase() === "t" && open && foes().length > 1) { const F = foes(); setTarget(F[(F.findIndex(f => f.side === target) + 1) % F.length].side); e.preventDefault(); }
+  if (e.key.toLowerCase() === "c" && S.fight.ally) { choose(null); return; } if (m) { choose(m.id); e.preventDefault(); } else if (e.key.toLowerCase() === "t" && open && foes().length > 1) { const F = foes(); setTarget(F[(F.findIndex(f => f.side === target) + 1) % F.length].side); e.preventDefault(); }
 });
 
 /* ---------- autoplay script for missions ---------- */

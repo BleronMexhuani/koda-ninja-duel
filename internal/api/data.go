@@ -49,6 +49,11 @@ type Data interface {
 	WithBattle(ctx context.Context, playerID int64, battleID string,
 		fn func(b *store.BattleRow, rec *game.Progress, firstClear bool, xpBefore int) (*store.Settlement, error)) error
 	SettleDuel(ctx context.Context, mode, winner string, ranked bool, turns int, seats []store.DuelSeat) error
+	Friends(ctx context.Context, playerID int64) ([]store.Friend, error)
+	Befriend(ctx context.Context, playerID int64, name string) error
+	Unfriend(ctx context.Context, playerID int64, name string) error
+	Standby(ctx context.Context, playerID int64, ally string) error
+	Thank(ctx context.Context, name, caller string) error
 	Leaderboard(ctx context.Context, limit int) ([]store.LeaderRow, error)
 }
 

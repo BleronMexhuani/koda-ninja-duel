@@ -16,6 +16,7 @@ type State struct {
 	E         Fighter `json:"e"`
 	Clock     float64 `json:"clock,omitempty"` // time since the last full round
 	Moves     int     `json:"moves"`           // how many the player has made
+	Ally      *Ally   `json:"ally,omitempty"`  // who can be called, see allies.go
 }
 
 // Battle wraps a state with a random source and an event log for one request.

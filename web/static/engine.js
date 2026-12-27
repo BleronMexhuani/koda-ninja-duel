@@ -541,6 +541,7 @@ async function playEvent(ev) {
     if (ev.kindled) { a.status.kindled = 1; floater(a, label("kindled").name, "note good"); fx.burst(a.chest(), "fire", .5); } if (ev.rewound) floater(a, "Cooldowns turned back", "note good");
     if (ev.bleed) { a.hp = Math.max(0, a.hp - ev.bleed); floater(a, ev.bleed, "blood", "Bleed"); a.flash = .7; fx.spray(a.chest(), 14, { kind: 0, solid: true, c: "#8f0d12", s0: 1, s1: 3, size: .08, life: .6, grav: 9, floor: true, gain: 1 }); hooks.hud(); }
     letterbox(false); G.dimT = 0; G.warp = 0; G.paper = 0; if (World.state.name !== was) World.setTheme(was); if (a.pos.distanceTo(a.home) > .05 && a.hp > 0) a.pos.copy(a.home); a.faceHome(); if (!a.once) a.idle(); wide();
+  } else if (ev.kind === "ally") { await visit(ev);
   } else if (ev.kind === "pet") {
     const a = bySide(ev.actor), p = a.pet, hits = (ev.hits || []).map(h => ({ ...h })), heals = (ev.heals || []).map(h => ({ ...h })), d = bySide(hits[0]?.target || ev.target) || nearestFoe(a), m = { a, ev, d };
     let helped = false; const help = () => { if (helped) return; helped = true; heals.forEach(applyHeal); for (const b of ev.buffs || []) { a.status[b.id] = b.turns; floater(a, label(b.id).name, "note good"); } if (!a.busy && !a.once && a.hp > 0) a.idle(); if (ev.gain) floater(a, `+${ev.gain} energy`, "note blue"); if (ev.washed) { a.status[ev.washed] = 0; floater(a, `${label(ev.washed).name} washed off`, "note good"); } hooks.hud(); };
@@ -556,6 +557,17 @@ async function playEvent(ev) {
     await wait(.5); if (w) closeup(w, { cut: false, dist: 3.0, h: 1.0 }); await wait(1.0); return;
   }
   applySnap(ev);
+}
+// Somebody who was called jumps in, does one thing and is gone in a puff of smoke
+let guest = null;
+async function visit(ev) {
+  const me = fighters.find(f => f.team === myTeam), foe = bySide(ev.target) || nearestFoe(me); if (!guest) return; const dir = me.dir, s = spread(), at = v3(me.home.x - dir * .25 * s, 0, 1.75);
+  const f = new Fighter({ side: "ally", team: me.team, kind: guest.id, name: guest.name, look: { ...guest.look, pet: "" }, hp: 200, maxHp: 200, energy: 100, status: {}, moves: [{ id: ev.move, rank: 1 }] }, at, dir), puff = () => { fx.puff(v3(f.pos.x, .7, f.pos.z), 26, ["#e8e4da", "#b9b4aa", "#8f8a80"], 1.1); fx.shock(v3(f.pos.x, .04, f.pos.z), "#ffe7a8", 1.6, false); sfx("smoke"); };
+  f.guest = true; const up = f.ready; f.root.visible = false; await up; f.root.visible = false; fighters.push(f);
+  try {
+    f.faceHome(); f.yaw = f.yawT; hooks.log(`${f.name} jumps in.`, "p"); shot(v3(at.x + dir * 2.3, 1.25, at.z + 2.5), v3(at.x, 1.0, at.z), { cut: true, fov: 34, k: 2 }); puff(); await wait(.12); f.root.visible = true; f.play("victory", { fade: 0, rate: 1.25 }).catch(() => {}); title(f.name, "#ffe7a8"); await wait(.8); f.idle(.15); wide();
+    await playEvent({ ...ev, kind: "move", heals: (ev.heals || []).filter(h => h.target !== "ally"), snaps: undefined }); applySnap(ev); if (foe.hp > 0) await wait(.15);
+  } finally { if (fighters.includes(f)) { puff(); fighters = fighters.filter(x => x !== f); if (G.active === f) G.active = null; f.dispose(); } }
 }
 // The giant around the attacker strikes after its owner
 // What was done is done once more, by a pale copy of whoever did it
@@ -744,7 +756,7 @@ function pickAt(e) {
 // Leaving in the middle of a technique cancels it; that is not an error
 addEventListener("unhandledrejection", e => { if (e.reason === ABORT) e.preventDefault(); });
 window.KodaEngine = {
-  load, sfx, isMuted, setMuted, get speed() { return pacing; }, setSpeed(v) { pacing = v; }, setup, showcase, frameShow, playEvents, loadLook,
+  load, sfx, isMuted, setMuted, get speed() { return pacing; }, setSpeed(v) { pacing = v; }, setup, showcase, frameShow, playEvents, loadLook, expect(a) { guest = a || null; if (a) loadLook({ ...a.look, pet: "" }).catch(() => {}); },
   mount(el) {
     wrap = el; canvas = document.createElement("canvas"); canvas.setAttribute("aria-label", "Battle stage"); const mk = c => { const d = document.createElement("div"); d.className = c; return d; };
     overlay = mk("overlay"); bars = mk("bars"); titleEl = mk("techtitle"); flashEl = mk("flash"); bannerEl = mk("banner"); el.prepend(canvas, bars, flashEl, overlay, titleEl, bannerEl);

@@ -158,6 +158,9 @@ type Progress struct {
 	Exam    *Sitting            `json:"exam,omitempty"`    // an exam that is under way
 	Vows    map[string]int      `json:"vows,omitempty"`    // vows kept, one bit each, by mission
 	Signed  bool                `json:"signed,omitempty"`  // today's contract is done
+	Ally    string              `json:"ally,omitempty"`    // who stands by in missions
+	Calls   int                 `json:"calls,omitempty"`   // how often allies came today
+	Lent    int                 `json:"lent,omitempty"`    // and how often others called this fighter
 }
 
 // Today turns a time into the key a day is stored under.
@@ -181,7 +184,7 @@ func (p *Progress) Roll(now time.Time) {
 		} else {
 			p.Streak = 0
 		}
-		p.Day, p.Hunts, p.Gift, p.Paidout, p.Signed = day, 0, false, false, false
+		p.Day, p.Hunts, p.Gift, p.Paidout, p.Signed, p.Calls, p.Lent = day, 0, false, false, false, 0, 0
 	}
 	p.Today, p.Done = Counters{}, map[string]bool{}
 }
