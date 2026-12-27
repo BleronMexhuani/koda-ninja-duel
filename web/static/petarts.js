@@ -3,6 +3,7 @@ import * as THREE from "./vendor/three.module.js";
 import { NOISE, TAU, rnd, pick, clamp, smooth, easeOut, easeIn, v3 } from "./fx.js";
 import { Pet, beside } from "./pets.js";
 import { moonMap } from "./moves.js";
+import { petal, frost } from "./forms.js";
 
 /* ---------- tools ---------- */
 const FACES = "varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }";
@@ -135,15 +136,6 @@ export const ARTS = {
 function later(S, t, f) { S.fx.item({ step: it => { if (it.t < t) return; f(); return false; } }); }
 
 /* ---------- what they are made of ---------- */
-// A petal of ice: a long leaf that curls inward, standing on its root
-function petal() {
-  const W = 10, H = 18, pos = [], uv = [], ix = []; for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) { const t = j / H, s = i / W * 2 - 1, w = .34 * Math.pow(Math.sin(Math.PI * Math.pow(t * .94 + .03, .72)), .85), b = .30 * Math.sin(t * 2.5) - .16 * t; pos.push(s * w, t, b + s * s * w * .55); uv.push(i / W, t); }
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const o = j * (W + 1) + i; ix.push(o, o + 1, o + W + 1, o + 1, o + W + 2, o + W + 1); } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals(); return g;
-}
-const frost = () => new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, uniforms: { uT: { value: 0 }, uK: { value: 0 } }, vertexShader: "varying vec2 vU; varying vec3 vN, vV; void main(){ vU = uv; vec4 q = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -q.xyz; gl_Position = projectionMatrix * q; }",
-  fragmentShader: NOISE + `varying vec2 vU; varying vec3 vN, vV; uniform float uT, uK; void main(){ vec3 N = normalize(vN), V = normalize(vV); float f = 1. - abs(dot(N, V)), x = abs(vU.x - .5) * 2.; if (vU.y > uK * 1.02) discard;
-    float vein = pow(abs(sin((vU.y * 7. - x * 2.2) * 3.1416)), 10.) * (1. - x) + smoothstep(.07, .0, x) * .9, n = sn(vec3(vU * vec2(6., 9.), 1.)), rim = smoothstep(.72, 1., x) + smoothstep(.90, 1., vU.y); vec3 L = normalize(vec3(.3, .9, .5)); float sp = pow(max(dot(reflect(-L, N * sign(dot(N, V))), V), 0.), 40.);
-    vec3 c = mix(vec3(.12, .34, .55), vec3(.55, .85, 1.0), f * .8 + .18 * n + .25 * vU.y) + vec3(.55, .80, .95) * (vein * .45 + rim * .55) + sp; gl_FragColor = vec4(c, clamp(.50 + .4 * f + .35 * rim + .25 * vein, 0., .96)); }` });
 // A black feather, sharp as a knife
 const quill = () => new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: FACES, fragmentShader: NOISE + `varying vec2 vU; void main(){ float x = (vU.x - .5) * 2., t = vU.y; float w = t < .16 ? .07 : .80 * pow(sin(3.1416 * pow((t - .16) / .84, .62)), .7) * (1. - .25 * t); float barb = sin((t * 1.2 - abs(x) * .22) * 150.); if (abs(x) > w || (t > .2 && t < .8 && sn(vec3(t * 14., sign(x), 3.)) > .72 && abs(x) > w * .35)) discard;
     vec3 c = mix(vec3(.004, .005, .009), vec3(.016, .019, .034), .5 + .5 * barb); c += vec3(.10, .12, .22) * pow(abs(x) / w, 6.) * .55 + vec3(.16, .17, .20) * smoothstep(.07, .0, abs(x)) * .5; c += vec3(.55, .62, .80) * smoothstep(.80, 1., t) * .45; gl_FragColor = vec4(c, 1.); }` });

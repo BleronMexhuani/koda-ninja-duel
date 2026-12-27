@@ -45,7 +45,7 @@ void main(){
   if (vKind < .5) { a = pow(max(0., 1. - r), 2.2); c += vCol.rgb * pow(max(0., 1. - r * 2.2), 2.) * 1.5; }
   else if (vKind < 1.5) { a = max(0., 1. - abs(p.y)) * pow(max(0., 1. - abs(p.x)), .7); }
   else if (vKind < 2.5) { float m = n(p * 2.6 + vCol.rg * 9.) * .6 + n(p * 6. + 3.) * .4; a = smoothstep(1., .25, r + (m - .5) * .9); c *= .72 + .5 * smoothstep(-.6, .8, p.y) ; }
-  else if (vKind < 3.5) { a = step(abs(p.y) + p.x * p.x * .9, .72); c *= .8 + .3 * step(.06, abs(p.y)); }
+  else if (vKind < 3.5) { float t = clamp(p.x * .53 + .5, 0., 1.), w = .62 * pow(sin(3.1416 * pow(t, .82)), .85) * (1. - .18 * t), y = p.y + .10 * sin(t * 4. + vSeed * .2); a = max(step(abs(y), w), step(abs(y), .035) * step(t, .10)); float mid = smoothstep(.09, .03, abs(y)), vein = smoothstep(.80, .97, abs(sin((t * 5.5 - abs(y) * 1.9) * 3.1416))), turn = cos(vSeed * 1.7); c *= (.80 + .24 * step(0., y) + .20 * turn) * (1. - .22 * vein * step(.05, abs(y))) * (1. - .25 * smoothstep(w * .55, w, abs(y))); c += vCol.rgb * mid * .35; }
   else if (vKind < 4.5) { a = step(abs(p.x) * .9 + abs(p.y) * .7, .5); c *= .8 + .5 * step(0., p.x); }
   else if (vKind < 5.5 || vKind > 6.5) { // a drawn tongue of flame: root at the bottom, licking tip; 5 burns black, 7 burns in its own colour
     float y = p.y * .5 + .5, t = vCol.a * 3.2, w = n(vec2(p.x * 1.3 + vSeed, y * 2.6 + t)) - .5, w2 = n(vec2(p.x * 3.4 - vSeed, y * 5. + t * 2.)) - .5;

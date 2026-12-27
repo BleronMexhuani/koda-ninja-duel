@@ -1,10 +1,10 @@
 // Choreography for every technique. Each function receives the stage tools (S)
 // and the move (m): caster a, main target d, all targets ds, hits and heals.
 import * as THREE from "./vendor/three.module.js";
-import { liquid, clearIce, dreadGate, lerp } from "./forms.js";
+import { liquid, clearIce, dreadGate, lerp, petal, frost } from "./forms.js";
 import { NOISE, rnd, pick, clamp, smooth, easeOut, easeIn, v3, col, TAU } from "./fx.js";
 import { surfaceMaterial } from "./look.js";
-import { GREAT } from "./greats.js";
+import { GREAT, stroke } from "./greats.js";
 
 const FIRE = ["#ff6a1f", "#ffb347", "#ff3d1a", "#ffe1a0"];
 const up = (v, y) => v.clone().setY(y);
@@ -167,7 +167,7 @@ export const MOVES = {
   // Inner strength bursts out around the body and lifts dust and pebbles
   async focus(S, m) {
     const { a } = m, c = a.look.glow, tint = "#" + col(c).clone().multiplyScalar(.42).lerp(new THREE.Color("#2f7bff"), .35).getHexString(); S.closeup(a, { cut: false, dist: 2.9, h: .7 }); a.play(a.monk ? "m_raise" : "seal", { loop: true }); S.sfx("charge"); gather(S, () => a.chest(), [c, "#ffffff"], .4, 1.5); await S.wait(.42); a.shout = .7; S.sfx("boom", .5); S.shake(.07); S.lines(a.chest(), .5); S.fx.shock(ground(a), c, 2.6); S.fx.light(a.chest().add(v3(0, 0, .9)), c, 16, .7);
-    S.fx.pillar(a.pos, tint, { r: .66, h: 3.4, d: 1.05, gain: 1.35 }); S.fx.pillar(a.pos, c, { r: .46, h: 2.7, d: .95, gain: .22 });
+S.G.dimT = .55; for (let i = 0; i < (S.fx.low ? 4 : 8); i++) { const q0 = i / 8 * TAU, H = 2.0 + .5 * (i % 3), cv = new THREE.CatmullRomCurve3(Array.from({ length: 14 }, (_, k) => { const t = k / 13, q = q0 + t * (3.2 + i % 2), r = .92 - .46 * smooth(t) + .05 * Math.sin(t * 8 + i); return v3(a.pos.x + Math.cos(q) * r, .03 + H * Math.pow(t, 1.25), a.pos.z + Math.sin(q) * r); })); stroke(S, cv, { w: .040 + .030 * (i % 3), d: .95, len: .60, c: tint, hi: i % 2 ? c : "#ffffff", water: 1, add: true, taper: 1, delay: i * .025, ease: u => smooth(u) }); }
     S.fx.item({ dur: .85, step: (it, dt, u) => { for (let i = 0; i < 4; i++) { const q = rnd(0, TAU), r = rnd(.36, .66); S.fx.emit({ kind: 1, x: a.pos.x + Math.cos(q) * r, y: rnd(0, 1), z: a.pos.z + Math.sin(q) * r, vy: rnd(3, 7), life: rnd(.2, .4), size: rnd(.06, .12), alpha: .6 * (1 - u * u), gain: 1.5, c: i % 2 ? c : tint }); } if (Math.random() < .6) { const q = rnd(0, TAU), r = rnd(.6, 1.3); S.fx.emit({ kind: 4, x: a.pos.x + Math.cos(q) * r, y: .05, z: a.pos.z + Math.sin(q) * r, vy: rnd(.7, 2), life: .8, size: rnd(.05, .11), size1: .05, spin: rnd(-6, 6), gain: 1, c: pick(["#8c8592", "#6b6673"]) }); } } });
     a.floated = S.floater(a, "Focus", "note blue"); await S.wait(.85); a.shout = 0;
   },
@@ -363,18 +363,18 @@ export const MOVES = {
     if (m.heals.length) { S.fx.item({ dur: .5, step: () => { const s = d.chest(), e = a.chest(); for (let i = 0; i < 2; i++) S.fx.emit({ x: s.x, y: s.y + rnd(-.3, .3), z: s.z + rnd(-.3, .3), vx: (e.x - s.x) * 1.9, vy: rnd(.2, 1.2), vz: (e.z - s.z) * 1.9, life: .52, size: .28, c: g1, gain: 2 }); } }); await S.wait(.6); m.heals.forEach(S.applyHeal); S.fx.burst(a.chest(), "spirit", .6); } await S.wait(.35);
   },
   async voidlotus(S, m) {
-    const { a, d } = m, c = ["#d08cff", "#ff6ad5", "#7a2fd1"]; await cast(S, m, c, { big: true, d: 1.05 }); S.G.dimT = .92; a.play("crush", { fade: .08, hold: true }); S.sfx("void");
+    const { a, d } = m, c = ["#d08cff", "#ff6ad5", "#7a2fd1"]; await cast(S, m, c, { big: true, d: 1.05 }); S.G.dimT = .80; a.play("crush", { fade: .08, hold: true }); S.sfx("void");
     S.shot(v3(d.pos.x - d.dir * -2.4, 1.0, d.pos.z + 6.2), v3(d.pos.x, 1.35, d.pos.z), { cut: true, fov: 44 }); S.cam.posT.z -= 1.2; S.cam.k = .9; S.fx.sigil(d.pos, c[0], 2.6, 2.6, 2);
-    const mat = glowMat("#7a1fa8", .12), lot = new THREE.Group(), pet = []; lot.position.copy(ground(d));
-    for (const [n, s, off, tilt] of [[8, 1.2, 0, .86], [6, 1.0, .4, .58], [5, .78, .1, .34]]) for (let i = 0; i < n; i++) { const p = new THREE.Group(), o = S.prop("Petal"); o.material = mat; p.rotation.y = i / n * TAU + off; p.add(o); o.scale.setScalar(.01); lot.add(p); pet.push([o, s * m.k, tilt, i * .025]); }
-    let close = 0, gone = 0; S.fx.mesh(lot, 3.2, (it, dt) => { for (const [o, s, tilt, dl] of pet) { const k = easeOut((it.t - dl) * 1.9); o.scale.setScalar(Math.max(.01, s * k * (1 - gone))); o.rotation.x = .95 * tilt * k * (1 - close) - .62 * close; } lot.rotation.y += dt * (.35 + close * 3); });
+    const lot = new THREE.Group(), pet = []; lot.position.copy(ground(d));
+    for (const [n, s, off, tilt] of [[8, 1.2, 0, .86], [6, 1.0, .4, .58], [5, .78, .1, .34]]) for (let i = 0; i < n; i++) { const p = new THREE.Group(), o = new THREE.Mesh(petal(), n === 8 ? frost([.022, .004, .055], [.17, .035, .34], [.55, .16, .80], .40) : frost([.045, .005, .085], [.36, .07, .52], [1.0, .40, 1.15], .40)); p.rotation.y = i / n * TAU + off; p.add(o); o.scale.setScalar(.01); lot.add(p); pet.push([o, s * m.k, tilt, i * .025]); }
+    let close = 0, gone = 0; S.fx.mesh(lot, 3.2, (it, dt) => { for (const [o, s, tilt, dl] of pet) { const k = easeOut((it.t - dl) * 1.9); const z = Math.max(.01, s * 1.55 * k * (1 - gone)); o.scale.set(z * 1.25, z, z); o.rotation.x = 1.30 * tilt * k * (1 - close) - .16 * close; o.material.uniforms.uK.value = Math.min(1, .15 + k); } lot.rotation.y += dt * (.35 + close * 3); });
     d.move(v3(d.home.x, .5, d.home.z), .8, smooth).catch(() => {}); d.play("stun", { loop: true, fade: .3 });
     S.fx.item({ dur: 1.75, step: it => { const p = d.chest(); for (let i = 0; i < 7; i++) { const q = rnd(0, TAU), r = rnd(1.4, 3.4); S.fx.emit({ kind: 1, x: p.x + Math.cos(q) * r, y: rnd(.1, 3.2), z: p.z + Math.sin(q) * r, vx: -Math.cos(q) * r * 2.6 - Math.sin(q) * 3, vy: rnd(-.6, .6), vz: -Math.sin(q) * r * 2.6 + Math.cos(q) * 3, life: .38, size: .14, c: pick(c), gain: 2.6 }); } } });
-    const core = S.fx.orb(.95, "#000000", "#1a0630", "#e06aff", .12); core.position.copy(d.chest()).setY(1.7); S.fx.mesh(core, 1.95, (it, dt, u) => { core.scale.setScalar(Math.max(.01, smooth(clamp(u * 3 - 1.1, 0, 1)) * (1 - easeIn(clamp(u * 5 - 4, 0, 1))))); });
+    const core = S.fx.orb(.72, "#000000", "#1a0630", "#e06aff", .12); core.position.copy(d.chest()).setY(2.05); S.fx.mesh(core, 1.95, (it, dt, u) => { core.scale.setScalar(Math.max(.01, smooth(clamp(u * 3 - 1.1, 0, 1)) * (1 - easeIn(clamp(u * 5 - 4, 0, 1))))); });
     await S.wait(1.05); S.fx.item({ dur: .5, step: (it, dt, u) => { close = easeIn(u); } }); await S.wait(.52); close = 1; S.sfx("void"); await S.wait(.36);
     gone = 1; S.G.dimT = 0; S.slowmo(.25); S.flash("#f3d8ff", .9); S.sfx("boom", 1.4); S.shake(.4); const p = d.chest(); S.fx.burst(p, "void", 3.4 * m.k); S.fx.ring(p, "#ff9ae8", 6, .8, { w: .08 }); S.fx.ring(p, "#d08cff", 4.4, .6); S.fx.shock(ground(d), "#d08cff", 6);
     S.fx.spray(p, 60, { kind: 3, c: ["#c24fd6", "#ff9ae8", "#5a1c78"], s0: 1, s1: 6, size: .22, size1: .16, life: 2, drag: 1.6, grav: 1.2, spin: 6, gain: 1.3, fade: .5 });
-    m.hit({ kind: "stagger", flash: "#e8b8ff" }); d.move(d.home, .35, easeIn).catch(() => {}); await S.wait(1.25); mat.dispose();
+    m.hit({ kind: "stagger", flash: "#e8b8ff" }); d.move(d.home, .35, easeIn).catch(() => {}); await S.wait(1.25);
   },
   /* ---------- fire, storm, ice, earth: the later techniques ---------- */
   async emberheart(S, m) {
@@ -453,9 +453,10 @@ export const MOVES = {
     a.flash = 1; aura(S, a, c, .8, 6); eyes(S, a, "#ff1a1a", .9); m.buff(); if (ev.gain) S.floater(a, `+${ev.gain} energy`, "note blue"); await S.wait(.95); a.shout = 0;
   },
   async shadowbind(S, m) {
-    const { a, d } = m; S.G.dimT = .62; a.play("seal", { loop: true }); S.shot(v3((a.pos.x + d.pos.x) / 2, 3.1, 6.4), v3((a.pos.x + d.pos.x) / 2, .4, 0), { k: 5, fov: 40 }); S.title(m.name(), "#a86ad8"); S.sfx("void"); await S.wait(.3); S.fx.shade(a.pos, .85, 2.9, { c: "#020104", a: .95, to: d.pos.clone(), w: .55, wob: .22 }); await S.wait(.45); S.fx.shade(d.pos, 1.25 * m.k, 2.2, { c: "#020104", a: .95, wob: .25 });
+    const { a, d } = m; S.G.dimT = .62; a.play("seal", { loop: true }); S.shot(v3((a.pos.x + d.pos.x) / 2, 3.1, 6.4), v3((a.pos.x + d.pos.x) / 2, .4, 0), { k: 5, fov: 40 }); S.title(m.name(), "#a86ad8"); S.sfx("void"); await S.wait(.3); S.fx.shade(a.pos, .85, 2.9, { c: "#05020a", a: .92, to: d.pos.clone(), w: .95, wob: .42 }); await S.wait(.45); S.fx.shade(d.pos, 1.35 * m.k, 2.2, { c: "#05020a", a: .90, wob: .34 }); S.fx.light(d.pos.clone().add(v3(-a.dir * .6, .5, 1.1)), "#8a3cff", 14, 1.9);
     S.shot(v3(d.pos.x - a.dir * 1.7, .8, d.pos.z + 4.2), v3(d.pos.x, 1.0, d.pos.z), { k: 6, fov: 38 }); d.play("stun", { loop: true }).catch(() => {});
-    for (let i = 0; i < 7; i++) { const q0 = i / 7 * TAU, end = ["head", "chest", "spine", "foreL", "foreR", "thighL", "thighR"][i], P = Array.from({ length: 18 }, () => v3()), turns = 1.6 * (i % 2 ? 1 : -1); S.fx.cord(t => { const e = d.bone(end); for (let j = 0; j < 18; j++) { const u = j / 17, q = q0 + u * TAU * turns * .7 + Math.sin(t * 3 + j * .5) * .1, r = .75 * (1 - u) + .20; P[j].set(d.pos.x + Math.cos(q) * r + (e.x - d.pos.x) * u, u * e.y, d.pos.z + Math.sin(q) * r + (e.z - d.pos.z) * u); } return P; }, 1.55, { c: "#050208", w: .065 * m.k, grow: 2.6 }); }
+    // arms of shadow climb out of the ground and close around the body
+    for (let i = 0; i < 7; i++) { const q0 = i / 7 * TAU, end = ["head", "chest", "spine", "foreL", "foreR", "thighL", "thighR"][i], e = d.bone(end), sg = i % 2 ? 1 : -1, pts = Array.from({ length: 16 }, (_, j) => { const u = j / 15, q = q0 + sg * u * 6.4, r = u < .25 ? 1.02 - 1.6 * u : .62 * (1 - u) + .20; return v3(d.pos.x + Math.cos(q) * r + (e.x - d.pos.x) * u, -.05 + Math.pow(u, .9) * (e.y + .06) + .05 * Math.sin(u * 13 + i), d.pos.z + Math.sin(q) * r + (e.z - d.pos.z) * u); }); liquid(S, new THREE.CatmullRomCurve3(pts), (.060 - .004 * i) * m.k, { d: 1.6, len: 1.0, over: 1.0, delay: i * .035, c: "#0a0612", em: "#5a1fa8", glow: .16, ease: u => easeOut(u * 2.4), still: true }); }
     S.fx.item({ dur: 1.5, step: () => { const q = rnd(0, TAU); S.fx.emit({ kind: 2, x: d.pos.x + Math.cos(q) * .8, y: .05, z: d.pos.z + Math.sin(q) * .8, vy: rnd(.3, 1), life: 1, size: .25, size1: .8, alpha: .55, gain: 1, c: "#07040b" }); } }); await S.wait(.85); S.sfx("hit"); S.sfx("void"); S.fx.burst(d.chest(), "void", 1.2 * m.k); S.shake(.1); m.hit({ flash: "#5a1f8a" }); await S.wait(.8);
   },
 
