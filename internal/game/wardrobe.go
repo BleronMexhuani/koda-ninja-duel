@@ -47,6 +47,7 @@ type Item struct {
 	Nature string    `json:"nature,omitempty"` // only for masters of this nature
 	Colour string    `json:"colour,omitempty"` // of a dye
 	Dress  *[3]string `json:"dress,omitempty"` // the colours an outfit was sewn in
+	Style  string     `json:"style,omitempty"` // of an outfit: "light", "robe", "coat" or "armour"
 }
 
 // Free items belong to everyone.
@@ -84,6 +85,9 @@ func (i Item) at(level int, goal string) Item { i.ReqLevel, i.ReqGoal = level, g
 
 // sewn sets the colours an outfit comes in.
 func (i Item) sewn(a, b, t string) Item { i.Dress = &[3]string{a, b, t}; return i }
+
+// as sets the shelf an outfit hangs on.
+func (i Item) as(style string) Item { i.Style = style; return i }
 
 // natureEyes only open for masters of a nature. They are better at it, and safer from it.
 func natureEyes(nature, name string) Item {
@@ -192,7 +196,14 @@ var Wardrobe = []Item{
 }
 
 func init() {
+	Wardrobe = append(Wardrobe, robes...)
+	first := map[string]string{"kimono": "robe", "duelist": "robe", "monk": "robe", "crow": "coat", "samurai": "armour", "vanguard": "armour", "regent": "armour"}
 	for i := range Wardrobe {
+		if w := &Wardrobe[i]; w.Kind == "outfit" && w.Style == "" {
+			if w.Style = first[w.Part]; w.Style == "" {
+				w.Style = "light"
+			}
+		}
 		if Wardrobe[i].Kind == "weapon" {
 			Wardrobe[i].Text = Weapons[Wardrobe[i].Part].Text
 		}

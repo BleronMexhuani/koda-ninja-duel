@@ -1,4 +1,5 @@
 // The wardrobe: loads Blender-made parts, dyes them and dresses the shared skeleton.
+import { ROBES } from "./robes.js";
 import "./drawn.js";
 import * as THREE from "./vendor/three.module.js";
 
@@ -40,11 +41,12 @@ export const wind = { value: 0 };
 const ARM = { at: ".170, 1.375, -.005", dir: "0.6428, -0.7660, 0.", up: "0.7660, 0.6428, 0." }; // the arm as it was cut: from the shoulder down and out
 const loom = { weave: { value: null }, thread: { value: null } };
 let spun = null;
-export const spin = () => spun ||= Promise.all([["weave", 512], ["thread", quality.lite ? 512 : 1024]].map(async ([n, S]) => {
-  const im = await new THREE.ImageLoader().loadAsync(`parts/${n}.webp`), k = Math.round(im.height / im.width), cv = Object.assign(document.createElement("canvas"), { width: S, height: S * k }), g = cv.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0, S, S * k);
-  const t = new THREE.DataArrayTexture(new Uint8Array(g.getImageData(0, 0, S, S * k).data.buffer), S, S, k); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; loom[n].value = t;
+export const spin = () => spun ||= Promise.all([["weave", 512, "weave"], ["thread", quality.lite ? 512 : 1024, "thread", "stitch"]].map(async ([n, S, ...files]) => {
+  const ims = await Promise.all(files.map(f => new THREE.ImageLoader().loadAsync(`parts/${f}.webp`))), ks = ims.map(im => Math.round(im.height / im.width)), k = ks.reduce((a, b) => a + b), all = new Uint8Array(S * S * 4 * k); let at = 0;
+  ims.forEach((im, i) => { const cv = Object.assign(document.createElement("canvas"), { width: S, height: S * ks[i] }), g = cv.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0, S, S * ks[i]); all.set(g.getImageData(0, 0, S, S * ks[i]).data, at); at += S * S * 4 * ks[i]; });
+  const t = new THREE.DataArrayTexture(all, S, S, k); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; loom[n].value = t;
 })).catch(e => { spun = null; throw e; });
-const WEAVE = Object.fromEntries("seigaiha asanoha shippo kikko karakusa kumo lacing plume net".split(" ").map((k, i) => [k, i])), THREAD = Object.fromEntries("waves flames clouds flock ridges petals gate crow dragon lotus cranes".split(" ").map((k, i) => [k, i]));
+const WEAVE = Object.fromEntries("seigaiha asanoha shippo kikko karakusa kumo lacing plume net".split(" ").map((k, i) => [k, i])), THREAD = Object.fromEntries("waves flames clouds flock ridges petals gate crow dragon lotus cranes maple bamboo bolts snow koi phoenix moon web".split(" ").map((k, i) => [k, i]));
 /* What is sewn on each outfit. a, b, q, r, t: [pattern, tile in metres, how much shows in thread, how much in the weave itself] for the cloth in colour A, in B, the two brocades and the trim.
    hem: [picture, lowest point, height, times around, slot]; cuff: [picture, distance from the shoulder, height]; art: [picture, x, y, size] on the back; crest: the same on both sides of the chest. */
 const SEWN = {
@@ -58,9 +60,11 @@ const SEWN = {
   vanguard: { a: ["asanoha", .15, 0, .28], b: ["net", .10, 0, .2], q: ["asanoha", .14, .8, 0], r: ["shippo", .12, .8, 0] }, regent: { a: ["karakusa", .20, .75, .12], b: ["kikko", .13, .35, .2], q: ["kikko", .15, .9, 0], r: ["shippo", .12, .8, 0], hem: ["flames", .665, .10, 6, "A"] },
   samurai: { a: ["lacing", .11, .55, .2], b: ["shippo", .20, 0, .2], q: ["shippo", .12, .9, 0], r: ["kikko", .13, .8, 0] },
 };
+for (const id in ROBES) SEWN[id] = ROBES[id].sewn;
+export const cutOf = outfit => ROBES[outfit]?.cut || outfit; // whose shape an outfit has
 const GLOVES = { vanguard: "#17191f", regent: "#7a5220", wanderer: "#3a281c", shinobi: "#20262e", rogue: "#33241a", crow: "#15131a", samurai: "#1f1a1c" };
 export function sew(mat, outfit) {
-  const u = mat.userData.u, s = SEWN[outfit], g = GLOVES[outfit]; if (g) { const c = new THREE.Color(g); u.uGlove.value.set(c.r, c.g, c.b, 1); } else u.uGlove.value.set(0, 0, 0, 0); u.uSewn.value = s ? 1 : 0; if (!s) return; const none = [-1, 0, 1, 0];
+  const u = mat.userData.u, s = SEWN[outfit], g = GLOVES[cutOf(outfit)]; if (g) { const c = new THREE.Color(g); u.uGlove.value.set(c.r, c.g, c.b, 1); } else u.uGlove.value.set(0, 0, 0, 0); u.uSewn.value = s ? 1 : 0; if (!s) return; const none = [-1, 0, 1, 0];
   ["a", "b", "q", "r", "t"].forEach((k, i) => { const p = s[k] || (k === "t" ? ["kikko", .085, 0, .30] : null); u.uPat.value[i].set(...(p ? [WEAVE[p[0]], 1 / p[1], p[2], p[3]] : none)); });
   const h = s.hem; u.uHem.value.set(...(h ? [THREAD[h[0]], h[1], h[2], h[3]] : none)); u.uHemS.value.set(h ? SLOT[h[4] || "A"] : -1, 0, 0, 0); const c = s.cuff; u.uCuff.value.set(...(c ? [THREAD[c[0]], c[1], c[2], 0] : none));
   for (const [k, v] of [["art", u.uArt], ["crest", u.uCrest]]) v.value.set(...(s[k] ? [THREAD[s[k][0]], s[k][1], s[k][2], s[k][3]] : none));
@@ -105,7 +109,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         if (hangs) { // a leg that would come through pushes the cloth outward and the cloth lies over it
           vec3 P = skinned.xyz, way = vec3(0.), out0 = normalize((skinMatrix * vec4(normalize(vec3(position.x, 0., position.z + .005)), 0.)).xyz * mat3(bindMatrixInverse)); float far = 0.; /* outward in the world, whichever way the body is turned */
           for (int i = 0; i < 4; i++) {
-            float s = i < 2 ? 1. : -1.; bool shin = i % 2 == 1; if (shin) continue; /* below the knee the cloth parts */ mat4 B = getBoneMatrix(shin ? (i < 2 ? 10. : 17.) : (i < 2 ? 9. : 16.)); vec3 a = (B * vec4(shin ? vec3(.100 * s, .495, .015) : vec3(.092 * s, .900, .0), 1.)).xyz, b = (B * vec4(shin ? vec3(.102 * s, .085, -.02) : vec3(.100 * s, .495, .015), 1.)).xyz;
+            float s = i < 2 ? 1. : -1.; bool shin = i % 2 == 1; mat4 B = getBoneMatrix(shin ? (i < 2 ? 10. : 17.) : (i < 2 ? 9. : 16.)); vec3 a = (B * vec4(shin ? vec3(.100 * s, .495, .015) : vec3(.092 * s, .900, .0), 1.)).xyz, b = (B * vec4(shin ? vec3(.102 * s, .085, -.02) : vec3(.100 * s, .495, .015), 1.)).xyz;
             vec3 ab = b - a, o = out0; float lean = abs(dot(ab, o)) / length(ab); if (lean > .5) { vec3 top = vec3(0., 1., 0.) - ab * (ab.y / dot(ab, ab)); o = normalize(mix(o, normalize(top + o * .15), smoothstep(.5, .85, lean))); } /* over a raised thigh it lies on top */ vec3 n = cross(ab, o); float ln = length(n); if (ln < 1e-4) continue; n /= ln; float h = dot(P - a, n), r = (shin ? .072 : .092) + uTuck * .3; if (abs(h) > r * 2.1) continue; // how far the line that leaves the cloth passes the leg
             vec3 w = P - a; float d = dot(ab, ab), e = dot(ab, o), den = d - e * e, t = (dot(w, ab) - dot(w, o) * e) / max(den, 1e-5), k = clamp(t, 0., 1.), hit = dot(a + ab * k - P, o), side = length(a + ab * k - P - o * hit); if (side > r * 2.1) continue;
             float s1 = hit + sqrt(max(0., r * r - side * side)); float k1 = s1 > 0. ? min(s1, .34) * (1. - smoothstep(r * .75, r * 2.1, side)) * (1. - (shin ? smoothstep(.09, .17, s1) : smoothstep(.20, .32, s1))) : 0.; if (k1 > far) { far = k1; way = o; }
@@ -389,7 +393,7 @@ const NO_HAIR = new Set(["hood", "kabuto", "wrap", "fleece"]), HAT = { straw: [.
 export const STAVES = new Set(["staff", "ringstaff"]);
 
 export function partList(L) {
-  const out = ["face_" + L.face, `outfit_${L.outfit}_${FEMALE.has(L.face) ? "f" : "m"}`];
+  const s = FEMALE.has(L.face) ? "f" : "m", out = ["face_" + L.face, `outfit_${cutOf(L.outfit)}_${s}`, ...(ROBES[L.outfit]?.add || []).map(a => `add_${a}_${s}`)];
   if (NO_HAIR.has(L.gear)) out.push("hair_shaved"); else out.push("hair_" + L.hair);
   if (L.gear) out.push("gear_" + L.gear);
   if (L.back) out.push("back_" + L.back);
@@ -676,7 +680,7 @@ export async function dress(rig, look, clone, mat) {
   for (let n = 0; n < CORDS.length; n++) { const b = bones["cord" + n] = new THREE.Bone(); inv["cord" + n] = new THREE.Matrix4(); b.name = "cord" + n; const g = geos.find(g => g.attributes.color && (cords(g), hook(g, CORD0 + n))); if (!g) { bones.hips.add(b); continue; } const k = hook(g, CORD0 + n); inv[b.name] = from(k.at); loose.push(swing(b, k, bones.hips, inv.hips, root, legs)); }
   const skeleton = new THREE.Skeleton(JOINTS.map(n => bones[n]), JOINTS.map(n => inv[n]));
   const skinMat = surfaceMaterial({ scale: 9, map: skin, share: mat }), hairMat = surfaceMaterial({ map: strands, strands: true, share: mat }); if (skin.userData?.own) skinMat.addEventListener("dispose", () => skin.dispose());
-  mat.userData.u.uTuck.value = { wanderer: .020, kimono: .046, crow: .046 }[L.outfit] || 0;
+  mat.userData.u.uTuck.value = { wanderer: .020, kimono: .046, crow: .046, courtier: .046, marshal: .046, haori: .020, ranger: .020 }[cutOf(L.outfit)] || 0;
   mat.userData.u.uAside.value = /_side$/.test(L.gear || "") ? 1 : 0; mat.userData.u.uHat.value.set(...(HAT[L.gear] || [9, 0])); dye(mat, L); sew(mat, L.outfit); const held = [], worn = [], meshes = [], zones = new Set(geos[1].userData.head.skin || ["head", "neck", "hand"]); let head = null;
   geos.forEach((g0, i) => {
     let g = g0;

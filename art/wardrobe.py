@@ -8,7 +8,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 from mathutils import Matrix, Vector
-from outfits import *
+from pieces import *
 from arms import *
 
 HC, HR = V(0, .020, 1.608), (.0745, .098, .110)   # skull centre and radii, as in hair.py
@@ -768,9 +768,12 @@ BACK = {"scarf": back_scarf, "cape": back_cape, "scroll": back_scroll, "wings": 
 def parts():
     """name -> (builder, subdivision, cloth folds)"""
     out = {}
-    for k in OUTFITS:
+    for k in {**OUTFITS, **CUTS}:
         for s in "mf":
             out["outfit_%s_%s" % (k, s)] = (lambda k=k, s=s: outfit(k, s), 0, 0)
+    for k in ADDS:
+        for s in "mf":
+            out["add_%s_%s" % (k, s)] = (lambda k=k, s=s: add(k, s), 0, 0)
     for k, f in GEAR.items():
         out["gear_" + k] = (f, 0, 0)
     for k, f in BACK.items():

@@ -409,8 +409,138 @@ def a_cranes():
     return s.done(.004, .22)
 
 
+def b_maple():  # maple leaves on the wind over running water
+    s = Band(); rnd = random.Random(21)
+    for j in range(3):
+        y = .84 + j * .07; s.ribbon([(x, y + .022 * math.sin(x * PI * 3 + j * 1.3)) for x in [i / 60 * 2 for i in range(61)]], .012, "G")
+    def leaf(x, y, z, a, ch):
+        P = []
+        for i in range(7):  # seven fingers with deep cuts between them
+            q = a + (i - 3) * .62; l = z * (1.0, .90, .74)[min(2, abs(i - 3))] * (1 if abs(i - 3) < 3 else .70); P += [(x + math.cos(q - .25) * l * .60, y + math.sin(q - .25) * l * .60), (x + math.cos(q) * l, y + math.sin(q) * l), (x + math.cos(q + .25) * l * .60, y + math.sin(q + .25) * l * .60), (x + math.cos(q + .31) * z * .40, y + math.sin(q + .31) * z * .40)]
+        s.poly(P, ch)
+        for i in range(1, 6):
+            q = a + (i - 3) * .62; s.cut([(x, y), (x + math.cos(q) * z * .66, y + math.sin(q) * z * .66)], lambda t: .012 * (1 - .7 * t) * z * 6)
+        s.ribbon(curve([(x, y), (x - math.cos(a) * z * .45, y - math.sin(a) * z * .5), (x - math.cos(a + .3) * z * .85, y - math.sin(a + .3) * z * .85)], 8), .014, ch)
+    for x, y, z, a, ch in ((.22, .55, .21, -1.9, "R"), (.62, .70, .15, -.7, "G"), (.86, .34, .18, -2.4, "R"), (1.22, .62, .20, -1.2, "R"), (1.52, .30, .14, -.4, "G"), (1.76, .62, .19, -2.1, "R"), (.50, .22, .11, -1.0, "G"), (1.98, .24, .12, -1.6, "R"), (1.14, .16, .09, -2.8, "G")):
+        leaf(x, y, z, a, ch)
+    return s.done(.004, .28)
+
+
+def b_bamboo():
+    s = Band(); rnd = random.Random(4)
+    for i in range(7):
+        x = (i + rnd.uniform(.25, .75)) * 2 / 7; w = rnd.uniform(.040, .064); ch = "R" if i % 3 else "G"; y, lean = 1.04, rnd.uniform(-.05, .05); top = rnd.uniform(-.1, .12)
+        while y > top:
+            h = rnd.uniform(.16, .22); at = lambda v: x + lean * (1 - v); s.poly(curve([(at(y) - w / 2, y), (at(y - h / 2) - w * .43, y - h / 2), (at(y - h) - w / 2, y - h + .012), (at(y - h) + w / 2, y - h + .012), (at(y - h / 2) + w * .43, y - h / 2), (at(y) + w / 2, y)], 6, True), ch); y -= h
+            if rnd.random() < .7:
+                q = rnd.choice((-1, 1)); bx, by = at(y) + q * w * .5, y + .01
+                for k in range(3):
+                    a = q * (.35 + k * .42); d = np.array([math.sin(a) * 1.0 if q > 0 else math.sin(a), .35 + .5 * abs(math.cos(a))]); l = rnd.uniform(.13, .19); d = d / np.linalg.norm(d); o = np.array([-d[1], d[0]]) * .017; b = np.array([bx, by]); s.poly(curve([tuple(b), tuple(b + d * l * .35 + o), tuple(b + d * l), tuple(b + d * l * .35 - o)], 7, True), "G" if ch == "R" else "R")
+    return s.done(.005, .28)
+
+
+def b_bolts():
+    s = Band(); rnd = random.Random(16)
+    for i in range(5):
+        x = i * .4 + .1; P = [(x, -.04)]; y = 0; q = 1
+        while y < .92:
+            y += rnd.uniform(.13, .20); P.append((x + q * rnd.uniform(.05, .10), y)); q = -q; P.append((x - q * .02, y - .045))
+        s.ribbon(P, lambda t: .050 * (1 - t) + .010, "R" if i % 2 else "G")
+        for k in (3, 5):
+            a = P[k]; s.ribbon([a, (a[0] + .07 * (1 if k == 3 else -1), a[1] + .08), (a[0] + .05 * (1 if k == 3 else -1), a[1] + .10), (a[0] + .13 * (1 if k == 3 else -1), a[1] + .20)], lambda t: .020 * (1 - t) + .004, "R" if i % 2 else "G")
+    for i in range(10):
+        r = .075 + .02 * (i % 2); s.ribbon(spiral(i * .2 + .1, .97, r, .015, PI, .9 * (1 if i % 2 else -1), 30), .022, "R")
+    return s.done(.004, .24)
+
+
+def b_snow():
+    s = Band(); rnd = random.Random(8)
+    def flake(x, y, z, ch):
+        for i in range(6):
+            a = TAU * i / 6 + z; d = np.array([math.cos(a), math.sin(a)]); c = np.array([x, y]); s.ribbon([c, c + d * z], .016 * z * 7, ch)
+            for t in (.45, .72):
+                for q in (1, -1):
+                    e = a + q * 1.0; s.ribbon([c + d * z * t, c + d * z * t + np.array([math.cos(e), math.sin(e)]) * z * (.36 - .2 * t)], .010 * z * 7, ch)
+        s.disc(x, y, z * .13, ch)
+    for x, y, z, ch in ((.20, .64, .17, "R"), (.60, .40, .12, "G"), (.98, .66, .16, "R"), (1.36, .34, .13, "G"), (1.70, .62, .17, "R"), (.94, .20, .09, "R"), (.34, .20, .09, "G"), (1.74, .20, .08, "G")):
+        flake(x, y, z, ch)
+    for i in range(26):
+        s.disc(rnd.uniform(0, 2), rnd.uniform(.05, .85), rnd.uniform(.006, .014), "G" if i % 2 else "R")
+    s.poly([(x, .92 + .025 * math.sin(x * PI * 2) + .012 * math.sin(x * PI * 5)) for x in [i / 50 * 2 for i in range(51)]] + [(2, 1.05), (0, 1.05)], "R"); return s.done(.004, .26)
+
+
+def a_koi():  # two carp circling
+    s = Sheet(1024, ss=2)
+    for q, ch, o in ((1, "R", "G"), (-1, "G", "R")):
+        X = lambda u, v: (.5 + q * u, .5 + q * v); L = [(.30 * math.cos(a), .30 * math.sin(a)) for a in [-1.55 + 2.5 * i / 30 for i in range(31)]]; W = lambda t: .014 + .150 * math.sin(PI * min(1, .16 + t * .80)) ** .8 * (1 - .35 * t)
+        N = [np.array(p) / .30 for p in L]; out = [X(*(np.array(p) + n * W(i / 30) * .5)) for i, (p, n) in enumerate(zip(L, N))]; inn = [X(*(np.array(p) - n * W(i / 30) * .5)) for i, (p, n) in enumerate(zip(L, N))]
+        e = np.array(L[-1]); d = np.array([-math.sin(.95), math.cos(.95)]); n = N[-1]
+        for k in (1, -1):
+            s.poly(curve([X(*(e - d * .04)), X(*(e + d * .08 + n * k * .06)), X(*(e + d * .20 + n * k * .11)), X(*(e + d * .15 + n * k * .02)), X(*(e + d * .03))], 8, True), o)
+        for i, k, l in ((7, 1, .12), (7, -1, .10), (17, 1, .08), (17, -1, .07)):
+            p = np.array(L[i]); t = np.array([-N[i][1], N[i][0]]); b = p + N[i] * k * W(i / 30) * .42; s.poly(curve([X(*(b - t * .03)), X(*(b + N[i] * k * l * .7 + t * .03)), X(*(b + N[i] * k * l + t * .10)), X(*(b + t * .05))], 8, True), o)
+        s.poly(out + inn[::-1], ch)
+        for i in range(6, 26, 2):  # scales
+            for j in (-1, 0, 1):
+                p = np.array(L[i + (j & 1)]) + N[i] * j * W(i / 30) * .27; t = np.array([-N[i][1], N[i][0]]); s.cut(curve([X(*(p - N[i] * .018)), X(*(p + t * .018)), X(*(p + N[i] * .018))], 6), .005)
+        s.cut(curve([X(*(np.array(L[5]) + N[5] * .05)), X(*(np.array(L[4]))), X(*(np.array(L[5]) - N[5] * .05))], 8), .007); s.disc(*X(*(np.array(L[2]) + N[2] * .022)), .010, "")
+        for k in (1, -1):
+            p = np.array(L[0]); s.ribbon(curve([X(*(p + N[0] * k * .008)), X(*(p + N[0] * k * .05 - np.array([.05, 0]))), X(*(p + N[0] * k * .04 - np.array([.10, 0])))], 8), .007, ch)
+    for a in range(3):
+        s.ribbon([(.5 + math.cos(t) * (.44 + .02 * a), .5 + math.sin(t) * (.44 + .02 * a)) for t in [a * 2.1 + i * .05 for i in range(30)]], lambda t: .012 * math.sin(PI * t) + .002, "R")
+    return s.done(.005, .24)
+
+
+def a_phoenix():
+    s = Sheet(1024, ss=2); X = lambda u, v: (.5 + u, .46 + v)
+    for i in range(7):  # long tail feathers with an eye at the end
+        k = i - 3; ch = "R" if i % 2 else "G"; P = curve([X(0, .10), X(k * .030, .22), X(k * .075, .33), X(k * .105 + .02 * (1 if k > 0 else -1 if k < 0 else 0), .44 - abs(k) * .028)], 12); s.ribbon(P, lambda t: .012 + .012 * t, ch); e = P[-1]; s.disc(e[0], e[1], .030, ch); s.disc(e[0], e[1], .019, ""); s.disc(e[0], e[1], .012, "R")
+    for q in (1, -1):
+        for row, (n, l0, l1, w) in enumerate(((10, .44, .20, .050), (8, .30, .15, .044), (6, .18, .10, .038))):
+            for i in range(n):
+                f = i / (n - 1); a = -1.05 + 1.65 * f; l = l0 + (l1 - l0) * f; b = np.array([.04 + .10 * (1 - f), -.06 - .05 * (1 - f)]); d = np.array([math.cos(a), math.sin(a)]); o = np.array([-d[1], d[0]])
+                P = curve([b, b + d * l * .5 - o * w * .5, b + d * l * .9 - o * w * .5, b + d * l + o * w * .25, b + d * l * .8 + o * w * .5, b + d * l * .4 + o * w * .5], 7, True); P = [X(q * p[0], p[1]) for p in P]; c = np.mean(P, 0); s.poly(P, ""); s.poly([tuple(c + (np.array(p) - c) * .91) for p in P], "RGR"[row])
+    s.poly(curve([X(0, -.26), X(.045, -.20), X(.070, -.06), X(.045, .09), X(0, .14), X(-.045, .09), X(-.070, -.06), X(-.045, -.20)], 10, True), "R"); s.disc(*X(0, -.27), .040, "R"); s.poly([X(.030, -.285), X(.098, -.262), X(.030, -.248)], "G"); s.disc(*X(.010, -.280), .008, "")
+    for k in (-1, 0, 1):
+        s.ribbon(curve([X(-.012 * k, -.30), X(-.03 - .03 * k, -.36), X(-.02 - .07 * k, -.41)], 8), lambda t: .006 + .012 * t, "G")
+    for j in range(4):
+        for i in range(3):
+            x, y = (i - 1) * .036 + .018 * (j % 2), -.12 + j * .055; s.cut(curve([X(x - .016, y), X(x, y + .024), X(x + .016, y)], 6), .005)
+    return s.done(.005, .24)
+
+
+def a_moon():  # a crescent over drifting cloud and one branch
+    s = Sheet(1024, ss=2); s.disc(.5, .46, .36, "R"); s.disc(.60, .40, .30, "")
+    for x, y, r, q in ((.30, .70, .085, 1), (.46, .74, .100, 1), (.63, .71, .090, -1), (.77, .75, .062, -1)):
+        s.disc(x, y, r, "G")
+    s.poly([(.20, .74), (.86, .76), (.80, .83), (.26, .82)], "G")
+    for x, y, r, q in ((.30, .70, .085, 1), (.46, .74, .100, 1), (.63, .71, .090, -1), (.77, .75, .062, -1)):
+        s.cut(spiral(x, y, r * .74, r * .1, PI * .8, 1.2 * q, 40), lambda t: .013 * (1 - .4 * t))
+    s.ribbon(curve([(.97, .16), (.82, .24), (.70, .23), (.56, .33)], 12), lambda t: .020 * (1 - .75 * t), "G")
+    for x, y in ((.86, .19), (.79, .28), (.71, .19), (.66, .29), (.57, .31)):
+        for i in range(5):
+            a = TAU * i / 5 + x * 9; s.disc(x + math.cos(a) * .021, y + math.sin(a) * .021, .0155, "R")
+        s.disc(x, y, .009, "G")
+    return s.done(.006, .26)
+
+
+def a_web():
+    s = Sheet(1024, ss=2); c = np.array([.5, .47]); n = 12; A = [TAU * i / n + .13 for i in range(n)]; R = [.44 + .04 * math.sin(i * 2.4) for i in range(n)]
+    for a, r in zip(A, R):
+        s.ribbon([c, c + np.array([math.cos(a), math.sin(a)]) * r], .008, "R")
+    for j in range(1, 8):
+        for i in range(n):
+            a, b = A[i], A[(i + 1) % n] + (TAU if i == n - 1 else 0); r0, r1 = R[i] * j / 7.6, R[(i + 1) % n] * j / 7.6; p, q = c + np.array([math.cos(a), math.sin(a)]) * r0, c + np.array([math.cos(b), math.sin(b)]) * r1; s.ribbon(curve([p, (p + q) / 2 * .88 + c * .12, q], 8), .007, "R")
+    X = lambda u, v: (.60 + u, .60 + v)
+    for q in (1, -1):
+        for i in range(4):
+            a = -.95 + i * .55; e = X(q * (.115 + .02 * (i in (0, 3))) * 1.1, -.02 + math.sin(a) * .15); k = X(q * .075, -.055 + math.sin(a) * .09); s.ribbon(curve([X(q * .012, -.01), k, e], 8), .012, "G")
+    s.disc(*X(0, .045), .052, "G"); s.disc(*X(0, -.028), .030, "G"); s.poly([X(-.016, .022), X(.016, .022), X(0, .045), X(.016, .068), X(-.016, .068), X(0, .045)], "R"); return s.done(.004, .22)
+
+
 PATTERNS = [seigaiha, asanoha, shippo, kikko, karakusa, kumo, lacing, plume, net]
 ART = [b_waves, b_flames, b_clouds, b_flock, b_ridges, b_petals, gate, a_crow, a_dragon, a_lotus, a_cranes]
+MORE = [b_maple, b_bamboo, b_bolts, b_snow, a_koi, a_phoenix, a_moon, a_web]
 
 
 def column(fns, px):
@@ -422,7 +552,10 @@ def column(fns, px):
 
 if __name__ == "__main__":
     out = sys.argv[1]
-    for name, fns, px in (("weave", PATTERNS, 512), ("thread", ART, 1024)):
+    only = [a[7:] for a in sys.argv if a.startswith("--only=")]; sys.argv = [a for a in sys.argv if not a.startswith("--only=")]
+    for name, fns, px in (("weave", PATTERNS, 512), ("thread", ART, 1024), ("stitch", MORE, 1024)):
+        if only and name not in only:
+            continue
         im = column(fns, px); im.save(os.path.join(out, name + ".webp"), lossless=False, quality=90, method=6); print(name, im.size, os.path.getsize(os.path.join(out, name + ".webp")) // 1024, "KB")
         if len(sys.argv) > 2:  # a look at all of them side by side
             k = 380; sh = Image.new("RGB", (k * 6, k * -(-len(fns) // 6)))
