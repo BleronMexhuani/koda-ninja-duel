@@ -40,10 +40,10 @@ def P(base=None, **k):
     return d
 
 
-# Fighting stance: left foot leads, hands up.
-FIGHT = P(hip=(0, -.025, -.080), hipr=(3, -36, 0), sp=(6, 15, 0), hd=(-3, 21, 0),
-          LH=(.13, .36, -.02), RH=(-.12, .24, -.12), LE=(.6, -.1, -.8), RE=(-.7, -.2, -.7),
-          LF=(.085, .22, 0), RF=(-.115, -.22, 0), LFy=-6, RFy=-46, LC=70, RC=78, LK=(.02, 1, 0), RK=(-.50, 1, 0), st=34, stw=14)
+# Fighting stance: low and wide, the front hand open and low, the fist waiting at the hip, eyes up. Nobody here is afraid.
+FIGHT = P(hip=(0, -.03, -.165), hipr=(6, -44, 0), sp=(9, 18, 0), hd=(-13, 25, 0),
+          LH=(.24, .38, -.22), RH=(-.35, .02, -.33), LE=(.9, .0, -.5), RE=(-.8, -.65, -.05),
+          LF=(.12, .33, 0), RF=(-.17, -.31, 0), LFy=2, RFy=-54, LC=38, RC=98, LK=(.14, 1, 0), RK=(-.62, 1, 0), st=34, stw=14)
 MONK = P(hip=(0, 0, -.05), hipr=(0, -24, 0), sp=(2, 10, 0), hd=(0, 14, 0),
          LH=(.06, .27, -.20), RH=(-.32, .16, -.30), LE=(.7, -.3, -.6), RE=(-.7, -.5, -.5),
          LF=(.10, .13, 0), RF=(-.13, -.14, 0), LFy=0, RFy=-38, LC=12, RC=95, RK=(-.5, 1, 0), st=62)
@@ -141,11 +141,11 @@ def step(n, way):
         def foot(y, a, b):
             k = max(0, min(1, (t - a) / (b - a)))
             return y + far * smooth(k) - here, .075 * math.sin(math.pi * k), 24 * math.sin(math.pi * k)
-        first, then = foot(.24 if way > 0 else -.24, .04, .54), foot(-.24 if way > 0 else .24, .44, .96)
+        first, then = foot(.33 if way > 0 else -.31, .04, .54), foot(-.31 if way > 0 else .33, .44, .96)
         lf, rf = (first, then) if way > 0 else (then, first)
         dip = math.sin(math.pi * t)
         return P(FIGHT, hip=(0, -.02 + .05 * way * dip, -.12 - .035 * dip + .02 * math.sin(math.tau * t)), hipr=(4 + 5 * way * dip, -32 + 6 * dip, 0), sp=(8 + 5 * dip, 14, 0),
-                 LH=(.13, .36 - .03 * dip, -.02 - .03 * dip), RH=(-.12, .24 - .02 * dip, -.12 - .03 * dip), LF=(.10, lf[0], lf[1]), RF=(-.16, rf[0], rf[1]), LFp=lf[2], RFp=rf[2])
+                 LH=(.24, .38 - .03 * dip, -.22 - .03 * dip), RH=(-.35, .02 - .02 * dip, -.33 - .03 * dip), LF=(.10, lf[0], lf[1]), RF=(-.16, rf[0], rf[1]), LFp=lf[2], RFp=rf[2])
     return n, fn
 
 
@@ -181,6 +181,37 @@ SIT = P(air=1, hip=(0, 0, -.735), sp=(0, 0, 0), hd=(7, 0, 0), LF=(-.12, .30, .71
 LIE = P(air=1, hip=(0, -.34, -.80), hipr=(-88, 8, 0), sp=(-3, 4, 0), hd=(-6, 38, 6), LF=(.19, -.075, .05), RF=(-.16, -.085, .40), LFp=24, RFp=80, LFy=16, LK=(.6, 1, 0), RK=(-.35, 1, 0),
         LH=(.47, -.05, -.12), RH=(-.05, .19, -.33), LE=(.5, -.5, .2), RE=(-.9, .1, -.2), LC=25, RC=25, st=86, stw=0)
 PROUD = P(hip=(0, .01, -.012), hipr=(0, -16, 0), sp=(-7, 8, 0), hd=(2, 8, 0), LH=(.235, -.02, -.40), LE=(.9, -.55, .1), LC=95, RH=(-.27, .05, -.50), RE=(-.6, -.7, -.2), RC=60, LF=(.13, .08, 0), RF=(-.13, -.07, 0), LFy=10, RFy=-34, LK=(.1, 1, 0), RK=(-.3, 1, 0), st=-66, stw=-30)
+
+
+# How a fighter shows himself while nobody dares to attack
+SWAGGER = P(hip=(-.055, 0, -.03), hipr=(-3, -24, -6), sp=(-8, 14, 8), hd=(-5, 12, -6), LH=(.265, -.03, -.375), LE=(.95, -.5, .1), LC=92, RH=(-.31, .03, -.47), RE=(-.75, -.6, -.1), RC=70,
+            LF=(.21, .13, 0), RF=(-.085, -.05, 0), LFy=26, RFy=-30, LK=(.35, 1, 0), RK=(-.3, 1, 0), st=-66, stw=-30)
+FOLDED = P(hip=(0, .01, -.045), hipr=(-3, -18, 0), sp=(-9, 8, 0), hd=(-7, 10, 4), LH=(-.13, .225, -.275), RH=(.125, .175, -.315), LE=(.9, .30, -.35), RE=(-.9, .30, -.35), LC=42, RC=42,
+           LF=(.20, .05, 0), RF=(-.20, -.05, 0), LFy=20, RFy=-34, LK=(.35, 1, 0), RK=(-.45, 1, 0))
+DRAWN = P(hip=(0, -.03, -.20), hipr=(8, -50, 0), sp=(14, 12, 0), hd=(-18, 38, 0), LH=(.20, .10, -.43), LE=(.9, -.5, 0), LC=85, RH=(.05, .31, -.36), RE=(-.8, .2, -.6), RC=62,
+          LF=(.12, -.30, 0), RF=(-.13, .33, 0), LFy=36, RFy=-8, LK=(.6, 1, 0), RK=(-.12, 1, 0))
+BECKON = P(hip=(0, -.05, -.10), hipr=(-2, -58, 0), sp=(-5, 4, 0), hd=(-4, 52, 4), LH=(.50, .28, -.13), LE=(.6, -.3, -.8), LC=5, RH=(-.13, -.20, -.40), RE=(-1, -.5, .1), RC=95,
+           LF=(.13, .30, 0), RF=(-.15, -.24, 0), LFy=-4, RFy=-66, LK=(.1, 1, 0), RK=(-.7, 1, 0))
+PERCH = P(hip=(0, -.05, -.50), hipr=(14, -24, 0), sp=(20, 10, 0), hd=(-32, 14, 5), LH=(.22, .30, -.30), LE=(.9, -.2, -.2), LC=55, RH=(-.24, .30, -.575), RE=(-.9, -.1, .3), RC=100, W=0,
+          LF=(.19, .27, 0), RF=(-.17, -.24, .055), LFy=16, RFy=-26, RFp=52, LK=(.55, 1, .1), RK=(-.5, 1, 0))
+
+
+def show(base, n=150, amt=1.0, more=None):
+    """Standing there on purpose: slow breath from the belly, a little weight shift, a look around."""
+    def fn(fr):
+        a = math.tau * fr / n; S = math.sin
+        p = add(base, hip=(.007 * S(a) * amt, 0, -.005 * (1 + S(2 * a)) * amt), sp=(-1.7 * S(2 * a - .6) * amt, 1.6 * S(a) * amt, .7 * S(a) * amt), hd=(1.0 * S(2 * a - 1) * amt, 3.2 * S(a + 1) * amt, 1.0 * S(a + .4) * amt),
+                LH=(0, 0, .005 * S(2 * a - .6) * amt), RH=(0, .003 * S(a) * amt, .006 * S(2 * a - .8) * amt))
+        if more:
+            more(p, fr / n)
+        return p
+    return n, fn
+
+
+def come(p, t):
+    """Two short curls of the fingers: come, then."""
+    k = max(0, math.sin(math.tau * (t - .22) / .15)) if .22 < t < .52 else 0
+    p["LC"] += 78 * k; p["LH"] = (p["LH"][0], p["LH"][1] - .03 * k, p["LH"][2] + .035 * k)
 
 
 def flip(n, height=.95, turns=-360):
@@ -248,11 +279,11 @@ def turned(p, deg):
 
 
 # ---------- weapons: a stance and one flowing combination for each. Hand and blade are given in the world's frame (W, sw). ----------
-KATANA = P(FIGHT, hip=(0, -.025, -.085), hipr=(3, -34, 0), sp=(6, 16, 0), hd=(-2, 16, 0), W=1, sw=1, RH=(-.09, .34, -.30), RE=(-.8, -.3, -.6), LE=(.8, -.3, -.6), RC=95, LC=95, st=36, stw=8, G=(1, -.13))
-ODACHI = P(FIGHT, hip=(0, -.03, -.090), hipr=(2, -40, 0), sp=(2, 14, 0), hd=(0, 26, 0), W=1, sw=1, RH=(-.23, .10, -.17), RE=(-1, -.2, -.1), LE=(.5, .2, -.9), RC=95, LC=95, st=44, stw=-164, G=(1, -.21))
+KATANA = P(FIGHT, hip=(0, -.03, -.165), hipr=(5, -38, 0), sp=(8, 18, 0), hd=(-10, 18, 0), W=1, sw=1, RH=(-.09, .34, -.30), RE=(-.8, -.3, -.6), LE=(.8, -.3, -.6), RC=95, LC=95, st=36, stw=8, G=(1, -.13))
+ODACHI = P(FIGHT, hip=(0, -.03, -.160), hipr=(3, -42, 0), sp=(0, 14, 0), hd=(-5, 28, 4), W=1, sw=1, RH=(-.23, .10, -.17), RE=(-1, -.2, -.1), LE=(.5, .2, -.9), RC=95, LC=95, st=44, stw=-164, G=(1, -.21))
 DAGGERS = P(FIGHT, hip=(0, .0, -.165), hipr=(8, -30, 0), sp=(20, 12, 0), hd=(-22, 20, 0), RH=(-.17, .33, -.12), LH=(.14, .36, -.02), LE=(.9, -.1, -.3), RE=(-.9, -.2, -.4), RC=95, LC=95, st=44, stw=34)
-FAN = P(FIGHT, hip=(0, .0, -.055), hipr=(0, -26, 0), sp=(-2, 10, 0), hd=(0, 16, 0), RH=(-.12, .33, -.03), RE=(-.9, -.2, -.5), LH=(.12, -.19, -.38), LE=(.9, -.5, 0), LF=(.09, .18, 0), RF=(-.12, -.16, 0), RC=95, LC=30, st=64, stw=16)
-SCYTHE = P(FIGHT, hip=(0, -.025, -.085), hipr=(3, -42, 0), sp=(5, 14, 0), hd=(-2, 28, 0), W=1, sw=1, RH=(-.24, .12, -.27), RE=(-1, -.3, -.3), LH=(.16, .34, -.10), RC=95, st=40, stw=-168)
+FAN = P(FIGHT, hip=(-.02, .0, -.075), hipr=(-2, -28, -3), sp=(-5, 12, 4), hd=(-4, 16, -4), RH=(-.12, .33, -.03), RE=(-.9, -.2, -.5), LH=(.12, -.19, -.38), LE=(.9, -.5, 0), LF=(.09, .18, 0), RF=(-.12, -.16, 0), RC=95, LC=30, st=64, stw=16)
+SCYTHE = P(FIGHT, hip=(0, -.03, -.165), hipr=(5, -44, 0), sp=(7, 14, 0), hd=(-10, 30, 0), W=1, sw=1, RH=(-.24, .12, -.27), RE=(-1, -.3, -.3), LH=(.16, .34, -.10), RC=95, st=40, stw=-168)
 WGUARD = P(GUARDP, W=1, sw=1, RH=(-.20, .34, -.04), RE=(-.9, 0, -.5), LH=(.08, .32, .06), LE=(.9, .1, -.4), st=26, stw=66, LC=20, RC=95)
 
 KATANA_X = keys((0, KATANA),
@@ -326,6 +357,7 @@ CLIPS = {
     "beat": loop(26, drumming),
     "brace": loop(60, lambda fr: add(PARASOL, hip=(0, .006 * math.sin(fr * math.tau / 60), -.006 * math.sin(fr * math.tau / 30)), RH=(.006 * math.sin(fr * math.tau / 10), 0, .006 * math.cos(fr * math.tau / 10)))),
     "idle": stance(FIGHT, 120, 1.35),
+    "swagger": show(SWAGGER), "folded": show(FOLDED), "drawn": show(DRAWN, 130, .8), "beckon": show(BECKON, 150, 1, come), "perch": show(PERCH, 140, .8),
     "step": step(12, 1), "stepb": step(12, -1),
     "run": run(16),
     "punch": keys((0, FIGHT), (4, P(FIGHT, hip=(0, -.05, -.16), hipr=(4, -52, 0), sp=(8, -26, 0), hd=(-4, 60, 0), RH=(-.22, -.06, -.12), LH=(.10, .38, .02)), "out"),

@@ -54,9 +54,10 @@ const SEWN = {
   kimono: { a: ["seigaiha", .28, 0, .20], b: ["shippo", .16, 0, .2], q: ["kikko", .15, .9, 0], r: ["shippo", .12, .8, 0], hem: ["waves", .14, .30, 4, "A"], cuff: ["waves", .275, .14], art: ["cranes", 0, 1.24, .26] },
   monk: { a: ["kumo", .34, 0, .22], b: ["kikko", .16, .75, 0], q: ["kikko", .16, .9, 0], r: ["shippo", .12, .8, 0], hem: ["petals", .40, .11, 7, "A"], cuff: ["petals", .325, .075], art: ["lotus", 0, 1.25, .26] },
   crow: { a: ["plume", .20, 0, .35], b: ["plume", .16, 0, .2], q: ["plume", .16, .8, 0], r: ["plume", .16, .8, 0], hem: ["flock", .25, .34, 3, "A"], cuff: ["flock", .36, .10], art: ["crow", 0, 1.22, .28] },
+  vanguard: { a: ["asanoha", .15, 0, .28], b: ["net", .10, 0, .2], q: ["asanoha", .14, .8, 0], r: ["shippo", .12, .8, 0] }, regent: { a: ["karakusa", .20, .75, .12], b: ["kikko", .13, .35, .2], q: ["kikko", .15, .9, 0], r: ["shippo", .12, .8, 0], hem: ["flames", .665, .10, 6, "A"] },
   samurai: { a: ["lacing", .11, .55, .2], b: ["shippo", .20, 0, .2], q: ["shippo", .12, .9, 0], r: ["kikko", .13, .8, 0] },
 };
-const GLOVES = { wanderer: "#3a281c", shinobi: "#20262e", rogue: "#33241a", crow: "#15131a", samurai: "#1f1a1c" };
+const GLOVES = { vanguard: "#17191f", regent: "#7a5220", wanderer: "#3a281c", shinobi: "#20262e", rogue: "#33241a", crow: "#15131a", samurai: "#1f1a1c" };
 export function sew(mat, outfit) {
   const u = mat.userData.u, s = SEWN[outfit], g = GLOVES[outfit]; if (g) { const c = new THREE.Color(g); u.uGlove.value.set(c.r, c.g, c.b, 1); } else u.uGlove.value.set(0, 0, 0, 0); u.uSewn.value = s ? 1 : 0; if (!s) return; const none = [-1, 0, 1, 0];
   ["a", "b", "q", "r", "t"].forEach((k, i) => { const p = s[k] || (k === "t" ? ["kikko", .085, 0, .30] : null); u.uPat.value[i].set(...(p ? [WEAVE[p[0]], 1 / p[1], p[2], p[3]] : none)); });

@@ -37,6 +37,18 @@ FACES = {
     "wise":    dict(sex="f", age=0.68, mus=0.5, wgt=0.42, race=(0.65, 0.35, 0), skin="middleage_asian_female", brow="005", t={"head/head-fat-decr": 0.3, "head/head-oval": 0.5, "eyes/*-eye-scale-incr": 0.45, "eyes/*-eye-eyefold-down": 0.15, "eyes/*-eye-corner2-up": 0.25, "nose/nose-scale-horiz-decr": 0.55, "nose/nose-volume-decr": 0.4, "neck/neck-scale-horiz-decr": 0.45, "neck/neck-scale-depth-decr": 0.25, "cheek/*-cheek-bones-incr": 0.6, "cheek/*-cheek-inner-decr": 0.25, "cheek/*-cheek-volume-decr": 0.2, "chin/chin-width-decr": 0.3, "mouth/mouth-angles-up": 0.2, "mouth/mouth-lowerlip-volume-incr": 0.2}),
     "fiery":   dict(sex="f", age=0.5, mus=0.66, wgt=0.4, race=(0.25, 0.4, 0.35), skin="middleage_african_female", brow="003", t={"head/head-fat-decr": 0.3, "head/head-diamond": 0.45, "eyes/*-eye-scale-incr": 0.65, "eyes/*-eye-corner2-up": 0.6, "nose/nose-scale-horiz-decr": 0.55, "nose/nose-volume-decr": 0.4, "neck/neck-scale-horiz-decr": 0.45, "neck/neck-scale-depth-decr": 0.25, "chin/chin-triangle": 0.35, "chin/chin-width-decr": 0.2, "cheek/*-cheek-bones-incr": 0.65, "cheek/*-cheek-volume-decr": 0.25, "eyebrows/eyebrows-angle-down": 0.45, "mouth/mouth-upperlip-volume-incr": 0.35, "mouth/mouth-lowerlip-volume-incr": 0.4}),
 }
+# Nobody comes here by accident: brows low, eyes narrow and slanted, a firm jaw, the corner of a smile. 1 = all of it.
+WILL = {"calm": 1.0, "young": .9, "worn": .9, "stern": 1.0, "sharp": 1.0, "gentle": .45, "bold": .95, "refined": 1.0, "fierce": 1.1, "elder": .55, "steady": .9, "fair": .75, "soft": .45, "wise": .7, "fiery": 1.05}
+
+
+def will(p, k):
+    m = p["sex"] == "m"; race = "asian" if p["race"][0] >= max(p["race"]) else "caucasian" if p["race"][1] >= max(p["race"]) else "african"; U = "expression/units/%s/" % race
+    t = {"eyebrows/eyebrows-trans-down": .55 if m else .30, "eyebrows/eyebrows-angle-down": .45 if m else .40, "eyes/*-eye-corner2-up": .40 if m else .45, "eyes/*-eye-corner1-down": .45, "eyes/*-eye-height1-decr": .10, "eyes/*-eye-height3-decr": .15, "eyes/*-eye-scale-incr": .25 if m else .30,
+         U + "eye-left-closure": .17 if m else .10, U + "eye-right-closure": .17 if m else .10, U + "eyebrows-left-down": .28 if m else .16, U + "eyebrows-right-down": .28 if m else .16, U + "mouth-corner-puller": .22, U + "mouth-compression": .20 if m else .06,
+         "chin/chin-triangle": .50 if m else .28, "chin/chin-width-decr": .35 if m else .10, "chin/chin-bones-decr": .25 if m else 0, "head/head-invertedtriangular": .25 if m else .15, "chin/chin-prominent-incr": .22 if m else .08, "cheek/*-cheek-bones-incr": .20, "cheek/*-cheek-inner-decr": .30 if m else .15, "nose/nose-scale-horiz-decr": .10}
+    return {a: v * k for a, v in t.items() if v}
+
+
 # game_engine rig bone -> ours; the client adds the finger joints
 def bone_map():
     m = {"Root": "hips", "pelvis": "hips", "spine_01": "spine", "spine_02": "spine", "spine_03": "chest", "neck_01": "neck", "head": "head"}
@@ -134,6 +146,9 @@ def person(name):
                                               race=dict(zip(("asian", "caucasian", "african"), [x / tot for x in p["race"]]))))
     targets(b, p["t"])
     T.bake_targets(b)
+    if name in WILL:
+        targets(b, will(p, WILL[name]))
+        T.bake_targets(b)
     add = lambda kind, n, typ: H.add_mhclo_asset(os.path.join(DATA, kind, n, n + ".mhclo"), b, asset_type=typ, subdiv_levels=0, set_up_rigging=False, import_subrig=False, import_weights=False)
     add("eyes", "high-poly", "Eyes"); add("eyebrows", "eyebrow" + p["brow"], "Eyebrows"); add("eyelashes", "eyelashes02" if p["sex"] == "f" else "eyelashes01", "Eyelashes"); add("teeth", "teeth_base", "Teeth")
     extra = {o.name.split(".")[-1]: o for o in bpy.data.objects if o.type == "MESH" and o is not b}

@@ -71,7 +71,9 @@ def atlas(name, r, data):
             c = g ** .62 * (1 + (c / np.maximum(g, 1e-3) - 1) * .22) if dark else g + (c - g) * 1.15
         if k == "head":  # lips keep their own colour on every skin tone
             yy, xx = np.mgrid[0:c.shape[0], 0:c.shape[1]]; lips = smooth((1.08 - np.hypot((xx - 572) / 34, (yy - 700) / 44)) / .30)[..., None]
-            c = c * (1 - lips * (1 - np.array([.98, .70, .68] if SEX[name] == "f" else [.94, .82, .80])))
+            if SEX[name] == "m":  # a man's lips are barely darker than his skin
+                c = c + lips * .72 * (c.mean(-1, keepdims=True) * [1.10, .97, .93] - c)
+            c = c * (1 - lips * (1 - np.array([.98, .74, .72] if SEX[name] == "f" else [.92, .87, .86])))
         A[d[1]:d[3], d[0]:d[2], :3] = c * .5
     eye = rgba(os.path.join(data, "eyes", "materials", "brown_eye.png"))
     for n, (bx, at) in enumerate((((16, 420, 592, 996), (764, 0)), ((420, 20, 996, 596), (764, 256)))):
@@ -103,13 +105,17 @@ BROW = {"calm": (1.0, .30, .02, .88), "young": (.95, .34, .03, .84), "worn": (1.
         "elder": (1.35, .24, .04, .94), "steady": (1.2, .26, .02, .88), "fair": (.78, .40, .04, .90), "soft": (.72, .34, .06, .86), "wise": (.78, .36, .04, .92), "fiery": (.92, .46, .02, .94)}
 
 
+MILD = ("gentle", "soft", "wise", "elder")
+
+
 def brows(name):
-    w0, arch, lift, end = BROW[name]; S = 4; im = Image.new("L", (410 * S, 234 * S), 0); d = ImageDraw.Draw(im); rnd = np.random.default_rng(sum(map(ord, name)))
+    w0, arch, lift, end = BROW[name]; k = .35 if name in MILD else 1; w0 *= 1 + (.62 if SEX[name] == "m" else .40) * k; gap = 46 * k; arch *= 1 - .25 * k; lift -= .15 * k; S = 4;  # the inner ends come down
+    im = Image.new("L", (410 * S, 234 * S), 0); d = ImageDraw.Draw(im); rnd = np.random.default_rng(sum(map(ord, name)))
     for row, flip in ((0, False), (1, True)):
         y0 = (98 if row == 0 else 163) * S; mid = lambda t: -arch * 62 * S * (math.sin(math.pi * min(1, t * .80 + .02)) ** 1.3) + 26 * S * t ** 3 - lift * 60 * S * (1 - t) + 6 * S
         wid = lambda t: 15.5 * S * w0 * (min(1, .55 + t * 3.2) * (1 - max(0, (t - .30) / .70) ** 1.25) + .07)
         for i in range(1050):
-            t = rnd.random() ** .92; v = rnd.uniform(-1, 1); x = (24 + 362 * end * t) * S; y = y0 + mid(t) + v * wid(t); a = (-1.15 + 1.25 * min(1, t * 2.6)) if v > -.2 else (-.75 + .95 * min(1, t * 2.4)); a += .30 * t + rnd.normal(0, .10) - .10 * v; L = S * rnd.uniform(16, 30) * (1 - .35 * t); q = []
+            t = rnd.random() ** .92; v = rnd.uniform(-1, 1); x = (24 + gap + (362 - gap) * end * t) * S; y = y0 + mid(t) + v * wid(t); a = (-1.15 + 1.25 * min(1, t * 2.6)) if v > -.2 else (-.75 + .95 * min(1, t * 2.4)); a += .30 * t + rnd.normal(0, .10) - .10 * v; L = S * rnd.uniform(16, 30) * (1 - .35 * t); q = []
             for j in range(7):
                 f = j / 6; q.append((x + math.cos(a) * L * f, y + math.sin(a) * L * f)); a += .055
             q = [((410 * S - px) if flip else px, py) for px, py in q]

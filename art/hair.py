@@ -371,9 +371,53 @@ def swept(h):
     def f(a, p, n):
         c, x = math.cos(a), math.sin(a)
         return dict(d=tan(n, V(.22 * x, -1, .16 if c > 0 else -.6)) + n * (.40 if p > .85 and c > .3 else .05), length=lerp(.17, .30, p) * R(.92, 1.08) if c > -.2 else .135 * R(.9, 1.15), width=R(.036, .046), thick=.40, segs=12, hug=1.60 if c > -.2 else 1.52, grav=1.5, stiff=.42, flow=V(.10 * x, -.10, 0), clear=.007 + .010 * (1 - p) + (.012 if p > .85 and c > .3 else 0), kids=2, belly=.36, point=1.5, root=.55)
-    h.rows([(.95, 26), (.72, 20), (.48, 14), (.24, 8)], f)
-    for a, l in ((.24, .165), (-.30, .130), (.46, .140)):
-        at(h, a, .82, (.95, V(.8 * (1 if a > 0 else -1), .5, .3), .7), l, .022, grav=2.4, stiff=.46, segs=10, clear=.012, thick=.42, kids=1)
+    h.rows([(.95, 26), (.72, 20), (.48, 14), (.24, 8)], f, .62, TAU - .62)
+    for j, (p, l) in enumerate(((.90, .165), (.70, .200), (.48, .230), (.24, .250))):  # the front rises off the forehead and rolls back in one wave
+        for i in range(9 - j):
+            a = lerp(-.74, .74, (i + .5) / (9 - j)) + R(-.03, .03); at(h, a, p, (1.05 - .20 * j, V(.42 * math.sin(a) + .10, -.55 - .12 * j, .85 - .15 * j), 1), l * R(.94, 1.08), .046 * R(.92, 1.08), grav=.95, stiff=.46, flow=V(.10 * math.sin(a), -.42, -.05), segs=12, clear=.010 + .004 * j, thick=.44, kids=2, belly=.34, point=1.45, root=.60)
+    for a, l in ((.30, .185), (.46, .150)):
+        at(h, a, .86, (.95, V(.55, .75, .35), .8), l, .022, grav=2.6, stiff=.46, segs=11, clear=.014, thick=.42, kids=1)
+
+
+def veil(h):
+    """A heavy bang falls over one eye, everything else is thrown back in short sharp points."""
+    h.cap(line=-.02); R = h.r.uniform; h.coat(100, lambda a, p, n: V(.45 if math.cos(a) > .2 else .15 * math.sin(a), -.7 if math.cos(a) < .4 else .2, -.4), .36, width=.042)
+    def back(a, p, n):
+        x = math.sin(a); return dict(d=n * lerp(.62, .50, p) + V(.30 * x, -.85, .52 - 1.05 * p), length=lerp(.165, .118, p) * R(.86, 1.14), width=lerp(.054, .040, p) * R(.92, 1.08), grav=lerp(.15, 1.05, p), stiff=.42, flow=V(.10 * x + R(-.12, .12), -.12, 0), segs=8, clear=.010 + .006 * (1 - p), thick=.50, kids=2, belly=.28, point=1.3, loose=1 if R(0, 1) < .25 else 0)
+    h.rows([(.94, 15), (.74, 13), (.54, 11), (.34, 8), (.14, 5)], back, .98, TAU - .98)
+    for a, p, l, w in ((-.50, .52, .200, .044), (-.34, .44, .222, .050), (-.16, .38, .240, .052), (.02, .36, .252, .054), (.20, .40, .255, .052), (.38, .46, .250, .050), (.58, .52, .235, .046), (.80, .60, .215, .040)):  # the veil, all from one parting
+        at(h, a, p, (.52, V(.62 - .50 * a, .95, .05), .95), l * R(.96, 1.04), w, grav=2.7, stiff=.52, flow=V(.035 - .05 * a, .10, 0), segs=14, clear=.013 + .003 * (a > 0), thick=.40, kids=2, belly=.40, point=1.7, soft=.5)
+    for a, p, l, w in ((-.34, .74, .140, .032), (-.14, .76, .160, .034), (.08, .74, .175, .036), (.30, .76, .165, .034)):
+        at(h, a, p, (.55, V(.50, .85, .0), .9), l, w, grav=2.4, stiff=.48, segs=11, clear=.009, thick=.36, kids=2)
+    for a, p, l, w in ((-.62, .46, .125, .040), (-.70, .64, .120, .036), (-.62, .84, .100, .030), (-.84, .52, .140, .040), (-.92, .72, .135, .036), (-.84, .90, .115, .030), (-1.08, .62, .140, .038), (-1.12, .84, .125, .032)):  # and the short side
+        at(h, a, p, (.62, V(-.70, -.15, .10), .9), l, w, grav=1.7, stiff=.46, segs=9, clear=.012, thick=.44, kids=2)
+    sidelocks(h, .150, 1, .026, grav=2.0)
+
+
+def thorn(h):
+    """Jagged layers down to the collar, one long point between the eyes."""
+    h.cap(line=-.02); R = h.r.uniform; h.coat(110, lambda a, p, n: comb(a, n, 0, -.45, -.5), .38, width=.044)
+    def f(a, p, n):
+        c, x = math.cos(a), math.sin(a)
+        if c > .50 and p > .55:
+            return None
+        return dict(d=n * lerp(.95, .42, p) + V(.62 * x, -.42 - .10 * p, .42 - 1.10 * p), length=lerp(.150, .195, p) * R(.82, 1.16), width=lerp(.062, .044, p) * R(.92, 1.08), grav=lerp(.55, 1.05, p), stiff=.42, flow=V(.26 * x + R(-.12, .12), -.10, .10 * p), segs=10, clear=.012 + .008 * (1 - p), thick=.54, kids=2, belly=.27, point=1.28, col=lerp(1.02, .82, p), loose=1 if R(0, 1) < .3 else 0)
+    h.rows([(.95, 17), (.76, 15), (.56, 13), (.36, 10), (.16, 6)], f)
+    for a, l, w in ((-.88, .190, .036), (-.62, .150, .040), (-.36, .120, .038), (-.03, .172, .036), (.30, .118, .038), (.58, .155, .040), (.86, .195, .036)):
+        at(h, a, .64, (.78, V(.62 * a, .85, .15), .8), l, w, grav=2.0, stiff=.47, segs=10, clear=.013, thick=.46, kids=2, point=1.35)
+    sidelocks(h, .185, 1, .028, grav=1.7)
+
+
+def ronin(h):
+    """Long, tied low in the neck, and the front has already come loose."""
+    h.cap(line=-.03); R = h.r.uniform; k = HC + V(0, -.112, -.060); pulled(h, k, puff=.20, lift=.007); ax = V(0, -.55, -1); h.tie(k + V(0, -.010, -.008), ax, .0165, .012); tail(h, k + V(0, -.014, -.020), ax, 13, .46, .050, .012, 1.6, .05)
+    for a, l, w in ((-.52, .110, .032), (-.26, .125, .034), (.02, .140, .034), (.30, .120, .034), (.56, .110, .032)):  # short ones across the forehead
+        at(h, a, .80, (.72, V(.55 * a + .12, .95, .15), .8), l, w, grav=2.2, stiff=.47, segs=9, clear=.010, thick=.42, kids=2, point=1.4)
+    for a, l, w in ((-.92, .270, .036), (-.72, .245, .040), (-.50, .215, .040), (-.26, .175, .034), (.24, .180, .034), (.48, .225, .040), (.70, .255, .040), (.92, .275, .036)):
+        at(h, a, .62, (.80, V(.95 * (1 if a > -.0 else -1), .55, .30), .8), l, w, grav=2.35, stiff=.47, segs=13, clear=.013, thick=.42, kids=2, wave=.035, point=1.5)
+    for q in (1, -1):
+        at(h, q * 1.02, .82, (.45, V(q * .4, .25, -.8), 1), .30, .026, grav=2.2, stiff=.50, segs=14, clear=.012, thick=.38, kids=1, wave=.05)
+    h.rows([(.30, 7), (.12, 5)], lambda a, p, n: dict(d=n * .55 + V(.3 * math.sin(a), -.9, .5), length=R(.07, .10), width=R(.026, .034), grav=.5, stiff=.42, segs=6, clear=.012, thick=.5, kids=1))
 
 
 def long(h):
@@ -580,7 +624,7 @@ def mohawk(h):
             h.lock(b + V(x, 0, 0) - n * .004, n + V(x * 9, -.34, .12), .165 * max(.46, mid) * R(.92, 1.08) * (1 if not lay else .80), .054 * max(.62, mid), grav=.05, stiff=.4, segs=7, clear=.004, thick=.55, col=1 if not lay else .84, point=1.3, kids=2, belly=.28)
 
 
-STYLES = {f.__name__: f for f in (spiky, crop, swept, long, ponytail, topknot, bob, twintails, mane, braid, shaved,
+STYLES = {f.__name__: f for f in (spiky, crop, swept, veil, thorn, ronin, long, ponytail, topknot, bob, twintails, mane, braid, shaved,
                                raven, undercut, flame, curls, halfup, princess, wolfcut, dreads, buns, spikytail, gust, mohawk)}
 
 if __name__ == "__main__":
