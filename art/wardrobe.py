@@ -115,11 +115,16 @@ def plate(m, a0, a1, rows, col, w, lift=.0, cols=10, thick=.008, rim=None):
 
 
 # ---------- headgear ----------
+def collar(a, z=1.484):
+    """What a mask would push down into the neck is tucked inside instead, so its lower edge is a clean line."""
+    h = (z - HC[2]) / HR[2]
+    return a if a[2] > h else (a[0] * .45, a[1] * .45, h)
+
+
 def mask_shape(k=1.05, low=-1.1, high=-.16):
     def f(x, y, z):
         a = head_shape(x, y, z)
-        q = k if low < z < high and y > -.55 else .90
-        return tuple(v * q for v in a)
+        return collar(tuple(v * k for v in a)) if low < z < high and y > -.55 else tuple(v * .50 for v in a)
     return f
 
 
@@ -139,14 +144,14 @@ def gear_headband():
 def gear_halfmask():
     m = Mesh()
     m.ball(HC, HR, "head", "B", n=56, m=44, shape=mask_shape())
-    m.loft([(V(0, -.010, 1.40), .078, .074, {"chest": 1}), (V(0, -.008, 1.46), .062, .062, {"neck": 1}), (V(0, -.004, 1.53), .060, .064, {"head": 1})], "B:.85", n=24, caps=(False, False))
+    m.loft([(V(0, .006, 1.477), .066, .066, "neck"), (V(0, .006, 1.478), .070, .070, "neck"), (V(0, .006, 1.486), .0705, .0705, "neck"), (V(0, .006, 1.50), .062, .068, {"neck": 1}), (V(0, .004, 1.535), .064, .070, "head")], "B:.85", n=36, caps=(False, False))
     return m
 
 
 def carved(m, col, shape, wrap=True):
     def f(x, y, z):
         a = shape(*head_shape(x, y, z, .8))
-        return a if y > -.05 else tuple(v * .8 for v in a)
+        return collar(a) if y > -.05 else tuple(v * .5 for v in a)
     m.ball(HC, HR, "head", col, n=64, m=48, shape=f)
     if wrap:
         m.loft([(P(0, -.02, u), HR[0] * r, HR[1] * r, "head") for u, r in ((.02, 1.02), (.03, 1.07), (.12, 1.07), (.13, 1.02))], "B", n=36, caps=(False, False))
@@ -171,7 +176,7 @@ def gear_oni():
         if y > .2:
             k += .10 * math.exp(-((abs(x) - .36) / .22) ** 2 - ((z - .16) / .10) ** 2) + .07 * math.exp(-((abs(x) - .50) / .16) ** 2 - ((z + .34) / .12) ** 2)
         return x * k, y * k, z * k
-    carved(m, "A", s); eyeholes(m, .012, .9, "G#ff9a3c")
+    carved(m, "X#7c1613", s); eyeholes(m, .012, .9, "G#ff9a3c")
     for q in (1, -1):
         m.spike(P(q * .44, .80, .62), P(q * .92, .98, 1.72), .021, "head", "P#e9dcc2", bend=V(q * .030, .030, 0), thick=1, n=12, segs=9)
         m.loft([(P(q * .42, .76, .55), .026, .026, "head"), (P(q * .47, .82, .72), .023, .023, "head")], "M#b99b5a", n=14)
@@ -245,7 +250,7 @@ def gear_hood():
 def gear_kabuto():
     m = Mesh()
     def f(x, y, z):
-        a = head_shape(x, y, z, .3); k = 1.17 if z > .20 else .92
+        a = head_shape(x, y, z, .3); k = 1.17 if z > .20 else .50
         return tuple(v * k for v in a)
     m.ball(HC, HR, "head", "A", n=48, m=36, shape=f)
     for i in range(14):  # ridges
@@ -512,7 +517,7 @@ def gear_goggles():
 def gear_bandana():
     m = Mesh()
     def f(x, y, z):
-        a = head_shape(x, y, z, .3); line = .30 if y > 0 else lerp(.30, -.12, smooth(-y / .8)); k = 1.105 + .012 * math.sin(x * 21 + z * 9) * smooth((z - .2) / .3) if z > line else .90
+        a = head_shape(x, y, z, .3); line = .30 if y > 0 else lerp(.30, -.12, smooth(-y / .8)); k = 1.105 + .012 * math.sin(x * 21 + z * 9) * smooth((z - .2) / .3) if z > line else .50  # far inside: any nearer and it shows through the cheeks
         return tuple(v * k for v in a)
     m.ball(HC, HR, "head", "A", n=64, m=48, shape=f)
     m.strip([(P(math.sin(a) * 1.125, math.cos(a) * 1.125, .345 - .20 * smooth((abs(a) - 1.4) / 1.6)), V(math.sin(a), math.cos(a), .15), .017) for a in [lerp(-PI, PI, i / 44) for i in range(45)]], .017, "head", "T", thick=.003)
@@ -655,7 +660,7 @@ def gear_desert():
     """Linen wound over the head, with two long ends that keep sun and sand off the cheeks."""
     m = Mesh()
     def f(x, y, z):
-        a = head_shape(x, y, z, .3); line = .26 if y > 0 else lerp(.26, -.45, smooth(-y / .7)); k = 1.13 + .020 * math.sin(z * 24 + x * 7) if z > line else .78
+        a = head_shape(x, y, z, .3); line = .26 if y > 0 else lerp(.26, -.45, smooth(-y / .7)); k = 1.13 + .020 * math.sin(z * 24 + x * 7) if z > line else .50
         return a[0] * k, a[1] * k, a[2] * k + (.10 * smooth((z - .3) / .7) if z > line else 0)
     m.ball(HC, HR, "head", "B", n=72, m=60, shape=f)
     for z0, tilt, w, k in ((.36, .02, .030, 1.17), (.52, -.12, .030, 1.17), (.62, .16, .030, 1.13), (.80, -.16, .028, 1.02)):

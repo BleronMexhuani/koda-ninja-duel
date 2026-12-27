@@ -78,7 +78,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
   if (share) for (const k in u) if (k !== "uScale") u[k] = share.userData.u[k]; // one set of dyes and effects for a whole fighter
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uWind; uniform vec3 uSway; uniform float uTuck; varying vec3 vRest; varying vec3 vHairT; varying vec3 vRestN; flat varying int vSlot; bool hangs;")
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uWind; uniform vec3 uSway; uniform float uTuck; uniform vec2 uHat; varying vec3 vRest; varying vec3 vHairT; varying vec3 vRestN; flat varying int vSlot; bool hangs;")
       .replace("#include <color_vertex>", `vColor = vec4(1.); vColor.rgb = color.rgb * color.rgb; vSlot = int(color.a * 255. + .5); hangs = vSlot > 63; vSlot = vSlot % 64;\n      #ifdef USE_SKINNING\n        if (skinIndex.x > ${CORD0}. - .5) hangs = false;\n      #endif\n`)
       .replace("#include <skinnormal_vertex>", `#include <skinnormal_vertex>
       #if defined(STRANDS) && defined(USE_SKINNING)
@@ -96,6 +96,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         if (hangs) { float free = smoothstep(.0, .95, 1.04 - position.y), a = atan(position.x, position.z); transformed += uSway * free * 1.5 + vec3(sin(a), .0, cos(a)) * (.011 * sin(uWind * 1.5 + a * 3. + position.y * 6.) + .006 * sin(uWind * 3.7 + a * 5. - position.y * 9.)) * free; } // coat tails, skirts and cords trail behind and never hang still
       #endif
       #ifdef STRANDS
+        if (vSlot == 2 && uHat.x < 8.) { vec2 e = vec2(position.x / .0745, (position.z - .02) / .098); float r = length(e), w = 1. - smoothstep(.004, .085 + .26 * clamp(r - 1.3, 0., 1.), 1.608 + uHat.x + uHat.y * position.z - position.y); if (r > 1.04) transformed.xz = mix(transformed.xz, vec2(0., .02) + e * vec2(.0745, .098) * (1.04 + .10 * min(1., r - 1.04)) / r, w); } /* under a hat hair lies flat and comes out below the rim */
         if (vSlot == 2) { float free = smoothstep(.02, .42, 1.62 - position.y) + smoothstep(.13, .24, length(position - vec3(0., 1.62, .03))) * .35; transformed += (uSway + vec3(.010 * sin(uWind * 1.7 + position.y * 9.), 0., .008 * sin(uWind * 2.3 + position.x * 14. + position.y * 7.))) * free; } // loose hair trails behind
       #endif
       if (vSlot == ${SLOT.F}) { float s = sin(uWind * 1.6 + position.x * .7 + position.z * .5) + .5 * sin(uWind * 4.3 + position.x * 5. + position.y * 7.); transformed += vec3(.020, .012, .014) * s * clamp(position.y + .8, 0., 2.); }`)
@@ -126,7 +127,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
       #else
       vec4 tri(vec3 p, vec3 n, float k){ vec3 w = pow(abs(n), vec3(4.)); w /= w.x + w.y + w.z; return texture2D(uDetail, p.zy * k) * w.x + texture2D(uDetail, p.xz * k) * w.y + texture2D(uDetail, p.xy * k) * w.z; }
       #endif
-      float hh, broad, crease = 0., inLips = 0.;
+      float hh, broad, crease = 0., inLips = 0., seam = 0.;
       #ifdef ULTRA
       float vh(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
       float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(vh(i), vh(i + vec3(1., 0., 0.)), f.x), mix(vh(i + vec3(0., 1., 0.)), vh(i + vec3(1., 1., 0.)), f.x), f.y), mix(mix(vh(i + vec3(0., 0., 1.)), vh(i + vec3(1., 0., 1.)), f.x), mix(vh(i + vec3(0., 1., 1.)), vh(i + vec3(1.)), f.x), f.y), f.z); }
@@ -246,7 +247,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         diffuseColor.rgb *= 1. - .82 * uBurnt * smoothstep(.75, .35, broad + .2 * (1. - uBurnt));`)
       .replace("#include <roughnessmap_fragment>", `float roughnessFactor = clamp(ROUGH[vSlot] + (broad - .5) * .28 * step(.15, ROUGH[vSlot]) + (.5 - hh) * .16 * BUMP[vSlot], .06, 1.); 
         #ifdef SKINMAP
-          if (vSlot == 1) { vec2 m = (vec2(vMapUv.x * 1024., (1. - vMapUv.y) * 2048.) - vec2(572., 700.)) / vec2(36., 46.); float lips = inLips = smoothstep(1.15, .75, length(m)), oil = exp(-pow(vRest.x / .021, 2.)) * smoothstep(1.55, 1.58, vRest.y) * step(.08, vRest.z); roughnessFactor = mix(roughnessFactor - .10 * oil, .40, lips); } // forehead, nose and lips shine a little more
+          if (vSlot == 1) { vec2 m = (vec2(vMapUv.x * 1024., (1. - vMapUv.y) * 2048.) - vec2(572., 700.)) / vec2(36., 46.); float lips = inLips = smoothstep(1.15, .75, length(m)); seam = lips * smoothstep(9., 3., abs(m.x * 36. + 4.)); float oil = exp(-pow(vRest.x / .021, 2.)) * smoothstep(1.55, 1.58, vRest.y) * step(.08, vRest.z); roughnessFactor = mix(roughnessFactor - .10 * oil, .40, lips); } // forehead, nose and lips shine a little more
         #endif
         roughnessFactor = mix(roughnessFactor, .20, max(uFrost * 1.1 * step(uWet, uFrost), uWet * .75)); roughnessFactor = mix(roughnessFactor, .95, uStone);
         #ifdef SEWN
@@ -286,7 +287,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         if (vSlot == ${SLOT.F}) outgoingLight += diffuseColor.rgb * reflectedLight.directDiffuse * vec3(1.1, .8, .3) * .5; // and through leaves
         if (vSlot == ${SLOT.C} || vSlot == ${SLOT.A} || vSlot == ${SLOT.B} || vSlot > 17) outgoingLight += reflectedLight.indirectDiffuse * pow(max(0., 1. - ndv), 3.) * .5; // cloth fuzz
         if (vSlot == ${SLOT.G}) outgoingLight = diffuseColor.rgb * uGlow;
-        if (inLips > 0.) outgoingLight -= totalSpecular * inLips * .85 * pow(max(0., 1. - ndv), 2.); // no edge light on the inside of the lips
+        if (inLips > 0.) outgoingLight -= totalSpecular * inLips * max(seam, .85 * pow(max(0., 1. - ndv), 2.)); // no edge light on the inside of the lips
         if (vSlot == ${SLOT.W} && vRest.y < 1.585) outgoingLight = (outgoingLight - totalSpecular * .8) * .55; // teeth and mouth lie in the shade of the lips
         #if defined(STRANDS) && NUM_DIR_LIGHTS > 0
           if (vSlot == 2) { // light runs along the strands in two bands
@@ -691,7 +692,7 @@ export async function dress(rig, look, clone, mat) {
   if (zones.has("hand")) { const m = new THREE.SkinnedMesh(nailGeometry(nails(geos[0], info.joints), L.skin), mat); m.name = "nails"; m.bind(skeleton, base.bindMatrix); m.frustumCulled = false; m.receiveShadow = true; base.parent.add(m); meshes.push(m); }
   base.removeFromParent();
   /* Call after the mixer: poses hands and fingers and keeps the face alive. */
-  let was = "", since = 0, turn = 0; const HEADS = new Set(["idle", "m_idle", "guard", "m_guard", "run", "step", "stepb", "proud", "meditate", "m_raise", "seal", "k_idle", "o_idle", "d_idle", "f_idle", "s_idle", "w_guard"]);
+  let was = "", since = 0, turn = 0; const HEADS = new Set(["idle", "m_idle", "guard", "m_guard", "run", "step", "stepb", "proud", "meditate", "m_raise", "seal", "k_idle", "o_idle", "d_idle", "f_idle", "s_idle", "w_guard"]), POSED = new Set(["swagger", "folded", "drawn", "beckon", "perch"]);
   const edgeAt = new THREE.Vector3(0, -1, 0).transformDirection(inv.staff), hilt = new THREE.Object3D(); edgeAt.y = 0; edgeAt.normalize(); hilt.position.set(.135, .185, .235); hilt.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(.12, -.35, -.91).normalize()); bones.hips.add(hilt);
   const live = (t, { shout = 0, asleep = false, clip = "idle", grip = false, dt = 1, gaze = null, pain = 0 } = {}) => {
     if (clip !== was) { was = clip; since = t; if (clip === "seal") turn++; }
@@ -704,16 +705,17 @@ export async function dress(rig, look, clone, mat) {
     else { hands.R.carry(grip ? CARRY[clip]?.[L.weapon] : null, root, edgeAt, dt); hands.L.grab(bones.staff, SECOND[L.weapon] || 0, grip && !!SECOND[L.weapon] && BOTH.has(clip), dt); }
     if (head.morphTargetInfluences) { const k = (t * .27 + L.hair.length * .13) % 1, b = k < .035 ? Math.sin(k / .035 * Math.PI) : 0; head.morphTargetInfluences[0] = asleep ? 1 : Math.max(b, Math.min(.75, pain * 1.3)); head.morphTargetInfluences[1] = Math.max(shout, pain * .55); }
     for (const w of loose) w(dt);
-    turnHead(t, asleep ? null : gaze, HEADS.has(clip) ? 1 : 0, dt);
+    turnHead(t, asleep ? null : gaze, HEADS.has(clip) ? 1 : POSED.has(clip) ? .75 : 0, dt);
   };
   // The head follows what the fighter is looking at, as far as a neck turns, and is never perfectly still
   const N = { raw: new THREE.Quaternion(), set: false, w: 0, y: 0, p: 0, m: new THREE.Matrix4(), q: new THREE.Quaternion(), v: new THREE.Vector3(), f: new THREE.Vector3(), e: new THREE.Euler(0, 0, 0, "YXZ"), rest: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(new THREE.Matrix4().copy(inv.head).invert())), r: new THREE.Quaternion() }; N.back = N.rest.clone().invert();
   function turnHead(t, gaze, on, dt) {
     const B = bones.head, k = 1 - Math.exp(-dt * 7); N.raw.copy(B.quaternion); N.set = true; let y = 0, p = 0;
     B.updateWorldMatrix(true, false); N.q.setFromRotationMatrix(N.m.extractRotation(B.matrixWorld)).multiply(N.back); // the head's own axes in the world
-    if (gaze && on) { N.f.setFromMatrixPosition(B.matrixWorld); N.v.copy(gaze).sub(N.f).applyQuaternion(N.q.invert()).normalize(); y = Math.atan2(N.v.x, N.v.z); p = -Math.asin(Math.max(-1, Math.min(1, N.v.y))); if (Math.abs(y) > 1.9) y = p = 0; y = Math.max(-.62, Math.min(.62, y * .85)); p = Math.max(-.45, Math.min(.35, p * .8)); }
-    N.w += (on - N.w) * k; N.y += (y - N.y) * k; N.p += (p - N.p) * k;
-    N.e.set(N.p + N.w * (.012 * Math.sin(t * 1.3) + .008 * Math.sin(t * 2.9 + 1)), N.y + N.w * .018 * Math.sin(t * .7 + 2), N.w * .012 * Math.sin(t * .9), "YXZ");
+    const lean = Math.asin(Math.max(-1, Math.min(1, N.v.set(1, 0, 0).applyQuaternion(N.q).y))); let r = 0;
+    if (gaze && on) { r = -.6 * lean; N.f.setFromMatrixPosition(B.matrixWorld); N.v.copy(gaze).sub(N.f).applyQuaternion(N.q.invert()).normalize(); y = Math.atan2(N.v.x, N.v.z); p = -Math.asin(Math.max(-1, Math.min(1, N.v.y))); if (Math.abs(y) > 1.9) y = p = 0; y = Math.max(-.62, Math.min(.62, y * .85)); p = Math.max(-.40, Math.min(.42, p * .85 + .09)); y *= on; p *= on; }
+    N.w += (on - N.w) * k; N.y += (y - N.y) * k; N.p += (p - N.p) * k; N.l = (N.l || 0) + (r - (N.l || 0)) * k;
+    N.e.set(N.p + N.w * (.012 * Math.sin(t * 1.3) + .008 * Math.sin(t * 2.9 + 1)), N.y + N.w * .018 * Math.sin(t * .7 + 2), N.l + N.w * .012 * Math.sin(t * .9), "YXZ");
     B.quaternion.multiply(N.q.copy(N.back).multiply(N.r.setFromEuler(N.e)).multiply(N.rest));
   }
   const undo = () => { hands.L.undo(); hands.R.undo(); if (N.set) bones.head.quaternion.copy(N.raw); }; // call before the mixer

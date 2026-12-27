@@ -375,11 +375,17 @@ type Mission struct {
 	ReqMission string `json:"reqMission,omitempty"`
 
 	foe  *Enemy // set for tower floors, hunts and exams
-	Mode string `json:"mode,omitempty"` // "", "tower", "hunt" or "exam"
+	Mode string `json:"mode,omitempty"` // "", "tower", "hunt", "exam" or "contract"
 
 	Rule      string `json:"rule,omitempty"` // a condition the place puts on both fighters
 	RuleTurns int    `json:"ruleTurns,omitempty"`
 	Twist     string `json:"twist,omitempty"` // and one that only the opponent has
+
+	TwistTurns int    `json:"twistTurns,omitempty"` // 0: for the whole fight
+	Chapter    int    `json:"chapter,omitempty"`
+	Place      string `json:"place,omitempty"` // where it is fought
+	Par        int    `json:"par,omitempty"`   // turns for the vow of speed
+	Gems       int    `json:"gems,omitempty"`
 }
 
 // Foe is the opponent of a mission.

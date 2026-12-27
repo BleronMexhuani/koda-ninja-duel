@@ -215,6 +215,13 @@ type missionView struct {
 	LockReason string     `json:"lockReason,omitempty"`
 	Clears     int        `json:"clears"`
 	BestTurns  *int       `json:"bestTurns"`
+	Vows       []vowView  `json:"vows,omitempty"`
+	Done       bool       `json:"done,omitempty"` // today's contract, already finished
+}
+
+type vowView struct {
+	game.Vow
+	Kept bool `json:"kept"`
 }
 
 func missionName(id string) string {
@@ -269,6 +276,17 @@ func (s standing) mission(m game.Mission) missionView {
 	v := missionView{Mission: m, EnemyInfo: foe, Clears: s.clears[m.ID].Clears, BestTurns: s.clears[m.ID].BestTurns}
 	v.LockReason = s.lock(m.ReqLevel, m.ReqMission, "")
 	v.Unlocked = v.LockReason == ""
+	for i, w := range m.Vows() {
+		v.Vows = append(v.Vows, vowView{w, s.rec.Vows[m.ID]&(1<<i) != 0})
+	}
+	return v
+}
+
+// contract is the one a player can take today.
+func (s standing) contract(level int) missionView {
+	m, _ := game.MissionByID(game.ContractFor(s.rec.Day, level))
+	v := s.mission(m)
+	v.Done = s.rec.Signed
 	return v
 }
 
@@ -364,6 +382,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		"wardrobe": wardrobe, "legends": game.Legends, "goals": goals, "daily": daily,
 		"gift":  map[string]any{"taken": rec.Gift, "day": day, "ryo": giftRyo, "tokens": giftTokens},
 		"tower": map[string]any{"next": at.mission(game.TowerFloor(rec.Floor + 1)), "hp": rec.TowerHP, "best": rec.Paid},
+		"contract": at.contract(p.Level), "chapters": game.Chapters,
 		"hunts": map[string]any{"list": hunts, "left": max(0, game.HuntLimit(p.Member)-rec.Hunts)},
 		"paths": map[string]any{"points": game.PointsFor(p.Level), "split": rec.Paths, "list": game.PathList, "mastery": game.Mastery, "duel": game.DuelPoints},
 		"pets":  game.Pets, "treasury": s.treasury(p, rec),
@@ -662,7 +681,7 @@ func (s *Server) advance(w http.ResponseWriter, r *http.Request, p *store.Player
 			rw.Boost(xpBefore)
 		}
 		reward = &rw
-		return &store.Settlement{Won: rw.Won, Ryo: rw.Ryo, Tokens: rw.Tokens, XP: rw.XP, Turns: b.S.Turn}, nil
+		return &store.Settlement{Won: rw.Won, Ryo: rw.Ryo, Tokens: rw.Tokens, Gems: rw.Gems, XP: rw.XP, Turns: b.S.Turn}, nil
 	})
 	switch {
 	case moveErr != nil:

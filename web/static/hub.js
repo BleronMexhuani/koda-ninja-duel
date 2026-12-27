@@ -54,6 +54,7 @@ function nextStep() {
   else if (unchosen()) { head = "Choose your natures"; text = "Two of five. They decide which techniques you can learn."; go = btn("primary", "Choose", () => select("techniques")); }
   else if (!me.gift.taken) { head = "Today's gift is here"; text = "It grows with every day you come back."; go = btn("primary", "Collect", () => select("rewards")); }
   else if (m) { head = m.name; text = m.brief; go = btn("primary", "Fight", () => on.mission(m, go)); }
+  else if (!me.contract.done) { pic = me.contract.enemy; head = me.contract.name; text = me.contract.brief; go = btn("primary", "Fight", () => on.mission(me.contract, go)); }
   else { const n = me.tower.next.id.split(":")[1]; head = `Tower, floor ${n}`; text = "Every floor is stronger than the last, and your wounds come with you."; go = btn("primary", "Climb", () => { V.fight = "tower"; select("fight"); }); }
   const b = $("next"); b.replaceChildren(el("div", "grow", el("span", "over", me.activeBattle ? "Unfinished" : m && me.gift.taken && !unchosen() ? "Next in the story" : "Next"), el("h3", "", head), el("p", "", text)), go);
 }
@@ -81,8 +82,21 @@ function fightTab() {
   const me = S.me, out = []; if (me.player.guest && me.player.xp > 0) out.push(keepBar());
   if (S.room && S.room.state === "lobby") return [...out, lobby()];
   if (me.activeBattle) { const n = el("div", "note-bar", el("div", "grow", el("b", "", `You are still fighting ${me.activeBattle.enemy}.`))); n.append(btn("primary", "Resume", on.resume), btn("soft", "Give up", async e => deal(e.currentTarget, () => api("POST", `/api/battles/${me.activeBattle.id}/forfeit`), () => "You gave up that fight."))); out.push(n); }
-  out.push(stick(segment([["duels", "Duels"], ["story", "Story"], ["tower", "Tower"], ["hunts", "Hunts"], ["exams", "Exams"]], V.fight, id => { V.fight = id; toTabs(); render(); })));
-  return out.concat({ duels, story: () => [el("div", "list", ...me.missions.map(mission))], tower, hunts, exams: examsTab }[V.fight]());
+  out.push(stick(segment([["duels", "Duels"], ["story", "Story"], ["contract", "Contract"], ["tower", "Tower"], ["hunts", "Hunts"], ["exams", "Exams"]], V.fight, id => { V.fight = id; toTabs(); render(); })));
+  return out.concat({ duels, story, contract, tower, hunts, exams: examsTab }[V.fight]());
+}
+// The story by chapters: the one you are in is open, the others fold away
+function story() {
+  const me = S.me, of = i => me.missions.filter(m => m.chapter === i + 1), now = Math.max(0, me.chapters.findIndex((c, i) => of(i).some(m => !m.clears))); V.chapter ??= now;
+  return [el("p", "dim", "Every mission has two vows. Keep one and it pays 100 ryo and a token, once."), ...me.chapters.map((c, i) => {
+    const list = of(i), done = list.filter(m => m.clears).length, vows = list.flatMap(m => m.vows || []), kept = vows.filter(v => v.kept).length, open = V.chapter === i, shut = !list[0].unlocked;
+    const b = btn("chapter" + (open ? " open" : "") + (shut ? " locked" : ""), null, () => { Engine.sfx("click"); V.chapter = open ? -1 : i; render(); }); b.setAttribute("aria-expanded", open);
+    b.append(img(`img/e/${list.at(-1).enemy}.webp`), el("span", "", el("small", "", `Chapter ${roman(i + 1)}`), el("b", "", c.name), el("span", "dim", c.text), el("span", "count", `${done} of ${list.length} missions, ${kept} of ${vows.length} vows`)));
+    return el("section", "part", b, open ? el("div", "list", ...list.map(mission)) : "");
+  })];
+}
+function contract() {
+  const c = S.me.contract; return [el("p", "dim", "One contract a day, made out to you. It pays tokens and gems, and there is always a catch. If you lose, you can try again until midnight UTC."), el("div", "list", mission(c))];
 }
 function duels() {
   const mode = (m, name, text, pic) => { const b = btn("mode", null, () => { Engine.sfx("click"); on.room({ mode: m }); }); b.append(img(pic), el("span", "", el("b", "", name), text)); b.disabled = !!S.me.activeBattle; return b; };
@@ -111,11 +125,11 @@ async function crowd() {
 setInterval(() => crowd().catch(() => {}), 8000);
 function mission(m) {
   const row = el("article", "foe-row" + (m.unlocked ? "" : " locked")), body = el("div"), act = el("div", "act"), info = el("span", "grow"), e = m.enemyInfo;
-  body.append(el("h3", "", el("span", "rank " + m.rank, m.rank), m.name), el("p", "dim", m.brief), act);
+  body.append(el("h3", "", el("span", "rank " + m.rank, m.rank), m.name), el("p", "dim", m.brief)); if (m.unlocked && m.vows) body.append(el("ul", "vows", ...m.vows.map(v => el("li", v.kept ? "kept" : "", v.name)))); body.append(act);
   if (!m.unlocked) act.append(el("span", "lock", m.lockReason));
   else {
-    info.append(coin("ryo", m.ryo + (m.clears || m.mode ? 0 : m.firstBonus))); if (m.tokens) info.append(coin("tokens", m.tokens)); info.append(el("span", "dim", `${e.name}, ${e.maxHp} health` + (m.bestTurns ? `, your best ${plural(m.bestTurns, "turn")}` : "")));
-    const b = btn(m.clears ? "soft" : "primary", m.clears ? "Again" : "Fight", () => on.mission(m, b)); b.disabled = !!S.me.activeBattle || !!S.room || (m.mode === "hunt" && !S.me.hunts.left); act.append(info, b);
+    info.append(coin("ryo", m.ryo + (m.clears || m.mode ? 0 : m.firstBonus))); if (m.tokens) info.append(coin("tokens", m.tokens)); if (m.gems) info.append(coin("gems", m.gems)); info.append(el("span", "dim", `${e.name}, ${e.maxHp} health` + (m.bestTurns ? `, your best ${plural(m.bestTurns, "turn")}` : "")));
+    const b = btn(m.clears || m.done ? "soft" : "primary", m.done ? "Done today" : m.clears ? "Again" : "Fight", () => on.mission(m, b)); b.disabled = m.done || !!S.me.activeBattle || !!S.room || (m.mode === "hunt" && !S.me.hunts.left); act.append(info, b);
   }
   row.append(img(`img/e/${m.enemy}.webp`), body); return row;
 }

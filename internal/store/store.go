@@ -529,6 +529,7 @@ type Settlement struct {
 	Won    bool
 	Ryo    int
 	Tokens int
+	Gems   int
 	XP     int
 	Turns  int
 }
@@ -583,11 +584,11 @@ func (s *Store) WithBattle(ctx context.Context, playerID int64, battleID string,
 		if set.Won {
 			col = "wins"
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE players SET ryo = ryo + $2, xp = xp + $3, tokens = tokens + $4, `+col+` = `+col+` + 1 WHERE id = $1`,
-			playerID, set.Ryo, set.XP, set.Tokens); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE players SET ryo = ryo + $2, xp = xp + $3, tokens = tokens + $4, gems = gems + $5, `+col+` = `+col+` + 1 WHERE id = $1`,
+			playerID, set.Ryo, set.XP, set.Tokens, set.Gems); err != nil {
 			return err
 		}
-		if err := book(ctx, tx, playerID, game.Purse{Ryo: set.Ryo, Tokens: set.Tokens}, "mission reward", b.MissionID); err != nil {
+		if err := book(ctx, tx, playerID, game.Purse{Ryo: set.Ryo, Tokens: set.Tokens, Gems: set.Gems}, "mission reward", b.MissionID); err != nil {
 			return err
 		}
 		if set.Won && !strings.Contains(b.MissionID, ":") { // floors and hunts live in the record

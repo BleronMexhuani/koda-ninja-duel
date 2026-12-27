@@ -50,6 +50,25 @@ def rgba(path, box=None, size=None):
     return np.asarray(i, float) / 255
 
 
+def blur(a, r):
+    return np.asarray(Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r)), float) / 255
+
+
+def lipstick(c, she, dark):
+    """Lips as a painter sees them: one soft colour that deepens towards the line between them and carries light in the middle of the lower one.
+    In the picture the mouth stands upright: x runs from the nose to the chin with the seam at 568, y from one corner to the other."""
+    yy, xx = np.mgrid[0:c.shape[0], 0:c.shape[1]]; t = (yy - 700.) / 43; u = xx - 568.
+    top = 27 * (1 - np.abs(t) ** 2.1) - 3.4 * np.exp(-(t / .13) ** 2) + 1.6 * np.exp(-((np.abs(t) - .26) / .16) ** 2)  # the bow
+    low = 37 * np.clip(1 - np.abs(t) ** 2.3, 0, 1) ** .80
+    edge = np.where(u < 0, u + top, low - u); on = smooth((edge + 2.2) / (6.0 if she else 9.0)) * smooth((1.03 - np.abs(t)) / .10)
+    tone = np.array([.90, .43, .62] if she else [.86, .64, .72]) * (1.10 if dark else 1)
+    g = c.mean(-1); fine = np.clip(g / np.maximum(blur(g * .5, 5) * 2, 1e-3), .90, 1.08)  # the small creases stay
+    k = fine * (1 - .10 * (u < 0) * smooth(-u / 8)) * (1 - .38 * np.exp(-(u / 3.4) ** 2)) * (1 + .16 * np.exp(-((u - 17) / 9) ** 2 - (t / .48) ** 2)) * (1 - .14 * smooth((np.abs(t) - .55) / .45))
+    m = (on * np.maximum(.88 if she else .58, np.exp(-(u / 6) ** 4)))[..., None]
+    rim = np.exp(-((edge + 3.5) / 2.2) ** 2) * smooth((1.0 - np.abs(t)) / .2) * (1 - on)  # a breath of light around them
+    return (c * (1 - m) + tone * k[..., None] * m) * (1 + .05 * rim[..., None])
+
+
 def atlas(name, r, data):
     """Everything is stored at half brightness so the skin's highlights fit; the shader doubles it."""
     A = np.zeros((AH, AW, 4)); A[..., 3] = 1
@@ -68,12 +87,9 @@ def atlas(name, r, data):
         else:
             c = c / ref
             g = c.mean(-1, keepdims=True); dark = name in DARK
-            c = g ** .62 * (1 + (c / np.maximum(g, 1e-3) - 1) * .22) if dark else g + (c - g) * 1.15
+            c = g ** .62 * (1 + (c / np.maximum(g, 1e-3) - 1) * .22) if dark else g + (c - g) * .80  # an even complexion: no red nose, no blotches
         if k == "head":  # lips keep their own colour on every skin tone
-            yy, xx = np.mgrid[0:c.shape[0], 0:c.shape[1]]; lips = smooth((1.08 - np.hypot((xx - 572) / 34, (yy - 700) / 44)) / .30)[..., None]
-            if SEX[name] == "m":  # a man's lips are barely darker than his skin
-                c = c + lips * .72 * (c.mean(-1, keepdims=True) * [1.10, .97, .93] - c)
-            c = c * (1 - lips * (1 - np.array([.98, .74, .72] if SEX[name] == "f" else [.92, .87, .86])))
+            c = lipstick(c, SEX[name] == "f", name in DARK)
         A[d[1]:d[3], d[0]:d[2], :3] = c * .5
     eye = rgba(os.path.join(data, "eyes", "materials", "brown_eye.png"))
     for n, (bx, at) in enumerate((((16, 420, 592, 996), (764, 0)), ((420, 20, 996, 596), (764, 256)))):
@@ -103,6 +119,7 @@ def atlas(name, r, data):
 # Eyebrows: half their thickness in millimetres, then how far over the middle of the eye the inner end, the arch and the tail lie, how far from the middle of the face they begin, and how long they are
 BROW = {"calm": (3.5, 7.2, 13.6, 11.8, 9.7, 44), "young": (3.3, 8.2, 14.4, 12.6, 10.2, 42), "worn": (4.1, 7.7, 12.8, 10.2, 8.7, 46), "stern": (4.0, 6.4, 13.4, 12.2, 8.7, 45), "refined": (3.0, 7.4, 14.6, 13.6, 10.2, 46), "fierce": (4.2, 5.8, 14.2, 13.0, 8.2, 47), "elder": (4.3, 11.0, 13.6, 8.8, 10.0, 45), "steady": (4.0, 7.6, 13.4, 11.4, 9.2, 45),
         "sharp": (2.5, 7.6, 15.8, 14.4, 10.2, 45), "gentle": (2.3, 11.8, 15.8, 12.6, 12.0, 42), "bold": (2.8, 8.2, 16.6, 14.2, 10.2, 45), "fair": (2.4, 9.0, 15.6, 13.2, 11.2, 43), "soft": (2.3, 12.2, 15.4, 12.6, 12.0, 40), "wise": (2.5, 11.0, 15.4, 12.2, 11.5, 43), "fiery": (2.9, 7.4, 16.4, 15.2, 9.7, 46)}
+BROW = {n: (w, *(h - (1.6 if SEX[n] == "m" else .6) for h in hs), l) for n, (w, *hs, l) in BROW.items()}
 TILE = (56., 28.)  # what the picture of one brow covers, in millimetres; it starts 5 mm before the inner end
 
 
@@ -110,10 +127,10 @@ def brows(name):
     """One brow, hair by hair, lying straight: the strip it is painted on gives it its curve. Both sides show the same picture."""
     w0, *_, long = BROW[name]; S = 4; k = 410 / TILE[0] * S; m = SEX[name] == "m"
     im = Image.new("L", (410 * S, 234 * S), 0); d = ImageDraw.Draw(im); rnd = np.random.default_rng(sum(map(ord, name)))
-    wid = lambda t: w0 * (.74 + .26 * min(1, t / .22)) * (1 - .90 * max(0, (t - .42) / .58) ** 1.35)
+    wid = lambda t: w0 * (.80 if m else .95) * (.46 + .54 * min(1, t / .26) ** .8) * (1 - .90 * max(0, (t - .42) / .58) ** 1.35)
     for i in range(1050 if m else 800):
         t = rnd.random() ** .95; v = rnd.uniform(-1, 1); v = math.copysign(abs(v) ** .85, v)
-        if t < .10 and rnd.random() > .35 + 6.5 * t:
+        if t < .16 and rnd.random() > .22 + 4.9 * t:
             continue  # the inner end begins thin
         x, y = 5 + long * t, v * wid(t) * .88; up = max(0, 1 - t / .30)
         a = 1.12 * up ** .8 + (1 - up) * (.40 * (1 - t) * (1 if v < 0 else -.75) - .05) + rnd.normal(0, .10); L = rnd.uniform(3.6, 6.4) * (1 - .30 * t) * (1 if m else .82); q = []
@@ -122,7 +139,8 @@ def brows(name):
         for j in range(7):
             d.line([q[j], q[j + 1]], fill=int(rnd.uniform(120, 255)), width=max(1, round(S * (1.7 if m else 1.45) * (1 - j / 8.5))))
     im = im.resize((410, 234), Image.LANCZOS); a = np.asarray(im, float) / 255; soft = np.asarray(im.filter(ImageFilter.GaussianBlur(2.6)), float) / 255
-    return np.clip(np.maximum(a, soft * 1.08), 0, 1)
+    along = np.arange(410) / 410 * TILE[0] - 5
+    return np.clip(np.maximum(a, soft * .80), 0, 1) * (.12 + .88 * smooth((along + 1) / 11))  # it grows out of nothing beside the nose
 
 
 def drape(name, P, F, eye, mor):
@@ -180,8 +198,8 @@ def build(name, out):
     J = np.array([0, -.005, 1.50]); off = np.array([0, (b[:, 1].max() + b[:, 1].min()) / 2 - (J[1] + ((a[:, 1].max() + a[:, 1].min()) / 2 - J[1]) * s), b[:, 2].max() - (J[2] + (a[:, 2].max() - J[2]) * s)])
     H = lambda p: J + (p - J) * s + off
     P = r["pos"] * (1 - hw) + H(r["pos"]) * hw
-    slim = {"m": .07, "f": .05}[SEX[name]] * (.35 if name in ("worn", "steady") else 1)  # the jaw runs in towards the chin
-    P[:, :1] *= 1 - slim * smooth((1.600 - P[:, 2:3]) / .060) * smooth((P[:, 2:3] - 1.455) / .05)
+    slim = {"m": .115, "f": .080}[SEX[name]] * (.35 if name in ("worn", "steady") else 1)  # the jaw runs in towards the chin
+    P[:, :1] *= 1 - slim * smooth((1.612 - P[:, 2:3]) / .066) * smooth((P[:, 2:3] - 1.455) / .05)
     t = smooth((r["pos"][:, 2:3] - 1.40) / .06) * (1 - W[:, [IX[x + q] for q in "LR" for x in ["arm", "fore", "hand"] + DIGITS]].sum(1, keepdims=True))
     P = ref["pos"] * (1 - t) + P * t
     F, UV = r["faces"], r["uv"]

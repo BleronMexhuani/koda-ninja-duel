@@ -351,7 +351,7 @@ func TestLevels(t *testing.T) {
 	p := &Progress{}
 	p.Roll(testDay)
 	r := p.Settle(m, &State{Winner: "p", Turn: 5, P: Fighter{HP: 130, MaxHP: 130}}, true, 250)
-	if r.Ryo != m.Ryo+m.FirstBonus || r.LevelFrom != 2 || r.LevelTo != 3 || len(r.Goals) != 1 {
+	if r.Ryo != m.Ryo+m.FirstBonus+2*VowRyo || r.LevelFrom != 2 || r.LevelTo != 3 || len(r.Goals) != 1 {
 		t.Fatalf("unexpected reward %+v", r)
 	}
 	if got, err := p.Claim(1, "goal", "first"); err != nil || got.Ryo != 100 {

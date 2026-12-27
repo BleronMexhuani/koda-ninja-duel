@@ -532,6 +532,7 @@ func (s *Save) WithBattle(_ context.Context, playerID int64, battleID string,
 		p.Battle = nil
 		p.Ryo += set.Ryo
 		p.Tokens += set.Tokens
+		p.Gems += set.Gems
 		p.XP += set.XP
 		if !set.Won {
 			p.Losses++

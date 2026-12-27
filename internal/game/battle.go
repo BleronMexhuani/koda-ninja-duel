@@ -74,7 +74,9 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 		s.P.Status[m.Rule], s.E.Status[m.Rule] = m.RuleTurns, m.RuleTurns
 	}
 	if m.Twist != "" {
-		s.E.Status[m.Twist] = 99
+		if s.E.Status[m.Twist] = m.TwistTurns; m.TwistTurns == 0 {
+			s.E.Status[m.Twist] = 99
+		}
 	}
 	if twist := huntTwist(m.ID); twist == "veil" {
 		s.E.Status[twist] = 2

@@ -101,6 +101,10 @@ var Goals = []Goal{
 	{ID: "tower25", Name: "Where the crows nest", Text: "Reach floor 25 of the tower", Stat: "best:tower", Need: 25, Ryo: 3000, Tokens: 30, Gems: 60, Hard: true},
 	{ID: "hunter", Name: "Hunter", Text: "Bring down 3 marks", Stat: "win:hunt", Need: 3, Ryo: 500, Tokens: 4},
 	{ID: "hunter10", Name: "Demon hunter", Text: "Bring down 10 marks", Stat: "win:hunt", Need: 10, Ryo: 1500, Tokens: 10, Gems: 25, Hard: true},
+	{ID: "contracts", Name: "Reliable", Text: "Finish 5 contracts of the day", Stat: "win:contract", Need: 5, Ryo: 600, Tokens: 4, Gems: 5},
+	{ID: "contracts30", Name: "Name on every door", Text: "Finish 30 contracts of the day", Stat: "win:contract", Need: 30, Ryo: 3000, Tokens: 20, Gems: 50, Hard: true},
+	{ID: "vows", Name: "Word kept", Text: "Keep 10 vows in the story", Stat: "vow", Need: 10, Ryo: 600, Tokens: 4},
+	{ID: "vows40", Name: "Word of iron", Text: "Keep 40 vows in the story", Stat: "vow", Need: 40, Ryo: 3000, Tokens: 20, Gems: 40, Hard: true},
 	{ID: "crowhunter", Name: "Crow hunter", Text: "Bring down Kuro on a hunt, 3 times", Stat: "hunt:kuro", Need: 3, Ryo: 2000, Tokens: 15, Gems: 30, Hard: true},
 	{ID: "chunin", Name: "Chunin", Text: "Pass the Chunin exam", Stat: "exam:chunin", Need: 1, Ryo: 2000, Tokens: 15, Gems: 40, Hard: true},
 	{ID: "jonin", Name: "Jonin", Text: "Pass the Jonin exam", Stat: "exam:jonin", Need: 1, Ryo: 5000, Tokens: 40, Gems: 100, Hard: true},
@@ -150,6 +154,8 @@ type Progress struct {
 	Form    map[string]string   `json:"form,omitempty"`    // and the one in use
 	Awake   map[string]bool     `json:"awake,omitempty"`   // techniques that have been awakened
 	Exam    *Sitting            `json:"exam,omitempty"`    // an exam that is under way
+	Vows    map[string]int      `json:"vows,omitempty"`    // vows kept, one bit each, by mission
+	Signed  bool                `json:"signed,omitempty"`  // today's contract is done
 }
 
 // Today turns a time into the key a day is stored under.
@@ -173,7 +179,7 @@ func (p *Progress) Roll(now time.Time) {
 		} else {
 			p.Streak = 0
 		}
-		p.Day, p.Hunts, p.Gift, p.Paidout = day, 0, false, false
+		p.Day, p.Hunts, p.Gift, p.Paidout, p.Signed = day, 0, false, false, false
 	}
 	p.Today, p.Done = Counters{}, map[string]bool{}
 }
@@ -199,6 +205,10 @@ func (p *Progress) Enter(m Mission, member bool) error {
 		p.Hunts++
 	case "exam":
 		return p.examDoor(m)
+	case "contract":
+		if p.Signed || !strings.HasPrefix(m.ID, "contract:"+p.Day+":") {
+			return ErrContract
+		}
 	}
 	return nil
 }
@@ -349,6 +359,9 @@ func MissionByID(id string) (Mission, bool) {
 	if e, ok := strings.CutPrefix(id, "exam:"); ok {
 		return examFight(e)
 	}
+	if e, ok := strings.CutPrefix(id, "contract:"); ok {
+		return contract(e)
+	}
 	for _, m := range Missions {
 		if m.ID == id {
 			return m, true
@@ -365,6 +378,8 @@ type Reward struct {
 	Ryo        int      `json:"ryo"`
 	XP         int      `json:"xp"`
 	Tokens     int      `json:"tokens,omitempty"`
+	Gems       int      `json:"gems,omitempty"`
+	Vows       []string `json:"vows,omitempty"` // vows kept for the first time
 	FirstClear bool     `json:"firstClear"`
 	Bonus      int      `json:"bonus"`
 	Extra      int      `json:"extra,omitempty"` // ryo that membership added
@@ -413,6 +428,14 @@ func (p *Progress) Settle(m Mission, s *State, firstClear bool, xpBefore int) Re
 			}
 		case "hunt":
 			c["win:hunt"], c["hunt:"+m.Enemy] = 1, 1
+		case "contract":
+			if !p.Signed { // a fight begun before midnight pays, but only once
+				r.Gems = m.Gems
+			} else {
+				r.Tokens = 0
+			}
+			p.Signed = true
+			c["win:contract"] = 1
 		case "exam":
 			if passed := p.examWon(m, s); passed != "" {
 				c["exam:"+passed] = 1
@@ -426,6 +449,11 @@ func (p *Progress) Settle(m Mission, s *State, firstClear bool, xpBefore int) Re
 			if firstClear {
 				r.FirstClear, r.Bonus = true, m.FirstBonus
 				r.Ryo += m.FirstBonus
+			}
+			if r.Vows = p.keepVows(m, s); len(r.Vows) > 0 {
+				r.Ryo += VowRyo * len(r.Vows)
+				r.Tokens += VowTokens * len(r.Vows)
+				c["vow"] = len(r.Vows)
 			}
 		}
 	} else {
