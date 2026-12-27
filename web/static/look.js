@@ -340,13 +340,13 @@ function full(name) {
   return get(name + ".bin", url => raw(url).then(b => { const p = parsePart(b), g = p.geos[0]; g.userData.head = p.head; g.userData.all = p.geos; p.geos.forEach((x, i) => { x.userData.share = p.head.meshes[i].share || 1; }); if (name.startsWith("face_")) wideEyes(g); return g; }));
 }
 
-/* Drawn heroes have larger eyes than people: everything around the two eyes grows a little, lids, lashes and their blink included. */
+/* Drawn heroes have larger eyes than people: everything around the two eyes grows a little, lids, lashes and their blink included. The bridge of the nose stays where it is, or it would fold over itself. */
 function wideEyes(g, grow = .17, reach = .036) {
   const P = g.attributes.position, C = g.attributes.color.array, M = g.morphAttributes.position || [], box = [new THREE.Box3(), new THREE.Box3()], p = new THREE.Vector3();
   for (let i = 0; i < P.count; i++) if (C[i * 4 + 3] === SLOT.E) box[P.getX(i) > 0 ? 1 : 0].expandByPoint(p.fromBufferAttribute(P, i));
   if (box[0].isEmpty() || box[1].isEmpty()) return;
   const eyes = box.map(b => b.getCenter(new THREE.Vector3()));
-  for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i); const c = eyes[p.x > 0 ? 1 : 0]; if (Math.abs(p.y - c.y) > reach || Math.abs(p.z - c.z) > .05) continue; const dx = p.x - c.x, dy = p.y - c.y, r = Math.hypot(dx * .82, dy) / reach; if (r >= 1) continue; const f = 1 - r * r, k = grow * f * f * (1 + .6 * r * r); P.setXYZ(i, p.x + dx * k * .9, p.y + dy * k * 1.12, p.z); for (const m of M) m.setXYZ(i, m.getX(i) * (1 + k), m.getY(i) * (1 + k * 1.2), m.getZ(i)); }
+  for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i); const c = eyes[p.x > 0 ? 1 : 0]; if (Math.abs(p.y - c.y) > reach || Math.abs(p.z - c.z) > .05) continue; const dx = p.x - c.x, dy = p.y - c.y, r = Math.hypot(dx * .82, dy) / reach; if (r >= 1) continue; const f = 1 - r * r, k = grow * f * f * (1 + .6 * r * r), mid = Math.min(1, Math.abs(p.x) / .012); P.setXYZ(i, p.x + dx * k * .9 * mid * mid * (3 - 2 * mid), p.y + dy * k * 1.12, p.z); for (const m of M) m.setXYZ(i, m.getX(i) * (1 + k), m.getY(i) * (1 + k * 1.2), m.getZ(i)); }
 }
 
 /* Four triangles for every one, bent the way the surface curves (curved point-normal patches): round cheeks, lids and fingers. */
