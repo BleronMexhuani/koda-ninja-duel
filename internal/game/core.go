@@ -53,6 +53,8 @@ type Hit struct {
 	Crit        bool     `json:"crit,omitempty"`
 	Guarded     bool     `json:"guarded,omitempty"`
 	Held        int      `json:"held,omitempty"` // damage a guard kept away
+	Slipped     []string `json:"slipped,omitempty"` // conditions that were only a chance, and didn't take
+	Pushed      bool     `json:"pushed,omitempty"` // steady: not held, but the next turn comes later
 	Miss        string   `json:"miss,omitempty"` // "smoke", "veil", "blind", "dodge" or "down"
 	Edge        int      `json:"edge,omitempty"` // 1 stronger nature, -1 weaker
 	Combo       string   `json:"combo,omitempty"`
@@ -795,7 +797,13 @@ func (f *Fighter) delay(turns int) (ids []string) {
 // leave applies a technique's conditions and the aftermath of its combo.
 func (c *core) leave(a, d *Fighter, mates []*Fighter, effects []Effect, name string, h *Hit) {
 	try := func(f *Fighter, e Effect) {
-		if e.Self || e.Chance > 0 && c.rng.Float64() >= e.Chance+a.Boons["luck"] {
+		if e.Self {
+			return
+		}
+		if e.Chance > 0 && c.rng.Float64() >= e.Chance+a.Boons["luck"] {
+			if f == d && (slices.Contains(losesTurn, e.ID) || e.ID == "seal") {
+				h.Slipped = append(h.Slipped, e.ID)
+			}
 			return
 		}
 		e.Chance = 0
@@ -805,6 +813,9 @@ func (c *core) leave(a, d *Fighter, mates []*Fighter, effects []Effect, name str
 			}
 		} else if f == d {
 			h.Resisted = append(h.Resisted, e.ID)
+			if slices.Contains(losesTurn, e.ID) && f.Status["steady"] > 0 && !h.Pushed { // it stays on its feet, but it stumbles
+				f.Gauge, h.Pushed = max(0, f.Gauge-stumble), true
+			}
 		}
 	}
 	switch name {

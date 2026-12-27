@@ -58,7 +58,7 @@ function nextStep() {
   else { const n = me.tower.next.id.split(":")[1]; head = `Tower, floor ${n}`; text = "Every floor is stronger than the last, and your wounds come with you."; go = btn("primary", "Climb", () => { V.fight = "tower"; select("fight"); }); }
   const b = $("next"); b.replaceChildren(el("div", "grow", el("span", "over", me.activeBattle ? "Unfinished" : m && me.gift.taken && !unchosen() ? "Next in the story" : "Next"), el("h3", "", head), el("p", "", text)), go);
 }
-const spare = () => [S.me.paths, S.me.body].reduce((k, P) => k + P.points - Object.values(P.split || {}).reduce((n, x) => n + x, 0), 0);
+export const spare = () => [S.me.paths, S.me.body].reduce((k, P) => k + P.points - Object.values(P.split || {}).reduce((n, x) => n + x, 0), 0);
 const claimable = g => !g.claimed && g.have >= g.need;
 export function render() {
   const me = S.me; if (!me || !inHub()) return; const p = me.player;
@@ -106,7 +106,11 @@ function duels() {
   if (!S.crowd) crowd().catch(() => {});
   return [el("div", "modes", mode("1v1", "1 vs 1", "Against one other player", "img/t/bolt.webp"), mode("2v2", "2 vs 2", "You and a partner", "img/t/starfall.webp")),
     el("p", "crowd", el("i"), el("span", "", crowdText())), el("p", "dim", `${record} If nobody comes, bots take the free seats.`),
-    el("h2", "", "Play with friends"), el("div", "row", btn("soft", "Private 1 vs 1", () => on.room({ mode: "1v1", private: true })), btn("soft", "Private 2 vs 2", () => on.room({ mode: "2v2", private: true }))), f];
+    el("h2", "", "Play with friends"), el("div", "row", btn("soft", "Private 1 vs 1", () => on.room({ mode: "1v1", private: true })), btn("soft", "Private 2 vs 2", () => on.room({ mode: "2v2", private: true }))), f, ...alone()];
+}
+// While nobody is there: what else there is to fight
+function alone() {
+  const me = S.me, m = me.missions.find(x => x.unlocked && !x.clears), list = [m, me.contract.done ? null : me.contract, m ? null : me.tower.next].filter(Boolean); return list.length ? [el("h2", "", "Against the computer"), el("div", "list", ...list.map(mission))] : [];
 }
 // The way from the game on this computer to other people
 function online() {
@@ -318,15 +322,17 @@ function goal(g, kind) {
   const c = el("article", "goal" + (g.claimed ? " done" : "")), b = el("span", "bar"), i = el("i"); i.style.transform = `scaleX(${g.have / g.need})`; b.append(i); const take = btn("gold", "Collect", () => deal(take, () => api("POST", "/api/claim", { kind, id: g.id }), got));
   c.append(el("div", "", el("h3", "", g.name), el("span", "dim", g.text)), claimable(g) ? take : g.claimed ? el("span", "dim", "Collected") : pay(g), b); b.title = `${num(g.have)} of ${num(g.need)}`; b.setAttribute("aria-label", b.title); if (g.claimed) b.remove(); return c;
 }
+// What has been collected folds away, so what is left to do stands at the top
+function kept(list) { const d = el("details", "fold"); d.open = !!V.kept; d.append(el("summary", "", `Collected, ${list.length}`), el("div", "list", ...list.map(x => goal(x, "goal")))); d.addEventListener("toggle", () => { V.kept = d.open; }); return d; }
 function rewardsTab() {
   const me = S.me, g = me.gift, gift = el("div", "gift", el("div", "grow", el("h3", "", `Day ${g.day} in a row`), el("span", "dim", g.taken ? "Come back tomorrow for the next one." : "Your gift for today. The seventh day pays the most.")), g.taken ? el("span", "dim", "Collected") : pay(g));
   if (!g.taken) { const b = btn("gold", "Collect", () => deal(b, () => api("POST", "/api/claim", { kind: "gift", id: "" }), got)); gift.append(b); }
   const order = x => (claimable(x) ? 0 : x.claimed ? 2 : 1), by = (a, b) => order(a) - order(b), n = me.goals.filter(x => x.claimed).length;
-  return [el("h2", "", "Rewards"), me.player.guest ? keepBar() : "", gift, el("h3", "", "Today"), el("div", "list", ...[...me.daily].sort(by).map(x => goal(x, "daily"))), el("h3", "", `Achievements, ${n} of ${me.goals.length}`), el("div", "list", ...[...me.goals].sort(by).map(x => goal(x, "goal")))].filter(Boolean);
+  return [el("h2", "", "Rewards"), me.player.guest ? keepBar() : "", gift, el("h3", "", "Today"), el("div", "list", ...[...me.daily].sort(by).map(x => goal(x, "daily"))), el("h3", "", `Achievements, ${n} of ${me.goals.length}`), el("div", "list", ...[...me.goals].filter(x => !x.claimed).sort(by).map(x => goal(x, "goal"))), n ? kept(me.goals.filter(x => x.claimed)) : ""].filter(Boolean);
 }
 
 /* ---------- ranking ---------- */
 function rankingTab() {
   const t = el("table"), h = el("tr"); for (const x of ["", "Ninja", "Rating", "Duels won", "Tower", "Level"]) h.append(el("th", "", x)); const body = el("tbody"); t.append(el("thead", "", h), body);
-  api("GET", "/api/leaderboard").then(d => body.replaceChildren(...d.rows.map((r, i) => { const tr = el("tr", r.username === d.you ? "you" : ""); for (const x of [i + 1, named(r.username, r), r.rating, r.duelWins, r.floor, r.level]) tr.append(el("td", "", x)); return tr; }))).catch(fail); return [el("h2", "", "Ranking"), t];
+  api("GET", "/api/leaderboard").then(d => body.replaceChildren(...d.rows.map((r, i) => { const tr = el("tr", (r.username === d.you ? "you" : "") + (i < 3 ? ` podium t${i + 1}` : "")); for (const x of [i < 3 ? el("span", "medal", String(i + 1)) : i + 1, named(r.username, r), r.rating, r.duelWins, r.floor, r.level]) tr.append(el("td", "", x)); return tr; }))).catch(fail); return [el("h2", "", "Ranking"), t];
 }

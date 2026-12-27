@@ -88,7 +88,7 @@ var Conditions = map[string]Condition{
 	"bulwark":   {"Bulwark", true, "Takes 25% less damage. Blows that tear good conditions off end it."},
 	"swift":     {"Swift", true, "Turns come 15% sooner and 15% more attacks are dodged. Being rooted or chilled spoils it."},
 	"warded":    {"Warded", true, "Takes 35% less damage from the five natures. Steel doesn't care."},
-	"steady":    {"Steady", true, "Can't lose another turn for now."},
+	"steady":    {"Steady", true, "Can't lose another turn for now. What would have cost it one makes its next turn come a quarter later instead."},
 	"charging":  {"Gathering storm", true, "Thunderfall lands next turn, unless something breaks the storm."},
 }
 

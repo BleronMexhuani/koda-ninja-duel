@@ -57,6 +57,7 @@ const wait = s => new Promise((res, rej) => G.timers.push({ at: G.time + s, res,
 const gate = async p => { const ep = G.epoch, r = await p; if (ep !== G.epoch) throw ABORT; return r; };
 const shake = v => { if (!REDUCED) G.shake = Math.max(G.shake, v); };
 const hitstop = s => { G.hold = Math.max(G.hold, REDUCED ? 0 : s); };
+let pacing = 1; // how fast fights are shown, chosen by the player
 const slowmo = s => { G.slow = Math.max(G.slow, s); };
 // Speed lines around a point, and at most one stark drawn frame a second on the hardest hits
 function lines(at, k = 1) { if (REDUCED) k *= .35; G.aim = at.clone(); G.lines = Math.max(G.lines || 0, k); }
@@ -179,7 +180,8 @@ class Fighter {
     if (!this.doll) return;
     if (this.once && G.time >= this.once.end) { const o = this.once; this.once = null; o.res(true); if (!this.once && !o.hold && this.cur && this.cur.loop === THREE.LoopOnce && !this.busy) this.idle(); }
     let d = this.yawT - this.yaw; d = ((d + Math.PI) % TAU + TAU) % TAU - Math.PI; this.yaw += d * (1 - Math.exp(-dt * 14)); this.root.rotation.y = this.yaw;
-    const S = this.status, alive = this.hp > 0; this.doll.undo(); this.flow.undo(); this.mixer.update(S.freeze && alive ? 0 : S.sleep && alive ? dt * .35 : dt); if (this.flow.apply(S.freeze && alive ? 0 : dt)) this.spare();
+    // rime: ice around somebody, before it is known whether it holds
+    const S = this.rime ? { ...this.status, freeze: 1 } : this.status, alive = this.hp > 0; this.doll.undo(); this.flow.undo(); this.mixer.update(S.freeze && alive ? 0 : S.sleep && alive ? dt * .35 : dt); if (this.flow.apply(S.freeze && alive ? 0 : dt)) this.spare();
     this.model.position.x = this.jolt > 0 ? Math.sin(G.time * 90) * .02 : S.fear && alive ? Math.sin(G.time * 47) * .0045 : 0; this.jolt = Math.max(0, (this.jolt || 0) - dt);
     this.doll.live(G.time, { clip: this.clip, grip: this.armed || this.monk, dt: S.freeze ? 0 : dt, shout: this.shout || 0, asleep: !alive || !!S.sleep, pain: this.pain = Math.max(0, (this.pain || 0) - dt * 1.7), gaze: S.stun || S.freeze ? null : this.gaze() }); this.trail(dt); this.model.position.y = 0; this.root.updateMatrixWorld(true); if (alive) { const y = this.pos.y, low = Math.min(this.bones.footL.matrixWorld.elements[13], this.bones.footR.matrixWorld.elements[13]) - y - .074 * this.scale; if (low < -.004) { this.model.position.y = -low; this.root.updateMatrixWorld(true); } } this.cloth(dt);
     const u = this.u, ease = (k, v) => { this[k] += (v - this[k]) * Math.min(1, dt * 5); return this[k]; };
@@ -405,7 +407,7 @@ function floater(f, text, cls = "", sub = "") {
   overlay.append(e); setTimeout(() => e.remove(), 1300);
 }
 const tags = []; // texts that stay with the one they are about, also when the camera cuts
-function pin(T) { const p = T.up ? tmpV.copy(T.f.pos).add(T.up) : T.f.head(tmpV), e = T.e; p.y += .22; p.project(camera); const away = p.z > 1 || Math.abs(p.x) > 1.2; e.style.visibility = away ? "hidden" : ""; if (away) return; e.style.left = clamp((p.x * .5 + .5) * 100 + T.dx, 6, 94) + "%"; e.style.top = clamp((-p.y * .5 + .5) * 100 - T.n * 7, 8, 88) + "%"; }
+function pin(T) { const p = T.up ? tmpV.copy(T.f.pos).add(T.up) : T.f.head(tmpV), e = T.e; p.y += .22; p.project(camera); const away = p.z > 1 || Math.abs(p.x) > 1.2; e.style.visibility = away ? "hidden" : ""; if (away) return; e.style.left = clamp((p.x * .5 + .5) * 100 + T.dx, 6, 94) + "%"; const roof = Math.max(8, (inset.top + (innerHeight > innerWidth ? 66 : 34)) / innerHeight * 100); const y = (-p.y * .5 + .5) * 100; T.down ??= y < roof + 14; e.style.top = (T.down ? clamp(y, roof, 60) + T.n * 7 : clamp(y - T.n * 7, roof, 88)) + "%"; } // texts stack upwards, and downwards where there is no room above
 function pinAll() { for (let i = tags.length; i--;) if (tags[i].e.isConnected) pin(tags[i]); else tags.splice(i, 1); }
 function title(text, c) { titleEl.textContent = text; titleEl.style.setProperty("--c", c); titleEl.classList.remove("show"); void titleEl.offsetWidth; titleEl.classList.add("show"); }
 const letterbox = v => bars.classList.toggle("show", v);
@@ -453,6 +455,8 @@ function applyHit(m, h, opt = {}) {
   }
   if (h.effects) afflict(d, h.effects);
   if (h.resisted) for (const id of h.resisted) floater(d, `Resisted ${label(id).name}`, "note good");
+  if (h.slipped) for (const id of h.slipped) { floater(d, `No ${label(id).name.toLowerCase()} this time`, "note"); hooks.log(`${label(id).name} was only a chance, and it didn't take.`); }
+  if (h.pushed) { floater(d, "Stumbles", "note bad", "Next turn later"); hooks.log(`${d.name} stays standing, but the next turn comes later.`, "w"); }
   if (h.delayed) { for (const id of h.delayed) if (id !== undefined) d.cooldowns && (d.cooldowns[id] = Math.max(1, d.cooldowns[id] || 0)); floater(d, "Time stolen", "note bad"); hooks.log(`${d.name} loses time: ${h.delayed.map(id => hooks.moveName(id)).join(", ")} must rest longer.`, "w"); }
   if (h.drain) { d.energy = Math.max(0, d.energy - h.drain); floater(d, `−${h.drain} energy`, "note blue"); }
   const back = (n, text) => { a.hp = Math.max(0, a.hp - n); a.flash = .9; floater(a, n, "", text); fx.burst(a.chest(), "impact", .5); };
@@ -501,9 +505,9 @@ async function playEvent(ev) {
     if (ev.washed) { f.status[ev.washed] = 0; floater(f, `${label(ev.washed).name} washed off`, "note good"); fx.burst(f.chest(), "water", .6); sfx("water", .5); hooks.hud(); await wait(.35); }
     if ((ev.ticks || []).length) wide();
   } else if (ev.kind === "skip") {
-    const f = bySide(ev.actor); floater(f, label(ev.why).name, "note bad"); hooks.log(`${f.name} ${LOST[ev.why] || "can't move"} and loses the turn.`, "w");
+    const f = bySide(ev.actor); floater(f, "Turn lost", "combo", label(ev.why).name); on(f, { k: 5, dist: 5.4 }); hooks.note?.(`${f.name} ${LOST[ev.why] || "can't move"} and loses the turn.`); hooks.log(`${f.name} ${LOST[ev.why] || "can't move"} and loses the turn.`, "w");
     if (ev.why === "fear") { f.play("stagger", { rate: .8 }).catch(() => {}); for (let i = 0; i < 8; i++) fx.emit({ kind: 2, x: f.pos.x + rnd(-.6, .6), y: rnd(.2, 1.8), z: f.pos.z + rnd(-.4, .5), vy: .5, life: 1.2, size: .4, size1: 1.2, alpha: .6, gain: 1, c: "#14060a" }); }
-    await wait(1.0);
+    await wait(1.0); wide();
   } else if (ev.kind === "confused") {
     const f = bySide(ev.actor); f.busy = true; on(f, { k: 4 }); floater(f, "Confused", "note bad"); hooks.log(`${f.name} is confused and strikes the wrong ninja.`, "w"); f.play("punch", { rate: 1.1 }).catch(() => {}); await wait(.35);
     f.busy = false; for (const h of ev.hits || []) { fx.burst(bySide(h.target).chest(), "impact", .8); applyHit({ a: f, ev }, { ...h }, { kind: "stagger" }); } await wait(.8); wide();
@@ -641,6 +645,7 @@ function settle(ev) { applySnap(ev); if (ev.kind === "ko") { const f = bySide(ev
 /* ---------- set-up ---------- */
 function reset() {
   G.epoch++; for (const t of G.timers.splice(0)) t.rej(ABORT); fx.clear(); for (const g of giants) g.dispose(); giants = []; cut = null; for (const f of fighters) f.dispose(); fighters = [];
+  for (const f of fighters) f.rime = false;
   G.warp = G.warpK = G.paper = G.paperK = G.ink = G.lines = 0; G.inkAt = -9; G.dim = G.dimT = G.shake = G.hold = G.slow = 0; G.active = null; selectable = null; hovered = null; target = null; if (targetRing) targetRing.visible = false; letterbox(false); overlay.replaceChildren(); titleEl.classList.remove("show"); bannerEl.className = "banner";
 }
 // list: fighter states. The viewer's team always stands on the left. Resolves when everyone is dressed.
@@ -667,6 +672,7 @@ function frame(now) {
   if (!running) return; requestAnimationFrame(frame);
   const raw = Math.min(.05, (now - last) / 1000); last = now; if (G.manual) return;
   let k = 1; if (G.hold > 0) { G.hold -= raw; k = .04; } else if (G.slow > 0) { G.slow -= raw; k = .35; }
+  if (mode === "fight") k *= pacing;
   step(raw * k, raw);
   pace(now);
 }
@@ -723,7 +729,7 @@ function pickAt(e) {
 // Leaving in the middle of a technique cancels it; that is not an error
 addEventListener("unhandledrejection", e => { if (e.reason === ABORT) e.preventDefault(); });
 window.KodaEngine = {
-  load, sfx, isMuted, setMuted, setup, showcase, frameShow, playEvents, loadLook,
+  load, sfx, isMuted, setMuted, get speed() { return pacing; }, setSpeed(v) { pacing = v; }, setup, showcase, frameShow, playEvents, loadLook,
   mount(el) {
     wrap = el; canvas = document.createElement("canvas"); canvas.setAttribute("aria-label", "Battle stage"); const mk = c => { const d = document.createElement("div"); d.className = c; return d; };
     overlay = mk("overlay"); bars = mk("bars"); titleEl = mk("techtitle"); flashEl = mk("flash"); bannerEl = mk("banner"); el.prepend(canvas, bars, flashEl, overlay, titleEl, bannerEl);

@@ -99,6 +99,7 @@ export function facts(t, rank = 1) {
   if (t.area === "enemies") out.push(["", "Hits every opponent"]); if (t.area === "team") out.push(["", "Reaches your whole team"]);
   if (t.shatter) out.push(["", "Breaks a guard"]); if (t.pierce === "full") out.push(["", "Ignores guard"]); if (t.pierce === "half") out.push(["", "Slips past most of a guard"]);
   if (t.sure) out.push(["", "Can't be dodged"]); if (t.interrupt) out.push(["", "Breaks a gathering storm"]); if (t.blood) out.push(["self bad", `Costs ${t.blood} of your health`]);
+  if (t.id === "focus") out.push(["good", "Gathers energy for your bigger techniques. It takes your turn, so do it when no heavy blow is coming."]); if (t.id === "wait") out.push(["", "Does nothing, but your next turn comes sooner."]);
   if (t.id === "strike" && S.me) { const w = S.me.wardrobe.find(i => i.kind === "weapon" && i.part === S.me.player.look.weapon); if (w) out.push(["", w.text.replace(/^Strike /, "With your weapon it ")]); }
   return out;
 }

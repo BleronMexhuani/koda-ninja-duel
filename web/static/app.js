@@ -37,6 +37,8 @@ $("logout").addEventListener("click", async () => {
 const NAMES = ["Lowest", "Low", "High", "Highest", "Ultra"], store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
 const labels = () => { const s = Engine.isMuted() ? "Sound off" : "Sound on"; $("mute").textContent = s; $("muteB").textContent = s; $("gfx").textContent = `Graphics: ${NAMES[Engine.quality].toLowerCase()}`; };
 for (const id of ["mute", "muteB"]) $(id).addEventListener("click", () => { Engine.setMuted(!Engine.isMuted()); labels(); });
+const PACE = [1, 1.5, 2], pace = v => { Engine.setSpeed(PACE.includes(v) ? v : 1); $("speedB").textContent = `Speed ${Engine.speed}×`; };
+pace(Number(store.get("koda-speed"))); $("speedB").addEventListener("click", () => { pace(PACE[(PACE.indexOf(Engine.speed) + 1) % 3]); store.set("koda-speed", Engine.speed); });
 $("gfx").addEventListener("click", () => { Engine.setQuality((Engine.quality + 1) % 5); store.set("koda-gfx", Engine.quality); labels(); });
 document.addEventListener("pointerdown", e => { const m = document.querySelector(".menu"); if (m.open && !m.contains(e.target)) m.open = false; });
 

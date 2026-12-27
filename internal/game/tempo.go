@@ -10,6 +10,7 @@ const (
 	roundTime = 10.0 // what a fighter of normal speed needs to fill the gauge
 	slowest   = .75
 	fastest   = 1.35
+	stumble   = 250.0 // what somebody steady loses when a stun, ice or sleep would have held it
 	waitKeeps = 350.0 // what is left in the gauge of somebody who only waits
 )
 

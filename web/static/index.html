@@ -74,7 +74,7 @@
 <!-- Battle -->
 <section id="battleView" class="battle">
   <header class="hud"><div class="side" id="hudL"></div><div class="vs"><b id="turnNo"></b><span id="clock"></span><ol class="order" id="order" aria-label="Who acts next"></ol></div><div class="side foe" id="hudR"></div></header>
-  <div class="tools"><button type="button" id="logBtn" aria-expanded="false">Log</button><button type="button" id="autoBtn" aria-expanded="false">Autoplay</button><button type="button" id="muteB">Sound on</button><button type="button" id="forfeitBtn">Give up</button></div>
+  <div class="tools"><button type="button" id="logBtn" aria-expanded="false">Log</button><button type="button" id="autoBtn" aria-expanded="false">Autoplay</button><button type="button" id="speedB" title="How fast fights are shown">Speed 1×</button><button type="button" id="muteB">Sound on</button><button type="button" id="forfeitBtn">Give up</button></div>
   <div class="tip card" id="tip" hidden></div>
   <div class="coach card" id="coach" role="status" aria-live="polite" hidden></div>
   <footer class="deck" id="deck">
@@ -89,7 +89,7 @@
     <p class="dim" id="stratMsg"></p>
   </aside>
   <div class="end" id="endcard" hidden><div class="card">
-    <h2 id="endTitle"></h2><ul id="endRewards"></ul>
+    <h2 id="endTitle"></h2><ul id="endRewards"></ul><p class="endtip" id="endTip" hidden></p>
     <div class="row"><button class="primary big" id="endBack" type="button">Continue</button><button class="soft big" id="endAgain" type="button">Fight again</button></div>
   </div></div>
 </section>

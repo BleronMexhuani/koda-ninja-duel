@@ -456,10 +456,10 @@ export const MOVES = {
   },
   async glaciertomb(S, m) {
     const { a, d } = m, c = ["#e6faff", "#9bd8f7"]; await cast(S, m, c, { big: true, d: .6 }); a.play("crush", { hold: true }).catch(() => {}); S.shot(v3(d.pos.x - a.dir * 1.5, .7, d.pos.z + 4.7), v3(d.pos.x, 1.15, d.pos.z), { cut: true, fov: 40 }); S.cam.posT.z -= .7; S.cam.k = .9; S.G.dimT = .4;
-    S.fx.shade(d.pos, 2.0 * m.k, 2.4, { c: "#cfeeff", a: .7 }); S.sfx("ice"); d.status.freeze = 1; const n = 15, L = [], ice = clearIce();
+    S.fx.shade(d.pos, 2.0 * m.k, 2.4, { c: "#cfeeff", a: .7 }); S.sfx("ice"); d.rime = true; const n = 15, L = [], ice = clearIce();
     for (let i = 0; i < n; i++) { const o = S.prop("IceLance", ice), q = i / n * TAU + rnd(-.2, .2), in_ = i % 3 === 0, r = in_ ? .34 : rnd(.55, .85), h = (in_ ? rnd(2.1, 2.6) : rnd(1.15, 1.8)) * m.k; o.position.set(d.pos.x + Math.cos(q) * r, -.4, d.pos.z + Math.sin(q) * r); o.rotation.set(Math.sin(q) * -.32 * (in_ ? -.5 : 1), q, Math.cos(q) * -.32 * (in_ ? -.5 : 1)); L.push(o); const t0 = .05 + i * .035; S.fx.mesh(o, 2.05, it => { const k = easeOut((it.t - t0) * 4), out = clamp((it.t - 1.85) * 5, 0, 1); o.scale.set(2.5 * k * (1 - out), h * k * 1.05, 2.5 * k * (1 - out)); o.position.y = -.4 + h * .40 * k; }); if (i % 4 === 0) S.sfx("star"); }
     S.fx.item({ dur: 1.5, step: () => { const q = rnd(0, TAU), r = rnd(.3, 1.4); S.fx.emit({ kind: 2, x: d.pos.x + Math.cos(q) * r, y: rnd(0, .5), z: d.pos.z + Math.sin(q) * r, vy: rnd(.1, .5), life: 1.2, size: .3, size1: 1, alpha: .28, gain: 1, c: "#e6f6ff" }); S.fx.emit({ x: d.pos.x + rnd(-1, 1), y: rnd(.3, 2.4), z: d.pos.z + rnd(-.6, .9), vy: -.3, life: .9, size: .05, c: "#ffffff", gain: 2 }); } });
-    await S.wait(.95); a.play("crush", { from: .78, hold: true }).catch(() => {}); await S.wait(.1); S.sfx("ice"); S.sfx("boom", .8); S.flash("#e6faff", .45); S.shake(.2); S.fx.burst(d.chest(), "ice", 2.0 * m.k); S.fx.shock(ground(d), "#bfefff", 3.4); m.hit({ flash: "#cfeeff" }); await S.wait(1.0);
+    await S.wait(.95); a.play("crush", { from: .78, hold: true }).catch(() => {}); await S.wait(.1); S.sfx("ice"); S.sfx("boom", .8); S.flash("#e6faff", .45); S.shake(.2); S.fx.burst(d.chest(), "ice", 2.0 * m.k); S.fx.shock(ground(d), "#bfefff", 3.4); d.rime = false; m.hit({ flash: "#cfeeff" }); await S.wait(1.0);
     for (const o of L) S.fx.spray(o.position, 4, { kind: 4, c, s0: 1, s1: 4, size: .15, life: .9, grav: 11, floor: true, spin: 8, gain: 1.1 }); S.sfx("star"); await S.wait(.35);
   },
   async quagmire(S, m) {
