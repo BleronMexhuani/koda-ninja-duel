@@ -158,6 +158,11 @@ type Progress struct {
 	Exam    *Sitting            `json:"exam,omitempty"`    // an exam that is under way
 	Vows    map[string]int      `json:"vows,omitempty"`    // vows kept, one bit each, by mission
 	Signed  bool                `json:"signed,omitempty"`  // today's contract is done
+	Week    string              `json:"week,omitempty"`    // the Monday the four fields below belong to
+	Tasks   int                 `json:"tasks,omitempty"`   // daily tasks collected
+	Chests  map[string]bool     `json:"chests,omitempty"`  // weekly rewards paid
+	Grace   bool                `json:"grace,omitempty"`   // the missed day was forgiven
+	Back    bool                `json:"back,omitempty"`    // a gift waits after a long time away
 	Ally    string              `json:"ally,omitempty"`    // who stands by in missions
 	Calls   int                 `json:"calls,omitempty"`   // how often allies came today
 	Lent    int                 `json:"lent,omitempty"`    // and how often others called this fighter
@@ -179,11 +184,7 @@ func (p *Progress) Roll(now time.Time) {
 		return
 	}
 	if p.Day != day {
-		if p.Day == Today(now.AddDate(0, 0, -1)) && p.Gift {
-			// the streak goes on once today's gift is taken
-		} else {
-			p.Streak = 0
-		}
+		p.pass(now)
 		p.Day, p.Hunts, p.Gift, p.Paidout, p.Signed, p.Calls, p.Lent = day, 0, false, false, false, 0, 0
 	}
 	p.Today, p.Done = Counters{}, map[string]bool{}
@@ -554,8 +555,16 @@ func (p *Progress) Claim(playerID int64, kind, id string) (Purse, error) {
 		for _, g := range DailyGoals(playerID, p.Day) {
 			if g.ID == id && !p.Done[id] && p.Today[g.Stat] >= g.Need {
 				p.Done[id] = true
+				p.Tasks++
 				return Purse{g.Ryo, g.Tokens, g.Gems}, nil
 			}
+		}
+	case "week":
+		return p.week(id)
+	case "back":
+		if p.Back {
+			p.Back = false
+			return BackGift, nil
 		}
 	case "goal":
 		if g, ok := GoalByID(id); ok && !p.Claimed[id] && p.Reached(id) {

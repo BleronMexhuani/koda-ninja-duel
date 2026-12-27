@@ -405,6 +405,14 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 	for _, g := range game.DailyGoals(p.ID, rec.Day) {
 		daily = append(daily, goalView{g, min(g.Need, rec.Today[g.Stat]), rec.Done[g.ID]})
 	}
+	weekly := []goalView{}
+	for _, g := range game.Weekly {
+		weekly = append(weekly, goalView{g, min(g.Need, rec.Tasks), rec.Chests[g.ID]})
+	}
+	var back *game.Purse
+	if rec.Back {
+		back = &game.BackGift
+	}
 	day := rec.Streak
 	if !rec.Gift {
 		day++
@@ -431,7 +439,8 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"player": p, "techniques": techs, "missions": missions, "activeBattle": active, "inRoom": s.arena.has(p.ID), "solo": s.cfg.Solo,
 		"wardrobe": wardrobe, "legends": game.Legends, "goals": goals, "daily": daily,
-		"gift":  map[string]any{"taken": rec.Gift, "day": day, "ryo": giftRyo, "tokens": giftTokens},
+		"gift":  map[string]any{"taken": rec.Gift, "day": day, "ryo": giftRyo, "tokens": giftTokens, "grace": rec.Grace},
+		"weekly": weekly, "back": back,
 		"tower": map[string]any{"next": at.mission(game.TowerFloor(rec.Floor + 1)), "hp": rec.TowerHP, "best": rec.Paid},
 		"contract": at.contract(p.Level), "chapters": game.Chapters,
 		"hunts": map[string]any{"list": hunts, "left": max(0, game.HuntLimit(p.Member)-rec.Hunts)},
