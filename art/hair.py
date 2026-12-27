@@ -144,7 +144,7 @@ class Hair:
                 k = S((1.50 - p[2]) / .09); ax, ay = lerp(.066, .118, k), lerp(.072, .129, k); q = math.hypot(p[0] / ax, (p[1] - .005) / ay)
                 if q < 1:
                     p[0] /= max(q, .3); p[1] = .005 + (p[1] - .005) / max(q, .3)
-                x = abs(p[0]); k = S((1.492 - .36 * max(0, x - .05) - p[2]) / .085) * S((x - .030) / .05)   # falls over the shoulder in front or behind, never into it
+                x = abs(p[0]); k = S((1.505 - .36 * max(0, x - .05) - p[2]) / .12) * S((x - .030) / .05)   # falls over the shoulder in front or behind, never into it
                 if k and x < .225:
                     y = (.142 if p[1] > -.02 else .146) * math.sqrt(1 - (x / .250) ** 2) * k
                     if abs(p[1]) < y:
@@ -281,9 +281,9 @@ def comb(a, nn, part=0., back=-.30, down=-.65, side=.8):
 
 
 # ---------- styles ----------
-def at(h, a, p, d, length, width, **k):
+def at(h, a, p, d, length, width, sink=.004, **k):
     """One lock set by hand. a: around the head, p: share of the way from crown to hairline, d: V(...) added to the way out of the skull, first number how much of that."""
-    b, n = scalp(a, p * hairline(a)); k.setdefault("clear", .009); return h.lock(b - n * .004, unit(tan(n, d[1]) * d[2] + n * d[0]), length, width, **k)
+    b, n = scalp(a, p * hairline(a)); k.setdefault("clear", .009); return h.lock(b - n * sink, unit(tan(n, d[1]) * d[2] + n * d[0]), length, width, **k)
 
 
 def fringe(h, n, length, part=None, width=.030, drop=2.0, tip=0., point=1.7, w=.92, rise=.45, p=(.62, .80), **k):
@@ -338,13 +338,13 @@ def whorl(h, length, n=12, width=.046, p=.07, **k):
             at(h, a, q, (0, V(math.sin(a), math.cos(a), -.4), 1), (.150 if math.cos(a) > .30 else length * (.6 if math.cos(a) > -.1 else 1)) * R(.95, 1.05), width * R(.9, 1.1), **{**dict(segs=15, hug=1.56, grav=3.4, stiff=.45, clear=.007 + .003 * j, thick=.34, kids=2, belly=.42, soft=.6, root=.75, neck=.7, col=R(.95, 1.05)), **k})
 
 
-def parting(h, length, width=.034, rows=9, front=.97, slant=.12, **k):
+def parting(h, length, width=.034, rows=13, front=.98, slant=.12, **k):
     """Both sides of a middle parting, from the forehead to the crown: closed, with one fine line between them."""
     R = h.r.uniform
     for q in (1, -1):
         for i in range(rows):
-            t = i / (rows - 1); p = lerp(front, .10, t); a = .06 + q * lerp(.035, .30, t ** 2)
-            at(h, a, p, (.24 - .16 * t, V(q, lerp(slant, -.20, t), -.35 * t), 1), length * lerp(.62, 1, min(1, t * 1.6)) * R(.94, 1.05), width * R(.92, 1.1), **{**dict(segs=15, hug=1.56, grav=3.4, stiff=.50, clear=.010 + .003 * t, thick=.30, kids=2, belly=.36, soft=.55, root=.72, neck=.7, col=R(.95, 1.05)), **k})
+            t = i / (rows - 1); p = lerp(front, .10, t); a = .06 + q * lerp(.030, .12, t ** 2)
+            at(h, a, p, (.24 - .16 * t, V(q, lerp(slant, -.20, t), -.35 * t), 1), length * lerp(.62, 1, min(1, t * 1.6)) * R(.94, 1.05), width * R(.92, 1.1), **{**dict(sink=-.0045, segs=15, hug=1.56, grav=3.4, stiff=.50, clear=.010 + .003 * t, thick=.30, kids=2, belly=.36, soft=.55, root=.72, neck=.7, col=R(.95, 1.05)), **k})
 
 
 def spiky(h):
