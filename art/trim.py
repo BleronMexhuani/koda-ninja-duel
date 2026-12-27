@@ -197,12 +197,15 @@ def charm(m, p, n, w, L=.13, width=.036, seed=1, paper="W#e6d6ab", ink="C#1a1210
                 c = art.get((x, y), paper); q = (G[y][x], G[y + 1][x], G[y + 1][x + 1], G[y][x + 1]); m.face(q if not back else q[::-1], c)
 
 
+LOOSE = ("t3L", "t3R", "p3L", "p3R")  # cloth that hangs and is bound to one of these fingertips gets a joint of its own in the game and swings
+
+
 def bow(m, p, n, w, col, s=1.0, r=.0065, tail=.15):
     """A cord bow: two loops, a knot, two hanging ends with tassels."""
     p, n = Vector(p), Vector(n).normalized(); x = Vector((0, 0, 1)).cross(n).normalized(); z = Vector((0, 0, 1))
     for q in (1, -1):
         rope(m, [(p + (x * q * a + z * b + n * c) * s, w) for a, b, c in ((0, 0, .004), (.022, .014, .012), (.052, .020, .010), (.066, .002, .006), (.050, -.016, .008), (.022, -.008, .010), (0, 0, .006))], r * s, col)
-        cord_end(m, p + (x * q * .006 + n * .006) * s, w, col, L=tail * s, r=r * .8 * s, s=1.15 * s, swing=(q * .030 * s * (1 if x.x > 0 else -1), 0))
+        cord_end(m, p + (x * q * .006 + n * .006) * s, LOOSE[(q + 1) // 2], col, L=tail * s, r=r * .8 * s, s=1.15 * s, swing=(q * .030 * s * (1 if x.x > 0 else -1), 0))
     m.ball(p + n * .009 * s, (.013 * s, .012 * s, .013 * s), w, col, n=14, m=10)
 
 

@@ -11,7 +11,7 @@ import { Lens } from "./lens.js";
 import { Lines } from "./drawn.js";
 import { OutputPass } from "./vendor/OutputPass.js";
 import { Effects, NOISE, rnd, pick, clamp, smooth, easeOut, easeIn, v3, col, TAU } from "./fx.js";
-import { SLOT, fullLook, FEMALE, STAVES, dress, loadLook, part, quality as parts, surfaceMaterial } from "./look.js";
+import { SLOT, fullLook, FEMALE, STAVES, stowed, dress, loadLook, part, quality as parts, surfaceMaterial } from "./look.js";
 import { Pet, ACTS } from "./pets.js";
 import { ARTS } from "./petarts.js";
 import { Spirit, SPIRITS } from "./spirits.js";
@@ -108,7 +108,7 @@ class Fighter {
   sync(s) { this.hp = s.hp; this.energy = s.energy; this.stance = s.stance || ""; this.status = { ...s.status }; this.cooldowns = { ...(s.cooldowns || {}) }; this.petIn = s.petIn || 0; this.petBig = !!s.petBig; }
   get monk() { return STAVES.has(this.wears.weapon); }
   get pos() { return this.root.position; }
-  rearm() { this.arm(this.monk || mode === "fight" || (this.wears.pose || "swagger") !== "perch"); }
+  rearm() { this.arm(this.monk || mode === "fight" || !stowed(this.wears.pose || "swagger", this.wears.weapon)); }
   arm(v) { if (this.armed === v && this.drawn) return; if (this.drawn && mode === "fight" && !this.monk && v !== this.armed) { const p = this.hand(); fx.flare(p, this.edgeColour(), .42, .16); if (v) sfx("star", .25); } this.drawn = !!this.doll; this.armed = v; if (!this.doll) return; const on = v || this.monk; for (const m of this.doll.held) m.visible = on; for (const m of this.doll.worn) m.visible = !on; }
   bone(n, out = v3()) { return this.doll ? this.bones[n].getWorldPosition(out) : out.copy(this.pos).setY(1.1); }
   chest() { return this.bone("chest").add(tmpV.set(0, .16 * this.scale, 0)); }
@@ -121,7 +121,7 @@ class Fighter {
     if (this.still()) return "stun";
     if (this.status.charging) return "m_raise";
     if (this.status.guard) return this.monk ? "m_guard" : "guard";
-    if (this.monk) return "m_idle"; const p = this.wears.pose || "swagger"; return mode === "show" && this.doll && assets.clips[p] ? p : "idle";
+    const p = this.wears.pose || "swagger"; return mode === "show" && this.doll && assets.clips[p] ? p : this.monk ? "m_idle" : "idle";
   }
   play(name, { fade = .1, rate = 1, loop = false, from = 0, hold = false } = {}) {
     if (this.monk) name = STAFF[name] || name; else if (mode === "fight" && this.doll) { const free = FREE.has(name); if (!free) name = name === "idle" ? STANCE[this.wears.weapon] || name : name === "guard" ? "w_guard" : name === "block" ? "w_block" : name; this.arm(!free); }

@@ -184,6 +184,33 @@ def drape(P, F, body, pin, frames=34, grow=.05, mass=.25, bend=1.2, stiff=18, ga
     return a
 
 
+def iron(D, F, tree, name="", gap=.006, rounds=80):
+    """Finds cloth that the simulation left crumpled, smooths it and lifts it off the body again."""
+    D = np.array(D, float); T = np.array([f[:3] for f in F]); own = {}
+    for i, f in enumerate(F):
+        for a, b in zip(f, f[1:] + f[:1]):
+            own.setdefault((min(a, b), max(a, b)), []).append(i)
+    pairs = np.array([v for v in own.values() if len(v) == 2]); rim = np.array([k for k, v in own.items() if len(v) == 1]); FA = np.array(F); first = None; busy = np.zeros(len(D))
+    for r in range(rounds):
+        n = np.cross(D[T[:, 1]] - D[T[:, 0]], D[T[:, 2]] - D[T[:, 0]]); n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+        bad = pairs[(n[pairs[:, 0]] * n[pairs[:, 1]]).sum(1) < .45]; first = len(bad) if first is None else first
+        if not len(bad):
+            break
+        hot = np.zeros(len(D)); hot[FA[bad.ravel()].ravel()] = 1; hot = np.minimum(1, smooth_attr(hot, F, 3) * 3); busy = np.maximum(busy, hot)
+        soft = smooth_attr(D, F, 2); line, cnt = np.zeros_like(D), np.zeros(len(D))  # an edge is evened out along itself
+        for a, b in ((0, 1), (1, 0)):
+            np.add.at(line, rim[:, a], D[rim[:, b]]); np.add.at(cnt, rim[:, a], 1)
+        e = cnt > 1; soft[e] = .5 * D[e] + .5 * line[e] / cnt[e][:, None]; D += (soft - D) * hot[:, None] * .8
+        for i in np.nonzero(hot > .05)[0]:
+            h = tree.find_nearest(Vector(D[i]), .06)
+            if h[0]:
+                far = (Vector(D[i]) - h[0]).dot(h[1])
+                if far < gap:
+                    D[i] += np.array(h[1]) * (gap - far)
+    print("IRON", name, "creases", first, "->", len(bad), flush=True)
+    return D
+
+
 def smooth_attr(X, F, n):
     """Averages a per-vertex array over neighbours."""
     e = np.array([(f[i], f[(i + 1) % len(f)]) for f in F for i in range(len(f))])
@@ -554,6 +581,7 @@ def skirt(body, tape, length=.40, waist=1.045, flare=.06, gaps=(), full=1.5, row
     P = P[used]; F = [tuple(ren[i] for i in f) for f in F]
     pin = np.array([smooth((p[2] - waist + .062) / .012) for p in P])
     D = drape(P, F, (body.P, body.F), pin, grow=grow, bend=bend, frames=44, extra=[(q, f) for q, f in under[1:]], selfc=False, mass=mass, gap=.006)
+    D = iron(D, F, tape.tree("trunk"), "skirt")
     if follow:  # keep a finger's width between the leg and the cloth
         t, off = tape.tree("trunk"), np.zeros((len(D), 3))
         for i, p in enumerate(D):

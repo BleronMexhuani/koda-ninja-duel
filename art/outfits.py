@@ -102,7 +102,7 @@ def wanderer(k):
     for u in (1.022, 1.034):
         rope(m, around(t, u, .0125), .0062, "T", closed=True)
     H = {"hips": 1}; m.hang = 1; p, n = k.at(.34, 1.028, .018); bow(m, p, n, H, "T", s=.78, r=.0062, tail=.19)
-    p, n = k.at(-1.15, .985, .040); gourd(m, p, H, .95); rope(m, [(p, H), (p + V(0, 0, .045) - n * .018, H)], .003, "T"); m.hang = 0
+    p, n = k.at(-1.15, .985, .040); gourd(m, p, LOOSE[2], .95); rope(m, [(p, H), (p + V(0, 0, .045) - n * .018, H)], .003, "T"); m.hang = 0
     pouch(m, t, 2.2); pouch(m, t, 2.8, s=.85, col="L#33261c")
     pauldron(m, "L", lambda j: "L#3d2a1c" if j % 2 else "L#4a3324", "M#9a8250", plates=4, r=.074, wide=1.30, up=.0035)
     for q in (-1, 0, 1):
@@ -140,7 +140,7 @@ def shinobi(k):
     m.loft([(p + V(x, 0, 0), r, r, {"hips": .7, "spine": .3}) for x, r in ((-.150, .010), (-.149, .016), (-.136, .017), (-.134, .011), (-.118, .011), (-.117, .0285), (-.108, .0300), (.108, .0300), (.117, .0285), (.118, .011), (.134, .011), (.136, .017), (.149, .016), (.150, .010))], ["D#5a3420"] * 4 + ["T"] * 2 + ["C#d8c8a0"] + ["T"] * 2 + ["D#5a3420"] * 4, n=26, hint=V(0, 1, 0))
     for x in (-.058, .058):
         rope(m, [(p + V(x, math.cos(q) * .0325, math.sin(q) * .0325), {"hips": .7, "spine": .3}) for q in [math.tau * i / 14 for i in range(14)]], .0042, "B", closed=True)
-    m.hang = 1; cord_end(m, p + V(.058, -.030, -.020), H, "B", L=.10, r=.0036, s=.8); m.hang = 0
+    m.hang = 1; cord_end(m, p + V(.058, -.030, -.020), LOOSE[2], "B", L=.10, r=.0036, s=.8); m.hang = 0
     p, n = on(t, -1.5, .80)
     m.loft([(p + V(0, 0, -.060), .013, .032, "thighR", .5), (p + V(0, 0, -.056), .016, .036, "thighR", .5), (p + V(0, 0, .035), .019, .040, "thighR", .5), (p + V(0, 0, .036), .022, .043, "thighR", .5), (p + V(0, 0, .058), .022, .043, "thighR", .5), (p + V(0, 0, .061), .018, .038, "thighR", .5)], ["L#3b2a1e"] * 3 + ["L#523a28"] * 2, n=24)
     pouch(m, t, 1.75, .975); pouch(m, t, 2.25, .975, s=.85)
@@ -534,7 +534,7 @@ def regent(k):
         guard(m, t, "arm", s, .515, .588, .92, GILT, BRIGHT, lift=.0032, up=.0024, nv=6, thick=.004)
         pauldron(m, s, lambda j: "A" if j == 0 else GILT, BRIGHT, plates=5, r=.082, wide=1.45, step=.034, up=.0044, size=.050, pattern=lambda u, v: .0020 * max(0, math.sin(abs(u) * 14)) ** 3)
         p, n = k.at(q * .62, 1.338, .030); m.ball(p, (.014, .010, .014), {"chest": 1}, BRIGHT, n=18, m=10); m.ball(p + n * .006, (.008, .007, .008), {"chest": 1}, "T", n=14, m=8)
-    m.hang = 1; p, n = k.at(.52, .998, .030); cord_end(m, p, H, "T", L=.13, r=.0040, s=1.0); m.hang = 0
+    m.hang = 1; p, n = k.at(.52, .998, .030); cord_end(m, p, LOOSE[2], "T", L=.13, r=.0040, s=1.0); m.hang = 0
 
 
 OUTFITS = {f.__name__: f for f in (wanderer, shinobi, rogue, duelist, kimono, monk, crow, samurai, vanguard, regent)}

@@ -79,7 +79,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uWind; uniform vec3 uSway; uniform float uTuck; varying vec3 vRest; varying vec3 vHairT; varying vec3 vRestN; flat varying int vSlot; bool hangs;")
-      .replace("#include <color_vertex>", `vColor = vec4(1.); vColor.rgb = color.rgb * color.rgb; vSlot = int(color.a * 255. + .5); hangs = vSlot > 63; vSlot = vSlot % 64;`)
+      .replace("#include <color_vertex>", `vColor = vec4(1.); vColor.rgb = color.rgb * color.rgb; vSlot = int(color.a * 255. + .5); hangs = vSlot > 63; vSlot = vSlot % 64;\n      #ifdef USE_SKINNING\n        if (skinIndex.x > ${CORD0}. - .5) hangs = false;\n      #endif\n`)
       .replace("#include <skinnormal_vertex>", `#include <skinnormal_vertex>
       #if defined(STRANDS) && defined(USE_SKINNING)
         { vec2 o = color.gb * 2. - 1.; vec3 t = vec3(o, 1. - abs(o.x) - abs(o.y)); if (t.z < 0.) t.xy = (1. - abs(t.yx)) * vec2(t.x >= 0. ? 1. : -1., t.y >= 0. ? 1. : -1.); vHairT = normalMatrix * (skinMatrix * vec4(normalize(t), 0.)).xyz; if (vSlot == 2) vColor.rgb = vec3(color.r * color.r); }
@@ -90,7 +90,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         if (position.z > .03 && position.y > 1.56) { vec2 d = position.xy - vec2(position.x < 0. ? -.032 : .032, 1.616); transformed.xy += d * vec2(.13, .24) * exp(-dot(d / vec2(.026, .020), d / vec2(.026, .020))); } // eyes as a painter would set them: a little larger
       #endif
       #ifdef USE_SKINNING
-        if (uTuck > 0. && (vSlot == 0 || vSlot == 4 || uTuck > .03 && vSlot != 3 && position.y < .62)) { float j = skinIndex.x; vec2 leg = position.xz - vec2(position.x < 0. ? -.09 : .09, 0.); if ((abs(j - 9.5) < 1. || abs(j - 16.5) < 1. || j < .5) && length(leg) < .15 && dot(leg, normal.xz) > 0.) { vec3 up = normalize((getBoneMatrix(0.) * vec4(0., 1., 0., 0.)).xyz), leg = normalize((getBoneMatrix(j < 13. ? 9. : 16.) * vec4(0., 1., 0., 0.)).xyz); float inside = smoothstep(.12, .45, dot(up, leg)); /* a leg that kicks out of the cloth has its full shape */ transformed -= normal * inside * uTuck * smoothstep(uTuck > .03 ? .26 : .46, uTuck > .03 ? .40 : .60, position.y) * (1. - (vSlot == 4 ? smoothstep(.945, .970, position.y) : smoothstep(.96, .995, position.y))); } } // trousers stay under a long coat
+        if (uTuck > 0. && (vSlot == 0 || vSlot == 4 || uTuck > .03 && vSlot != 3 && position.y < .62)) { float j = skinIndex.x; vec2 leg = position.xz - vec2(position.x < 0. ? -.09 : .09, 0.); if ((abs(j - 9.5) < 1. || abs(j - 16.5) < 1. || j < .5) && length(leg) < .15 && dot(leg, normal.xz) > 0.) { vec3 up = normalize((getBoneMatrix(0.) * vec4(0., 1., 0., 0.)).xyz), leg = normalize((getBoneMatrix(j < 13. ? 9. : 16.) * vec4(0., 1., 0., 0.)).xyz); float inside = smoothstep(.12, .45, dot(up, leg)); /* a leg that kicks out of the cloth has its full shape */ transformed -= normal * inside * uTuck * smoothstep(uTuck > .03 ? .26 : .46, uTuck > .03 ? .40 : .60, position.y) * (1. - (vSlot == 4 ? smoothstep(.975, .995, position.y) : smoothstep(.99, 1.02, position.y))); } } // trousers stay under a long coat
       #endif
       #if defined(USE_SKINNING) && !defined(STRANDS) && !defined(SKINMAP)
         if (hangs) { float free = smoothstep(.0, .95, 1.04 - position.y), a = atan(position.x, position.z); transformed += uSway * free * 1.5 + vec3(sin(a), .0, cos(a)) * (.011 * sin(uWind * 1.5 + a * 3. + position.y * 6.) + .006 * sin(uWind * 3.7 + a * 5. - position.y * 9.)) * free; } // coat tails, skirts and cords trail behind and never hang still
@@ -102,14 +102,14 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
       .replace("#include <skinning_vertex>", `#include <skinning_vertex>
       #if defined(USE_SKINNING) && !defined(STRANDS) && !defined(SKINMAP)
         if (hangs) { // a leg that would come through pushes the cloth outward and the cloth lies over it
-          vec3 P = skinned.xyz, o = normalize((skinMatrix * vec4(normalize(vec3(position.x, 0., position.z + .005)), 0.)).xyz); float far = 0.;
+          vec3 P = skinned.xyz, way = vec3(0.), out0 = normalize((skinMatrix * vec4(normalize(vec3(position.x, 0., position.z + .005)), 0.)).xyz); float far = 0.;
           for (int i = 0; i < 4; i++) {
-            float s = i < 2 ? 1. : -1.; bool shin = i % 2 == 1; mat4 B = getBoneMatrix(shin ? (i < 2 ? 10. : 17.) : (i < 2 ? 9. : 16.)); vec3 a = (B * vec4(shin ? vec3(.100 * s, .495, .015) : vec3(.092 * s, .900, .0), 1.)).xyz, b = (B * vec4(shin ? vec3(.102 * s, .085, -.02) : vec3(.100 * s, .495, .015), 1.)).xyz;
-            vec3 ab = b - a, n = cross(ab, o); float ln = length(n); if (ln < 1e-4) continue; n /= ln; float h = dot(P - a, n), r = (shin ? .072 : .092) + uTuck * .3; if (abs(h) > r * 2.1) continue; // how far the line that leaves the cloth passes the leg
+            float s = i < 2 ? 1. : -1.; bool shin = i % 2 == 1; if (shin) continue; /* below the knee the cloth parts */ mat4 B = getBoneMatrix(shin ? (i < 2 ? 10. : 17.) : (i < 2 ? 9. : 16.)); vec3 a = (B * vec4(shin ? vec3(.100 * s, .495, .015) : vec3(.092 * s, .900, .0), 1.)).xyz, b = (B * vec4(shin ? vec3(.102 * s, .085, -.02) : vec3(.100 * s, .495, .015), 1.)).xyz;
+            vec3 ab = b - a, o = out0; float lean = abs(dot(ab, o)) / length(ab); if (lean > .5) { vec3 top = vec3(0., 1., 0.) - ab * (ab.y / dot(ab, ab)); o = normalize(mix(o, normalize(top + o * .15), smoothstep(.5, .85, lean))); } /* over a raised thigh it lies on top */ vec3 n = cross(ab, o); float ln = length(n); if (ln < 1e-4) continue; n /= ln; float h = dot(P - a, n), r = (shin ? .072 : .092) + uTuck * .3; if (abs(h) > r * 2.1) continue; // how far the line that leaves the cloth passes the leg
             vec3 w = P - a; float d = dot(ab, ab), e = dot(ab, o), den = d - e * e, t = (dot(w, ab) - dot(w, o) * e) / max(den, 1e-5), k = clamp(t, 0., 1.), hit = dot(a + ab * k - P, o), side = length(a + ab * k - P - o * hit); if (side > r * 2.1) continue;
-            float s1 = hit + sqrt(max(0., r * r - side * side)); if (s1 > 0.) far = max(far, min(s1, .34) * (1. - smoothstep(r * .75, r * 2.1, side)));
+            float s1 = hit + sqrt(max(0., r * r - side * side)); float k1 = s1 > 0. ? min(s1, .34) * (1. - smoothstep(r * .75, r * 2.1, side)) * (1. - (shin ? smoothstep(.09, .17, s1) : smoothstep(.20, .32, s1))) : 0.; if (k1 > far) { far = k1; way = o; }
           }
-          transformed = (bindMatrixInverse * vec4(P + o * far, 1.)).xyz;
+          transformed = (bindMatrixInverse * vec4(P + way * far, 1.)).xyz;
         }
       #endif`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
@@ -407,7 +407,7 @@ export function dye(mat, L) {
 }
 
 const DIGITS = [..."imrpt"].flatMap(f => [1, 2, 3].map(n => f + n));
-const JOINTS = "hips spine chest neck head armL foreL handL fingL thighL shinL footL armR foreR handR fingR thighR shinR footR staff tailA1 tailA2 tailA3 tailA4 tailA5 tailB1 tailB2 tailB3 tailB4 f2L f3L thL f2R f3R thR".split(" ").concat([..."LR"].flatMap(s => DIGITS.map(d => d + s))); // order used by the part files
+const JOINTS = "hips spine chest neck head armL foreL handL fingL thighL shinL footL armR foreR handR fingR thighR shinR footR staff tailA1 tailA2 tailA3 tailA4 tailA5 tailB1 tailB2 tailB3 tailB4 f2L f3L thL f2R f3R thR".split(" ").concat([..."LR"].flatMap(s => DIGITS.map(d => d + s)), ["cord0", "cord1", "cord2", "cord3"]); // order used by the part files
 
 // Where the two eyes are, seen from the head bone. Every face has its own.
 function eyesOf(g, head) {
@@ -453,14 +453,33 @@ const glide = t => { t = Math.min(1, Math.max(0, t)); return t * t * t * (t * (t
 // A hand on its way from one sign to the next: it opens a little, and the fingers follow one another from the index to the little finger
 function between(p, q, f) {
   const g = glide(f), mix = (a, b, u = g) => a.map((v, i) => v + (b[i] - v) * u), A = p.shape, B = q.shape, S = []; for (let i = 0; i < 5; i++) S.push(mix(A[i], B[i], glide(f * 1.28 - [.07, .14, .21, .28, 0][i])));
-  S.push(A[5] + (B[5] - A[5]) * g, (A[6] || 0) + ((B[6] || 0) - (A[6] || 0)) * g); return { shape: S, roll: 0, back: 0, side: 0, at: mix(p.at, q.at), dir: mix(p.dir, q.dir), palm: mix(p.palm, q.palm), part: .042 * Math.sin(Math.PI * g), exact: true };
+  S.push(A[5] + (B[5] - A[5]) * g, (A[6] || 0) + ((B[6] || 0) - (A[6] || 0)) * g); return { shape: S, roll: 0, back: 0, side: 0, at: p.at && q.at ? mix(p.at, q.at) : null, dir: mix(p.dir, q.dir), palm: mix(p.palm, q.palm), part: .042 * Math.sin(Math.PI * g), exact: true };
 }
 HANDS.idle = [sign("ready", null, [-.22, .72, .62], [-.90, .10, -.30]), sign("fist", null, [-.42, .84, .30], [-.86, -.40, -.10])];
 HANDS.step = HANDS.stepb = HANDS.idle;
 for (const c of ["k_idle", "k_hit", "o_idle", "o_hit", "m_hit"]) HANDS[c] = [GRIP, GRIP];
 HANDS.d_idle = HANDS.d_hit = [LEFT, GRIP]; HANDS.f_idle = [h("relax", -.4), GRIP]; HANDS.f_hit = [h("blade", .3, .3), GRIP]; HANDS.s_idle = [h("blade", .5, .3), GRIP]; HANDS.s_hit = [h("open", .3, .2), GRIP]; HANDS.w_guard = HANDS.w_block = [h("flat", .8, .5), GRIP];
 // Where the second hand holds a long weapon, measured along it from the first, and during which movements
-const SECOND = { katana: -.125, odachi: -.20, staff: -.34, ringstaff: -.34 }, BOTH = new Set(["k_idle", "k_hit", "o_idle", "o_hit", "m_swing", "m_hit", "m_guard"]);
+const SECOND = { katana: -.125, odachi: -.20, staff: -.34, ringstaff: -.34 }, BOTH = new Set(["k_idle", "k_hit", "o_idle", "o_hit", "m_swing", "m_hit", "m_guard", "drawn"]);
+/* How somebody stands there when nobody attacks. The free hand has its own shape, and every weapon a place: where the right hand is,
+   where the weapon points and where its edge looks, each as [out to the right, forward, up] from the ground under the fighter. */
+const HIP = sign("fist", [.262, .050, -.375], [-.66, .62, -.42], [-.40, -.70, -.60]);
+HANDS.swagger = [HIP, h("relax", .2)];
+HANDS.folded = [sign("relax", [-.085, .222, -.235], [-.88, -.36, .30], [.36, -.92, 0]), sign("flat", [-.045, .150, -.300], [-.84, -.50, .16], [.50, -.86, 0])];
+HANDS.drawn = [sign("fist", [.245, .13, -.40], [-.50, .80, -.33], [-.80, -.50, -.30]), h("relax", .2)];
+HANDS.beckon = [sign("relax", null, [.05, .62, .78], [-.10, -.78, .62]), h("relax", .2)];
+HANDS.perch = [sign("relax", null, [-.22, .70, -.68], [-.25, -.66, -.70]), h("relax", .3)];
+const READY = sign("grip", [.20, .27, -.26], [-.62, .72, .10], [-.10, -.30, -.95]), SHOWN = new Set(["swagger", "folded", "drawn", "beckon", "perch"]), COME = [HANDS.beckon[0], sign("claw", null, [.05, .50, .86], [-.10, -.86, .50])];
+const pole = (at, aim) => ({ staff: { at, aim }, ringstaff: { at, aim } }), SHOULDER = { at: [.285, .235, 1.19], aim: [.06, -.70, .72], edge: [0, .7, .7] };
+const CARRY = {
+  swagger: { odachi: SHOULDER, scythe: { at: [.40, .17, .87], aim: [.03, .02, 1], edge: [.80, .60, 0] }, ...pole([.40, .17, .83], [.03, .02, 1]) },
+  folded: pole([.37, .20, .80], [.0, -.05, 1]),
+  drawn: { daggers: { at: [.27, .27, .93], aim: [-.25, .85, -.10] }, scythe: { at: [.38, .20, .96], aim: [.62, .28, .72], edge: [.2, .9, -.3] }, ...pole([.37, .24, .98], [.62, .30, .72]) },
+  beckon: { katana: { at: [.36, -.13, .84], aim: [.34, -.55, -.60], edge: [.3, -.6, -.7] }, odachi: SHOULDER, daggers: { at: [.34, -.12, .84], aim: [.25, .55, -.75] }, fan: { at: [.36, -.12, .86], aim: [.45, -.50, -.60], edge: [.7, .2, -.6] }, scythe: { at: [.40, -.06, .90], aim: [.25, -.60, .74], edge: [.1, -.7, -.7] }, ...pole([.38, -.08, .90], [.20, -.62, .74]) },
+  perch: { katana: { at: [.30, .33, .80], aim: [0, .06, -1], edge: [0, 1, 0] }, odachi: { at: [.27, .24, .80], aim: [.10, -.66, .74], edge: [0, .7, .7] }, scythe: { at: [.36, .22, .87], aim: [.05, .0, 1], edge: [.80, .60, 0] }, ...pole([.36, .22, .78], [.05, 0, 1]) },
+};
+const AWAY = { folded: new Set(["katana", "odachi", "daggers", "fan", "scythe"]), drawn: new Set(["katana"]), perch: new Set(["daggers", "fan"]) }; // arms crossed or a hand on the hilt: the blade is in its sheath
+export const stowed = (pose, weapon) => !!AWAY[pose]?.has(weapon);
 HANDS.m_idle = [sign("blade", [.015, .22, -.17], [-.05, .16, 1], IN), GRIP];
 
 const T = { m: new THREE.Matrix4(), n: new THREE.Matrix4() }; for (const k of "abcdegsw") T[k] = new THREE.Vector3(); T.k = new THREE.Vector3(); for (const k of ["q", "p", "cq"]) T[k] = new THREE.Quaternion();
@@ -534,10 +553,21 @@ export class Hand {
   }
   /* Closes the left hand around the weapon the right hand carries: reach for the handle, then turn the knuckles along it. */
   grab(staff, along, on, dt) {
-    this.gw = (this.gw || 0) + ((on ? 1 : 0) - (this.gw || 0)) * (1 - Math.exp(-dt * 18)); if (this.gw < .01) return; if (on) this.along = along;
-    this.arm.parent.updateWorldMatrix(true, false); staff.updateWorldMatrix(true, false); this.arm.updateWorldMatrix(false, true);
-    const H = T.g.set(0, this.along, 0).applyMatrix4(staff.matrixWorld), d = T.d.set(0, 1, 0).transformDirection(staff.matrixWorld), S = T.s.setFromMatrixPosition(this.arm.matrixWorld); T.cq.setFromRotationMatrix(T.n.extractRotation(this.chest.matrixWorld));
-    const elbow = T.c.set(.20, -.30, -.02).applyQuaternion(T.cq).add(S), y = T.k.copy(H).sub(elbow); y.addScaledVector(d, -y.dot(d)).normalize(); // fingers point away from the elbow
+    this.gw = (this.gw || 0) + ((on ? 1 : 0) - (this.gw || 0)) * (1 - Math.exp(-dt * 18)); if (this.gw < .01) return; if (on) { this.along = along; this.what = staff; } staff = this.what;
+    staff.updateWorldMatrix(true, false); this.reach(T.g.set(0, this.along, 0).applyMatrix4(staff.matrixWorld), T.d.set(0, 1, 0).transformDirection(staff.matrixWorld));
+  }
+  /* The weapon has a place of its own while its owner shows himself: the arm goes there and the weapon turns in the hand until it points the right way. */
+  carry(C, root, edge, dt) {
+    this.gw = (this.gw || 0) + ((C ? 1 : 0) - (this.gw || 0)) * (1 - Math.exp(-dt * 18)); if (this.gw < .01) return; if (C) this.place3 = C; C = this.place3; root.updateWorldMatrix(true, false);
+    const M = root.matrixWorld, to = ([o, f, u], v) => v.set(-o, u, f), d = to(C.aim, C.d ||= new THREE.Vector3()).transformDirection(M); this.reach(to(C.at, T.g).applyMatrix4(M), T.d.copy(d));
+    const st = this.staff, e = to(C.edge || [0, .7, -.7], C.e ||= new THREE.Vector3()).transformDirection(M); e.addScaledVector(d, -e.dot(d)).normalize(); this.bone.updateWorldMatrix(true, false);
+    const X = new THREE.Vector3(0, 1, 0), own = T.q2.setFromRotationMatrix(T.n.makeBasis(X, edge, X.clone().cross(edge))).invert(); T.q.setFromRotationMatrix(T.n.makeBasis(d, e, X.crossVectors(d, e))).multiply(own).premultiply(T.p.setFromRotationMatrix(T.n.extractRotation(this.bone.matrixWorld)).invert());
+    st.quaternion.slerp(T.q, this.gw); st.position.lerp(this.hold, this.gw);
+  }
+  reach(H, d) {
+    this.arm.parent.updateWorldMatrix(true, false); this.arm.updateWorldMatrix(false, true);
+    const S = T.s.setFromMatrixPosition(this.arm.matrixWorld); T.cq.setFromRotationMatrix(T.n.extractRotation(this.chest.matrixWorld));
+    const elbow = T.c.set(.20 * this.sign, -.30, -.02).applyQuaternion(T.cq).add(S), y = T.k.copy(H).sub(elbow); y.addScaledVector(d, -y.dot(d)).normalize(); // fingers point away from the elbow
     const palm = T.w.copy(d).cross(y).multiplyScalar(-this.sign).normalize(), q = T.q2 ||= new THREE.Quaternion(), M = T.n.makeBasis(T.a.copy(y).cross(palm), y, palm); q.setFromRotationMatrix(M).multiply(this.fromBone); const want = (T.q3 ||= new THREE.Quaternion()).copy(q);
     const k = this.bone.getWorldScale(T.a).x, G = (T.v ||= new THREE.Vector3()).copy(H).sub(T.b.copy(this.hold).multiplyScalar(k).applyQuaternion(want)); // where the wrist has to be
     const E = T.e.setFromMatrixPosition(this.fore.matrixWorld), W = T.w.setFromMatrixPosition(this.bone.matrixWorld), a = E.distanceTo(S), b = W.distanceTo(E), n = T.b.copy(G).sub(S), L = Math.min(n.length(), (a + b) * .995); n.normalize(); G.copy(S).addScaledVector(n, L);
@@ -593,6 +623,39 @@ function nailGeometry(src, skin) { // coloured to go with the skin
 }
 const NAILTONE = new THREE.Color("#f0b0a4"), NAILTIP = new THREE.Color("#fff1e6");
 
+/* Whatever dangles has a joint of its own that hangs from its highest point and swings like a weight on a string: tassels, ribbons and charms on a
+   held weapon (bound to the first two tail joints in the part files) and cords at the belt (hanging cloth bound to a fingertip there). */
+const DANGLE = ["tailA1", "tailA2"], CORDS = ["t3L", "t3R", "p3L", "p3R"], CORD0 = JOINTS.indexOf("cord0");
+function hook(g, id) { // where it hangs and how long it is
+  const P = g.attributes.position, J = g.attributes.skinIndex, known = (g.userData.dangle ||= {}); if (known[id] !== undefined) return known[id];
+  const v = []; for (let i = 0; i < P.count; i++) if (J.getX(i) === id) v.push([P.getX(i), P.getY(i), P.getZ(i)]); v.sort((a, b) => b[1] - a[1]); const top = v.slice(0, Math.max(1, v.length >> 5));
+  return known[id] = v.length ? { at: new THREE.Vector3(...[0, 1, 2].map(k => top.reduce((n, p) => n + p[k], 0) / top.length)), long: Math.max(.05, v[0][1] - v[v.length - 1][1]) } : null;
+}
+function cords(g) { // gives the cords in an outfit their own joints, once
+  if (g.userData.corded) return; g.userData.corded = true; const J = g.attributes.skinIndex, C = g.attributes.color.array, ids = CORDS.map(n => JOINTS.indexOf(n));
+  for (let i = 0; i < J.count; i++) if (C[i * 4 + 3] > 63) { const n = ids.indexOf(J.getX(i)); if (n >= 0) J.setX(i, CORD0 + n); }
+}
+function swing(b, k, holder, inv, seen, legs) {
+  const L = k.long * .75, v = () => new THREE.Vector3(), q = () => new THREE.Quaternion(), turn = q().setFromRotationMatrix(new THREE.Matrix4().extractRotation(inv)), S = q(), R = q(), Q = q(), M = new THREE.Matrix4(), O = v(), tip = v(), old = v(), d = v(), n = v(), a = v(), c = v(); let fresh = true;
+  b.position.copy(k.at).applyMatrix4(inv); holder.add(b);
+  return dt => {
+    if (!seen.visible) { fresh = true; return; } holder.updateWorldMatrix(true, false); O.copy(b.position).applyMatrix4(holder.matrixWorld); S.setFromRotationMatrix(M.extractRotation(holder.matrixWorld)); R.copy(S).multiply(turn);
+    if (fresh || tip.distanceTo(O) > .9) { tip.copy(O); tip.y -= L; old.copy(tip); fresh = false; }
+    for (let left = Math.min(dt, .05); left > 1e-4;) {
+      const h = Math.min(left, 1 / 120); left -= h; d.copy(tip).sub(old).multiplyScalar(Math.exp(-h * 3.2)).clampLength(0, .07); old.copy(tip); tip.add(d); tip.y -= 9.8 * h * h;
+      if (legs) for (const [A, B, r] of legs) { a.setFromMatrixPosition(A.matrixWorld); c.setFromMatrixPosition(B.matrixWorld).sub(a); n.copy(tip).sub(a); const u = Math.min(1, Math.max(0, n.dot(c) / c.lengthSq())); n.addScaledVector(c, -u); const far = n.length(); if (far < r && far > 1e-4) tip.addScaledVector(n, (r - far) / far); }
+      d.copy(tip).sub(O).setLength(L); tip.copy(O).add(d);
+    }
+    d.copy(tip).sub(O).normalize(); n.set(0, -1, 0).applyQuaternion(R); Q.setFromUnitVectors(n, d).multiply(R); b.quaternion.copy(S.invert().multiply(Q));
+  };
+}
+const from = v => new THREE.Matrix4().makeTranslation(-v.x, -v.y, -v.z);
+function swings(mesh, bones, inv) {
+  const own = mesh.skeleton.bones.slice(), at = mesh.skeleton.boneInverses.slice(), out = [];
+  for (const name of DANGLE) { const id = JOINTS.indexOf(name), k = hook(mesh.geometry, id); if (!k) continue; const b = new THREE.Bone(); own[id] = b; at[id] = from(k.at); out.push(swing(b, k, bones.staff, inv.staff, mesh)); }
+  if (out.length) mesh.bind(new THREE.Skeleton(own, at), mesh.bindMatrix); return out;
+}
+
 /* Dress a skeleton: returns { root, bones, held, worn, meshes }. rig is the scene of anims.glb. */
 export async function dress(rig, look, clone, mat) {
   const L = fullLook(look), names = partList(L);
@@ -608,6 +671,8 @@ export async function dress(rig, look, clone, mat) {
   }
   bones.head.scale.setScalar(L.giant ? 1 : 1.10); // a drawn hero's head is a little larger than a person's
   const hands = { L: new Hand("L", bones, inv, info.joints), R: new Hand("R", bones, inv, info.joints) };
+  const loose = [], legs = [["thighL", "shinL", .118], ["thighR", "shinR", .118], ["shinL", "footL", .085], ["shinR", "footR", .085]].map(([a, b, r]) => [bones[a], bones[b], r]);
+  for (let n = 0; n < CORDS.length; n++) { const b = bones["cord" + n] = new THREE.Bone(); inv["cord" + n] = new THREE.Matrix4(); b.name = "cord" + n; const g = geos.find(g => g.attributes.color && (cords(g), hook(g, CORD0 + n))); if (!g) { bones.hips.add(b); continue; } const k = hook(g, CORD0 + n); inv[b.name] = from(k.at); loose.push(swing(b, k, bones.hips, inv.hips, root, legs)); }
   const skeleton = new THREE.Skeleton(JOINTS.map(n => bones[n]), JOINTS.map(n => inv[n]));
   const skinMat = surfaceMaterial({ scale: 9, map: skin, share: mat }), hairMat = surfaceMaterial({ map: strands, strands: true, share: mat }); if (skin.userData?.own) skinMat.addEventListener("dispose", () => skin.dispose());
   mat.userData.u.uTuck.value = { wanderer: .020, kimono: .046, crow: .046 }[L.outfit] || 0;
@@ -622,17 +687,23 @@ export async function dress(rig, look, clone, mat) {
     if (m.material === hairMat) m.receiveShadow = false, m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: strands, alphaTest: .4, side: THREE.DoubleSide });
     base.parent.add(m); meshes.push(m); if (i === 0) head = m; if (m.name.startsWith("hold_")) held.push(m); if (m.name.startsWith("worn_")) worn.push(m);
   });
+  loose.push(...held.flatMap(m => swings(m, bones, inv)));
   if (zones.has("hand")) { const m = new THREE.SkinnedMesh(nailGeometry(nails(geos[0], info.joints), L.skin), mat); m.name = "nails"; m.bind(skeleton, base.bindMatrix); m.frustumCulled = false; m.receiveShadow = true; base.parent.add(m); meshes.push(m); }
   base.removeFromParent();
   /* Call after the mixer: poses hands and fingers and keeps the face alive. */
   let was = "", since = 0, turn = 0; const HEADS = new Set(["idle", "m_idle", "guard", "m_guard", "run", "step", "stepb", "proud", "meditate", "m_raise", "seal", "k_idle", "o_idle", "d_idle", "f_idle", "s_idle", "w_guard"]);
+  const edgeAt = new THREE.Vector3(0, -1, 0).transformDirection(inv.staff), hilt = new THREE.Object3D(); edgeAt.y = 0; edgeAt.normalize(); hilt.position.set(.135, .185, .235); hilt.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(.12, -.35, -.91).normalize()); bones.hips.add(hilt);
   const live = (t, { shout = 0, asleep = false, clip = "idle", grip = false, dt = 1, gaze = null, pain = 0 } = {}) => {
     if (clip !== was) { was = clip; since = t; if (clip === "seal") turn++; }
     let pose = HANDS[clip] || HANDS.idle;
     if (clip === "seal" && !grip) { const run = SIGNS[turn % SIGNS.length], at = (t - since) / BEAT, i = Math.min(run.length - 1, Math.floor(at)), f = i ? Math.min(1, (at - i) / .62) : 1; pose = [0, 1].map(s => between(run[Math.max(0, i - 1)][s], run[i][s], f)); } // most of a beat to change, the rest to be read
-    hands.L.pose(grip && L.weapon === "daggers" ? LEFT : pose[0], dt); hands.R.pose(grip ? GRIP : pose[1], dt);
-    hands.L.grab(bones.staff, SECOND[L.weapon] || 0, grip && !!SECOND[L.weapon] && BOTH.has(clip), dt);
+    if (clip === "beckon") { const k = (t - since) % 2.5; pose = [between(COME[0], COME[1], k > .55 && k < 1.3 ? .5 - .5 * Math.cos((k - .55) / .375 * Math.PI * 2) : 0), pose[1]]; }
+    const iai = clip === "drawn" && !grip && L.weapon === "katana"; if (iai) pose = [LEFT, LEFT]; else if (clip === "drawn" && L.weapon === "daggers") pose = [READY, pose[1]];
+    hands.L.pose(grip && L.weapon === "daggers" && !SHOWN.has(clip) ? LEFT : grip && L.weapon === "daggers" ? { ...LEFT, dir: pose[0].dir, palm: pose[0].palm, at: null } : pose[0], dt); hands.R.pose(grip ? GRIP : pose[1], dt);
+    if (iai) { hands.R.grab(hilt, 0, true, dt); hands.L.grab(hilt, .20, true, dt); }
+    else { hands.R.carry(grip ? CARRY[clip]?.[L.weapon] : null, root, edgeAt, dt); hands.L.grab(bones.staff, SECOND[L.weapon] || 0, grip && !!SECOND[L.weapon] && BOTH.has(clip), dt); }
     if (head.morphTargetInfluences) { const k = (t * .27 + L.hair.length * .13) % 1, b = k < .035 ? Math.sin(k / .035 * Math.PI) : 0; head.morphTargetInfluences[0] = asleep ? 1 : Math.max(b, Math.min(.75, pain * 1.3)); head.morphTargetInfluences[1] = Math.max(shout, pain * .55); }
+    for (const w of loose) w(dt);
     turnHead(t, asleep ? null : gaze, HEADS.has(clip) ? 1 : 0, dt);
   };
   // The head follows what the fighter is looking at, as far as a neck turns, and is never perfectly still

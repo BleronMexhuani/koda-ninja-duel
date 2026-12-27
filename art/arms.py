@@ -82,10 +82,13 @@ def ring(m, c, ax1, ax2, r, th, w, col, n=22, k=8):
     tube(m, [(c + ax1 * math.cos(q) * r + ax2 * math.sin(q) * r, w) for q in [math.tau * i / n for i in range(n)]], th, col, n=k, closed=True)
 
 
+LOOSE, LOOSE2 = "tailA1", "tailA2"  # what dangles from a held weapon; the game gives each of the two a joint that swings
+
+
 def katana(h, b):
     c, e = handle(h, GRIP, FWD, V(0, 0, -1), "staff", .25, cord="B:.6"); guard_plate(h, c + FWD * .006, FWD, V(0, 0, -1), "staff", .040)
     steel(h, c + FWD * .012, FWD, V(0, 0, -1), "staff", .70, .0165, .050, groove="M#4d545d")
-    cord_end(h, e + V(0, -.006, -.004), "staff", "T", L=.045, r=.0032, s=.95)
+    cord_end(h, e + V(0, -.006, -.004), LOOSE, "T", L=.045, r=.0032, s=.95)
     a, d = V(.165, .085, 1.055), V(.10, -1, -.32); sheath(b, a, d, UPV, "hips", .68); g = a - Vector(d).normalized() * .108; c, e = handle(b, g, d, UPV, "hips", .25, cord="B:.6"); guard_plate(b, c + Vector(d).normalized() * .006, d, UPV, "hips", .040)
 
 
@@ -96,8 +99,8 @@ def odachi(h, b):
         t = .040 + i * .0125; o = c + FWD * (.013 + t); tilt = .004 * (1 if i % 2 else -1)
         h.loft([(o + up * 0 + FWD * tilt, .0275, .0085, "staff"), (o + FWD * (.007 + tilt), .0290, .0098, "staff"), (o + FWD * (.0145 + tilt), .0275, .0085, "staff")], "C#8c1f1c" if i % 3 else "C#a32a22", n=18, hint=up)
     for q in (0, 1):
-        pts = [(c + FWD * (.05 + .02 * q) + up * (.028 + .038 * i) + V(.010 * math.sin(i * 1.1 + q), 0, 0) - FWD * .018 * i, V(1, 0, 0), .024 - .0012 * i, "staff") for i in range(6)]; h.strip(pts, .024, "staff", "C#8c1f1c", thick=.0016)
-    ring(h, e - FWD * .020, FWD, V(0, 0, 1), .012, .0032, "staff", GOLD); chain(h, [(e - FWD * .030 + V(0, .002 * i, -.016 * i), "staff") for i in range(6)], .0052, STEEL); tassel(h, e - FWD * .022 + V(0, 0, -.080), "staff", "C#8c1f1c", 1.15)
+        pts = [(c + FWD * (.05 + .02 * q) + up * (.028 + .038 * i) + V(.010 * math.sin(i * 1.1 + q), 0, 0) - FWD * .018 * i, V(1, 0, 0), .024 - .0012 * i, LOOSE2) for i in range(6)]; h.strip(pts, .024, LOOSE2, "C#8c1f1c", thick=.0016)
+    ring(h, e - FWD * .020, FWD, V(0, 0, 1), .012, .0032, "staff", GOLD); chain(h, [(e - FWD * .030 + V(0, .002 * i, -.016 * i), LOOSE) for i in range(6)], .0052, STEEL); tassel(h, e - FWD * .022 + V(0, 0, -.080), LOOSE, "C#8c1f1c", 1.15)
     a, d, u = V(-.215, -.150, 1.52), V(.62, -.02, -.95), V(.8, 0, .5); sheath(b, a, d, u, "chest", 1.02, .029, col="P#3a1012", cord="T"); n = Vector(d).normalized(); g = a - n * .150; c, e = handle(b, g, d, u, "chest", .36, .0168, .0128, cord="B:.55", turns=11); guard_plate(b, c + n * .007, d, u, "chest", .052, lobes=6)
 
 
@@ -120,7 +123,7 @@ def dagger(m, g, d, up, w, charmed=False):
     ring(m, g - d * .077, d, up, .0150, .0036, w, "M#7d8590"); m.loft([(g + d * .054, .0110, .0085, w), (g + d * .062, .0200, .0080, w), (g + d * .070, .0125, .0070, w)], "M#6a727c", n=16, hint=up)
     leaf(m, g + d * .066, d, up, w, .245, .027)
     if charmed:
-        p = g - d * .090; charm(m, p + Vector((0, 0, -.004)), s, w, L=.105, width=.026, seed=5, curl=.010)
+        p = g - d * .090; charm(m, p + Vector((0, 0, -.004)), s, LOOSE if w == "staff" else w, L=.105, width=.026, seed=5, curl=.010)
 
 
 def daggers(h, b):
@@ -157,9 +160,9 @@ def scythe(h, b):
     for i in range(N):
         for k in range(13):
             c = cols[k] if cols[k][0] != "G" or 4 < i < 44 else "M#5a616b"; h.face((rows[i][k], rows[i][(k + 1) % 13], rows[i + 1][(k + 1) % 13], rows[i + 1][k]), c)
-    chain(h, [(top - d * (.02 + .006 * i) + V(.030, 0, -.020 - .018 * i), W) for i in range(8)], .0062, SILVER); tassel(h, top - d * .066 + V(.030, 0, -.160), W, "C#8c1f1c", 1.4, SILVER)
+    chain(h, [(top - d * (.02 + .006 * i) + V(.030, 0, -.020 - .018 * i), LOOSE) for i in range(8)], .0062, SILVER); tassel(h, top - d * .066 + V(.030, 0, -.160), LOOSE, "C#8c1f1c", 1.4, SILVER)
     for i, t in enumerate((.56, .60)):
-        charm(h, at(t) + V(.018 * (1 if i else -1), 0, -.012), V(1 if i else -1, 0, 0), W, L=.150, width=.034, seed=8 + i)
+        charm(h, at(t) + V(.018 * (1 if i else -1), 0, -.012), V(1 if i else -1, 0, 0), LOOSE2, L=.150, width=.034, seed=8 + i)
     R = Matrix.Rotation(math.radians(58), 3, "Y") @ Matrix.Rotation(math.radians(-90), 3, "X"); b.v = [V(0, -.175, 1.18) + R @ (v - GRIP) for v in h.v]; b.w = [{"chest": 1.0} for _ in h.w]; b.f, b.c = list(h.f), list(h.c)
 
 
@@ -198,7 +201,7 @@ def fan(h, b):
     h.loft([(GRIP - FWD * .085, .0110, .0080, W), (GRIP - FWD * .080, .0140, .0100, W), (GRIP + FWD * .02, .0140, .0105, W), (GRIP + FWD * .035, .0115, .0090, W)], "M#3b3732", n=16, hint=V(0, 0, 1))
     for i in range(10):
         tube(h, [(GRIP + FWD * (-.070 + i * .0082) + V(0, 0, math.cos(q) * .0145) + V(math.sin(q) * .0108, 0, 0), W) for q in [math.tau * k / 14 for k in range(14)]], .0040, "B", n=6, closed=True)
-    ring(h, GRIP - FWD * .094, FWD, V(0, 0, 1), .0095, .0026, W, GOLD); cord_end(h, GRIP - FWD * .104, W, "T", L=.050, r=.0036, s=1.1)
+    ring(h, GRIP - FWD * .094, FWD, V(0, 0, 1), .0095, .0026, W, GOLD); cord_end(h, GRIP - FWD * .104, LOOSE, "T", L=.050, r=.0036, s=1.1)
     w = "hips"; a, z = V(-.150, .015, 1.11), V(-.188, -.24, .91); b.loft([(a, .012, .010, w), (a.lerp(z, .02), .016, .013, w), (a.lerp(z, .28), .018, .014, w), (a.lerp(z, .30), .024, .017, w), (a.lerp(z, .97), .032, .017, w), (z, .029, .014, w)], ["M#3b3732", "M#3b3732", GOLD, "M#3b3732", GOLD], n=18, hint=UPV)
     for i in range(7):
         t0 = .34 + i * .09; b.loft([(a.lerp(z, t0), .0262, .0185, w), (a.lerp(z, t0 + .045), .0268, .0187, w)], "A" if i % 2 else "B", n=18, hint=UPV)
@@ -231,9 +234,9 @@ def staff(h, b):
         tube(h, [(q, W) for q in P], lambda t: lerp(.0060, .0010, t), "M#d8e6f4", n=6)
     ring(h, top - d * .062, V(1, 0, 0), V(0, 0, 1), .054, .0045, W, GOLD, n=36)
     for i, x in enumerate((-.045, .045)):
-        p = top - d * .070 + V(x, 0, -.030); cord_end(h, p, W, "T", L=.055, r=.0032, s=.95)
+        p = top - d * .070 + V(x, 0, -.030); cord_end(h, p, LOOSE, "T", L=.055, r=.0032, s=.95)
     for i in (0, 1):
-        charm(h, GRIP + d * (.60 + .05 * i) + V(.0165 * (1 if i else -1), 0, -.010), V(1 if i else -1, 0, 0), W, L=.135, width=.032, seed=14 + i)
+        charm(h, GRIP + d * (.60 + .05 * i) + V(.0165 * (1 if i else -1), 0, -.010), V(1 if i else -1, 0, 0), LOOSE2, L=.135, width=.032, seed=14 + i)
 
 
 def ringstaff(h, b):
@@ -255,7 +258,7 @@ def ringstaff(h, b):
         for j in range(3):
             c = top + y * (-.052 + j * .046) + z * q * (.112 + .010 * (j == 1)); ring(h, c - V(0, 0, .024), V(1, 0, 0), z, .031, .0038, W, "M#e0bf74" if j % 2 else "M#c9a052", n=24)
     for i in (0, 1):
-        cord_end(h, top - y * .115 + V(.016 * (1 if i else -1), 0, -.010), W, "T", L=.080, r=.0038, s=1.15)
+        cord_end(h, top - y * .115 + V(.016 * (1 if i else -1), 0, -.010), LOOSE, "T", L=.080, r=.0038, s=1.15)
 
 
 WEAPONS = {f.__name__: f for f in (katana, daggers, odachi, scythe, fan, staff, ringstaff)}
