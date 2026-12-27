@@ -170,7 +170,7 @@ func TestTechniqueBalance(t *testing.T) {
 		}
 	}
 	won, played := map[string]int{}, map[string]int{}
-	for seed := uint64(0); seed < 6000; seed++ {
+	for seed := uint64(0); seed < 18000; seed++ {
 		r := rnd(seed)
 		e := testEntries(2)
 		for i := range e {

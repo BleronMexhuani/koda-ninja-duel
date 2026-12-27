@@ -5,7 +5,7 @@ import { naturesView, openNatures, unchosen, formsView, examsTab } from "./rites
 import { shopTab, shopNews } from "./shop.js";
 import * as Village from "./village.js";
 const Engine = window.KodaEngine, TABS = ["village", "fight", "techniques", "training", "wardrobe", "rewards", "shop", "ranking"];
-const V = { tab: "village", fight: "duels", school: "all", open: "", kind: "outfit", page: -1, try: null, run: 0, rite: false }; // what is open right now
+const V = { tab: "village", fight: "duels", school: "all", open: "", kind: "outfit", page: -1, try: null, run: 0, rite: false, el: "", q: "", now: false, cut: "" }; // what is open right now
 let on = {}; export const wire = h => { on = h; }; // battle and room actions, handed over by app.js
 
 export async function loadMe() { S.me = await api("GET", "/api/me"); return S.me; }
@@ -87,14 +87,16 @@ function fightTab() {
 }
 // The story by chapters: the one you are in is open, the others fold away
 function story() {
-  const me = S.me, of = i => me.missions.filter(m => m.chapter === i + 1), now = Math.max(0, me.chapters.findIndex((c, i) => of(i).some(m => !m.clears))); V.chapter ??= now;
-  return [el("p", "dim", "Every mission has two vows. Keep one and it pays 100 ryo and a token, once."), ...me.chapters.map((c, i) => {
+  const me = S.me, of = i => me.missions.filter(m => m.chapter === i + 1); V.chapter ??= -1;
+  const next = me.missions.filter(m => m.unlocked && !m.clears).slice(0, 2), bar = el("p", "dim", "Every mission has two vows. Keep one and it pays 100 ryo and a token, once.");
+  return [...(next.length ? [el("h2", "", "Next up"), el("div", "list", ...next.map(mission)), el("h2", "", "Chapters")] : []), bar, ...me.chapters.map((c, i) => {
     const list = of(i), done = list.filter(m => m.clears).length, vows = list.flatMap(m => m.vows || []), kept = vows.filter(v => v.kept).length, open = V.chapter === i, shut = !list[0].unlocked;
     const b = btn("chapter" + (open ? " open" : "") + (shut ? " locked" : ""), null, () => { Engine.sfx("click"); V.chapter = open ? -1 : i; render(); }); b.setAttribute("aria-expanded", open);
-    b.append(img(`img/e/${list.at(-1).enemy}.webp`), el("span", "", el("small", "", `Chapter ${roman(i + 1)}`), el("b", "", c.name), el("span", "dim", c.text), el("span", "count", `${done} of ${list.length} missions, ${kept} of ${vows.length} vows`)));
+    b.append(img(`img/e/${list.at(-1).enemy}.webp`), el("span", "", el("small", "", `Chapter ${roman(i + 1)}`), el("b", "", c.name), el("span", "dim", c.text), shut ? el("span", "count", list[0].lockReason) : el("span", "count", `${done} of ${list.length} missions, ${kept} of ${vows.length} vows`), meter(done / list.length)));
     return el("section", "part", b, open ? el("div", "list", ...list.map(mission)) : "");
   })];
 }
+const meter = k => { const m = el("span", "meter"), i = el("i"); i.style.width = `${Math.round(k * 100)}%`; m.append(i); m.setAttribute("aria-hidden", "true"); return m; };
 function contract() {
   const c = S.me.contract; return [el("p", "dim", "One contract a day, made out to you. It pays tokens and gems, and there is always a catch. If you lose, you can try again until midnight UTC."), el("div", "list", mission(c))];
 }
@@ -162,9 +164,13 @@ const mine = () => S.me.techniques.filter(t => t.slot != null).sort((a, b) => a.
 function techTab() {
   if (unchosen()) return naturesView(); if (V.rite) return naturesView(() => { V.rite = false; render(); }); const me = S.me, eq = mine(), slots = el("div", "slots");
   for (let i = 0; i < me.maxSlots; i++) { const t = eq[i], b = btn("slot" + (t && t.id === V.open ? " on" : ""), null, () => open(t.id)); if (t) { b.append(img(`img/t/${t.id}.webp`)); b.title = t.name; b.setAttribute("aria-label", t.name); } else b.disabled = true; slots.append(b); }
-  const list = me.techniques.filter(t => V.school === "all" || (V.school === "mine" ? t.owned : t.school === V.school)).sort((a, b) => b.owned - a.owned || !!a.closed - !!b.closed || a.locked - b.locked || (a.tokens || 0) - (b.tokens || 0) || a.price - b.price);
-  return [el("div", "row", el("h2", "grow", "Techniques"), btn("soft", "How fighting works", () => open("?"))), slots, el("div", "row own-row", el("span", "dim", "Natures"), ...me.natures.chosen.map(n => { const g = el("span", "glyph", GLYPH[n]); g.dataset.e = n; g.title = ELEMENT[n]; return g; }), btn("soft small", me.natures.chosen.length < me.natures.limit ? "Choose another" : "Change", () => { openNatures(); V.rite = true; V.open = ""; render(); }), el("span", "grow"), ...sets()), stick(segment([["all", "All"], ["mine", "Yours"], ["body", "Body"], ["nature", "Nature"], ["illusion", "Genjutsu"], ["support", "Support"]], V.school, id => { V.school = id; toTabs(); render(); })),
-    el("p", "dim", `You take up to ${me.maxSlots} techniques into a fight. Tap one to see it performed.`), el("div", "grid", ...list.map(card))];
+  const grid = el("div", "grid"), count = el("span", "dim"), P = me.player, can = t => !t.owned && !t.locked && !t.closed && (P.ryo >= (t.price || 0) && P.tokens >= (t.tokens || 0) && P.gems >= (t.gems || 0));
+  const fill = () => { const q = V.q.trim().toLowerCase(), list = me.techniques.filter(t => (V.school === "all" || (V.school === "mine" ? t.owned : t.school === V.school)) && (!V.el || t.element === V.el || t.with === V.el) && (!V.now || can(t)) && (!q || `${t.name} ${t.desc} ${(t.effects || []).map(e => cond(e.id).name).join(" ")} ${t.prey ? cond(t.prey).name : ""}`.toLowerCase().includes(q))).sort((a, b) => b.owned - a.owned || !!a.closed - !!b.closed || a.locked - b.locked || (a.tokens || 0) - (b.tokens || 0) || a.price - b.price); grid.replaceChildren(...list.map(card)); if (!list.length) grid.append(el("p", "dim none-here", "Nothing fits. Try another word or take a filter off.")); count.textContent = plural(list.length, "technique", "techniques"); };
+  const kinds = el("div", "kinds"), find = el("input", "find"); find.type = "search"; find.placeholder = "Search, for example burn or shark"; find.value = V.q; find.setAttribute("aria-label", "Search techniques"); find.addEventListener("input", () => { V.q = find.value; fill(); });
+  for (const e of ["fire", "wind", "storm", "earth", "water", "steel", "spirit", "void", "illusion"]) { const b = btn("glyph", GLYPH[e], () => { V.el = V.el === e ? "" : e; for (const x of kinds.children) x.setAttribute("aria-pressed", x.dataset.e === V.el); Engine.sfx("click"); fill(); }); b.dataset.e = e; b.title = ELEMENT[e]; b.setAttribute("aria-label", ELEMENT[e]); b.setAttribute("aria-pressed", V.el === e); kinds.append(b); }
+  const now = btn("soft small" + (V.now ? " on" : ""), "I can learn now", () => { V.now = !V.now; now.classList.toggle("on", V.now); now.setAttribute("aria-pressed", V.now); Engine.sfx("click"); fill(); }); now.setAttribute("aria-pressed", V.now); fill();
+  return [el("div", "row", el("h2", "grow", "Techniques"), btn("soft", "How fighting works", () => open("?"))), slots, el("div", "row own-row", el("span", "dim", "Natures"), ...me.natures.chosen.map(n => { const g = el("span", "glyph", GLYPH[n]); g.dataset.e = n; g.title = ELEMENT[n]; return g; }), btn("soft small", me.natures.chosen.length < me.natures.limit ? "Choose another" : "Change", () => { openNatures(); V.rite = true; V.open = ""; render(); }), el("span", "grow"), ...sets()), stick(segment([["all", "All"], ["mine", "Yours"], ["body", "Body"], ["nature", "Nature"], ["illusion", "Genjutsu"], ["support", "Support"]], V.school, id => { V.school = id; toTabs(); render(); })), el("div", "sift", kinds, now, find),
+    el("p", "dim", `You take up to ${me.maxSlots} techniques into a fight. Tap one to see it performed. `, count), grid];
 }
 function card(t) {
   const b = btn("tcard" + (t.id === V.open ? " on" : "") + (t.locked && !t.owned ? " locked" : "") + (t.closed && !t.owned ? " closed" : "") + (rare(t) ? " rare" : ""), null, () => open(t.id)); b.dataset.e = t.element; const g = glyphs(t);
@@ -281,14 +287,15 @@ function wardrobeTab() {
   const head = el("div", "stick", el("h2", "", "Wardrobe"), cats), out = [head]; if (V.kind === "colours") return [...out, colours(look)];
   const cur = look[V.kind] && itemOf(V.kind, look[V.kind]), who = V.kind === "legend" && S.me.legends.find(l => isLegend(l, look)), note = el("p", "dim worn", V.kind === "iris" && !cur ? "Plain eyes. A pattern gives you something in every fight while you wear it." : V.kind === "legend" ? (who ? `${who.title}. ${who.text}` : "Complete looks of the people this world talks about.") : cur ? `${cur.name}. ${cur.text || ""}` : V.kind === "outfit" ? "" : V.kind === "pose" ? "How you stand when nobody is fighting." : BARE[V.kind] ? BARE[V.kind] + "." : "");
   if (V.kind === "gear" && cur?.side) { const side = look.gear.endsWith("_side"); note.append(segment([["", "On the face"], ["_side", "On the side"]], side ? "_side" : "", x => wear({ gear: cur.part + x }))); }
+  if (V.kind === "outfit") head.append(segment([["", "All"], ["mine", "Yours"], ["light", "Light"], ["robe", "Robes"], ["coat", "Coats"], ["armour", "Armour"]], V.cut, id => { V.cut = id; V.page = V.cut ? 0 : -1; render(); }));
   out.push(el("div", "shelf", note, el("div", "pager")), el("div", "pieces")); return out;
 }
 // Fills the page: as many pieces as fit without scrolling, the rest on the next page
 function shelve() {
   const on = document.querySelector(".cats [aria-selected=true]"); if (on) { const c = on.parentNode, a = on.getBoundingClientRect(), b = c.getBoundingClientRect(); c.scrollLeft += a.left - b.left - (b.width - a.width) / 2; }
-  const box = document.querySelector(".pieces"), pager = document.querySelector(".pager"), P = $("panel"); if (!box) return; const look = V.try || S.me.player.look, all = V.kind === "legend" ? S.me.legends : S.me.wardrobe.filter(i => i.kind === V.kind), bare = BARE[V.kind], gap = 9, low = !phone() && innerHeight < 480, text = low ? 34 : phone() ? 40 : 50, least = low ? 66 : phone() ? 78 : 104;
+  const box = document.querySelector(".pieces"), pager = document.querySelector(".pager"), P = $("panel"); if (!box) return; const look = V.try || S.me.player.look, all = V.kind === "legend" ? S.me.legends : S.me.wardrobe.filter(i => i.kind === V.kind && (V.kind !== "outfit" || !V.cut || (V.cut === "mine" ? i.owned : i.style === V.cut))), bare = BARE[V.kind], gap = 9, low = !phone() && innerHeight < 480, text = low ? 34 : phone() ? 40 : 50, least = low ? 66 : phone() ? 78 : 104;
   const W = box.clientWidth, st = getComputedStyle(P), kids = [...P.children].filter(k => k !== box && k.offsetHeight), room = P.clientHeight - kids.reduce((n, k) => n + k.offsetHeight, 0) - parseFloat(st.rowGap) * kids.length - parseFloat(st.paddingBottom) - 2; let cols = 3, rows = 1;
-  for (let c = 3; (W - gap * (c - 1)) / c >= least; c++) { const r = Math.max(1, Math.floor((room + gap) / ((W - gap * (c - 1)) / c + text + gap))); if (c * r > cols * rows) { cols = c; rows = r; } } // the size that shows most of them
+  for (let c = 3; (W - gap * (c - 1)) / c >= least; c++) { const r = Math.max(1, Math.floor((room + gap) / ((W - gap * (c - 1)) / c + text + gap))); if (c * r > cols * rows) { cols = c; rows = r; } } if (phone() && all.length > 24) rows = Math.max(rows, 3); // the size that shows most of them; a long list on a phone scrolls a little
   const tileH = (W - gap * (cols - 1)) / cols + text, per = cols * rows, n = all.length + (bare ? 1 : 0), pages = Math.max(1, Math.ceil(n / per)); if (V.page < 0) V.page = Math.floor((Math.max(0, all.findIndex(i => V.kind === "legend" ? isLegend(i, look) : i.part === flat(look[V.kind]))) + (bare ? 1 : 0)) / per); V.page = Math.min(V.page, pages - 1);
   const tiles = all.map(i => () => (V.kind === "legend" ? legendTile : tile)(i, look)); if (bare) tiles.unshift(() => { const b = btn("piece owned" + (look[V.kind] ? "" : " on"), null, () => { Engine.sfx("click"); wear({ [V.kind]: "" }); }); b.append(el("span", "none", "None"), el("span", "t", bare)); return b; });
   box.style.gridTemplateColumns = `repeat(${cols},1fr)`; box.style.minHeight = rows * tileH + (rows - 1) * gap + "px"; box.replaceChildren(...tiles.slice(V.page * per, V.page * per + per).map(f => f()));

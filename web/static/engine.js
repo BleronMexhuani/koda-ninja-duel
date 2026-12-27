@@ -18,7 +18,8 @@ import { Spirit, SPIRITS } from "./spirits.js";
 import { Blend, MOVED } from "./blend.js";
 import { makeMirror } from "./mirror.js";
 import * as World from "./world.js";
-import { MOVES } from "./moves.js";
+import { MOVES as OLD } from "./moves.js";
+import { ARTS as HUNDRED, NEEDS } from "./arts.js";
 import { AWAKE, awakened } from "./awake.js";
 import { sealed, dreaming, butterflies } from "./legends.js";
 import { sfx, isMuted, setMuted } from "./sfx.js";
@@ -486,6 +487,7 @@ function applySnap(ev) {
 }
 
 /* ---------- event playback ---------- */
+const MOVES = { ...OLD, ...HUNDRED };
 const ctx = { get fx() { return fx; }, G, wait, shake, lines, impact, hitstop, slowmo, flash, title, letterbox, floater, applyHit, applyHeal, wide, shot, closeup, handshot, over, on, track, cam, sfx, foesOf, teamOf: f => fighters.filter(x => x.team === f.team), world: World, clips: () => assets.clips, get scene() { return scene; }, get camera() { return camera; }, skyOrb() {},
   prop: (n, mat) => { const m = new THREE.Mesh(assets.props[n], mat || (n === "IceLance" ? iceMat : propMat)); m.userData.shared = true; m.castShadow = true; return m; } };
 // The stone fist is a real hand: a fighter's own closed fist, taken from the skin and carved rough
@@ -794,7 +796,7 @@ window.KodaEngine = {
   setTarget(s) { target = s; },
   setInset(i) { Object.assign(inset, { top: 0, bottom: 0, left: 0, right: 0, firm: false }, i); if (mode !== "none" && !G.active?.busy) wide(); },
   get quality() { return quality; }, setQuality(q) { quality = clamp(q, 0, 4); sharp = clock.roof = 1; clock.wait = 40; applyQuality(); },
-  banner, preload: (ids = []) => Promise.all([World.skyOf("crimson"), ...[["warlord", "warlord"], ["ashcolossus", "colossus"], ["dawnguardian", "dawn"], ["golem", "golem"]].filter(([id]) => ids.includes(id)).map(([, k]) => loadLook(SPIRITS[k].look)), ...(ids.includes("hourglass") || ids.includes("mirroreye") ? [part("relics")] : []), ...[["tidewyrm", "wyrm"], ["thunderhawk", "hawk"], ["viperkiss", "viper"], ["umbrella", "paper"], ["skydrums", "sky"], ["lastbell", "temple"], ["dawnbow", "dawnbow"], ["koiascent", "carp"], ["bamboosea", "grove"], ["magmajaws", "maw"]].filter(([id]) => ids.includes(id)).map(([, f]) => part(f))]).catch(() => {}),
+  banner, preload: (ids = []) => Promise.all([World.skyOf("crimson"), ...[["warlord", "warlord"], ["ashcolossus", "colossus"], ["dawnguardian", "dawn"], ["golem", "golem"]].filter(([id]) => ids.includes(id)).map(([, k]) => loadLook(SPIRITS[k].look)), ...(ids.includes("hourglass") || ids.includes("mirroreye") ? [part("relics")] : []), ...[["tidewyrm", "wyrm"], ["thunderhawk", "hawk"], ["viperkiss", "viper"], ["umbrella", "paper"], ["skydrums", "sky"], ["lastbell", "temple"], ["dawnbow", "dawnbow"], ["koiascent", "carp"], ["bamboosea", "grove"], ["magmajaws", "maw"]].filter(([id]) => ids.includes(id)).map(([, f]) => part(f)), ...[...new Set(ids.flatMap(id => NEEDS[id] || []))].map(f => part("a_" + f))]).catch(() => {}),
   flushed: () => chain,
   start() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } resize(); },
   stop() { running = false; },

@@ -38,7 +38,7 @@ func lingers(e Effect) bool {
 var Forms = []Form{
 	{ID: "heavy", Name: "Heavy", Text: "Hits 18% harder and costs a quarter more energy.", Might: .18, Cost: .25, fits: func(t Technique) bool { return t.strikes() && t.Cost > 0 }},
 	{ID: "light", Name: "Light", Text: "Costs a quarter less energy and is 18% weaker.", Might: -.18, Cost: -.25, fits: func(t Technique) bool { return t.Cost >= 20 && (t.strikes() || t.Heal > 0) }},
-	{ID: "swift", Name: "Swift", Text: "Ready a turn sooner, for a tenth more energy.", Cost: .10, Rest: -1, fits: func(t Technique) bool { return t.Cooldown >= 2 && t.Cost > 0 }},
+	{ID: "swift", Name: "Swift", Text: "Ready a turn sooner, for a little more energy.", Cost: .05, Rest: -1, fits: func(t Technique) bool { return t.Cooldown >= 2 && t.Cost > 0 }},
 	{ID: "patient", Name: "Patient", Text: "Costs a fifth less energy, rests two turns longer and is 12% weaker.", Might: -.12, Cost: -.20, Rest: 2, fits: func(t Technique) bool { return t.Cost >= 40 }},
 	{ID: "lasting", Name: "Lasting", Text: "Its conditions last a turn longer, for 15% more energy.", Cost: .15, Longer: 1, fits: func(t Technique) bool { return t.Cost > 0 && slices.ContainsFunc(t.Effects, lingers) }},
 	{ID: "unerring", Name: "Unerring", Text: "Can't be dodged and is 5% weaker.", Might: -.05, Sure: true, fits: func(t Technique) bool { return t.strikes() && !t.Sure }},

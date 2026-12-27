@@ -19,14 +19,14 @@ const bending = (key, code) => keep(key, () => {
 });
 
 /* Wings that beat, each to its own time: everything further out than uRoot turns around the shoulder */
-const beating = (m, { rate, reach, lift = 0, root = 0 }) => {
+export const beating = (m, { rate, reach, lift = 0, root = 0 }) => {
   const u = m.userData.wing = { uT: { value: 0 }, uFold: { value: 1 } };
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uT, uFold;").replace("#include <begin_vertex>", `#include <begin_vertex>
     { float q = abs(position.x) - ${root.toFixed(3)}; if (q > 0.) { float i = float(gl_InstanceID), a = (sin(uT * ${rate.toFixed(1)} * (.85 + .3 * fract(i * .37)) + i * 2.1) * ${reach.toFixed(2)} + ${lift.toFixed(2)}) * uFold; transformed.x = sign(position.x) * (${root.toFixed(3)} + q * cos(a)); transformed.y += q * sin(a); } }`); };
   m.customProgramCacheKey = () => `wing${rate}${reach}${lift}${root}`; return m;
 };
 /* Many of one kind. fly(i, t, p, v, dt) moves number i and returns its size (0 hides it); it looks where it is going. */
-function flock(S, geo, mat, n, d, fly, { bank = .5, roll = 0 } = {}) {
+export function flock(S, geo, mat, n, d, fly, { bank = .5, roll = 0 } = {}) {
   const im = new THREE.InstancedMesh(geo, mat, n), P = Array.from({ length: n }, () => v3()), V = Array.from({ length: n }, () => v3(0, 0, .01)), F = Array.from({ length: n }, () => v3(0, 0, 1)), M = new THREE.Matrix4(), X = v3(), U = v3(), W = v3(), K = v3();
   im.frustumCulled = false; im.userData.shared = true; im.castShadow = !S.fx.low;
   return S.fx.mesh(im, d, (it, dt) => {

@@ -43,11 +43,11 @@ type Item struct {
 	ReqGoal  string `json:"reqGoal,omitempty"`
 	Side     bool   `json:"side,omitempty"` // can also be worn on the side of the head
 
-	Boons  []Boon    `json:"boons,omitempty"`  // what it gives in a fight
-	Nature string    `json:"nature,omitempty"` // only for masters of this nature
-	Colour string    `json:"colour,omitempty"` // of a dye
-	Dress  *[3]string `json:"dress,omitempty"` // the colours an outfit was sewn in
-	Style  string     `json:"style,omitempty"` // of an outfit: "light", "robe", "coat" or "armour"
+	Boons  []Boon     `json:"boons,omitempty"`  // what it gives in a fight
+	Nature string     `json:"nature,omitempty"` // only for masters of this nature
+	Colour string     `json:"colour,omitempty"` // of a dye
+	Dress  *[3]string `json:"dress,omitempty"`  // the colours an outfit was sewn in
+	Style  string     `json:"style,omitempty"`  // of an outfit: "light", "robe", "coat" or "armour"
 }
 
 // Free items belong to everyone.
@@ -127,7 +127,7 @@ var Wardrobe = []Item{
 	item("iris", "star", "North star eyes", 6500).at(6, "").give("luck", .15, "aim", .10),
 	natureEyes("fire", "Ember eyes"), natureEyes("wind", "Gale eyes"), natureEyes("storm", "Thunder eyes"), natureEyes("earth", "Amber eyes"), natureEyes("water", "Tide eyes"),
 	rare("iris", "moons", "Twin moon eyes", 90, 8, "").give("will", .5, "dodge", .05),
-	rare("iris", "petals", "Red lotus eyes", 120, 10, "chunin").give("might", .05, "leech", .04),
+	rare("iris", "petals", "Red lotus eyes", 120, 10, "chunin").give("might", .04, "leech", .04),
 
 	item("hair", "spiky", "Spiky", 0), item("hair", "crop", "Cropped", 0), item("hair", "bob", "Bob", 0), item("hair", "ponytail", "Ponytail", 0), item("hair", "shaved", "Shaved", 0),
 	item("hair", "swept", "Swept", 150), item("hair", "topknot", "Topknot", 150), item("hair", "long", "Long", 200), item("hair", "twintails", "Twin tails", 200), item("hair", "braid", "Braid", 250), item("hair", "mane", "Mane", 300),
@@ -146,10 +146,10 @@ var Wardrobe = []Item{
 
 	item("outfit", "wanderer", "Wanderer", 0).give("heal", .05).sewn("#8f3526", "#2a3247", "#b98d4c"), item("outfit", "shinobi", "Field vest", 400).give("dodge", .02).sewn("#1f4a4a", "#2f6a62", "#cfd8c8"), item("outfit", "rogue", "Road leathers", 500).give("crit", .03).sewn("#7a3b22", "#3a3f34", "#8d7a58"), item("outfit", "kimono", "Silk kimono", 700).give("energy", 1).sewn("#b9c9da", "#3c5878", "#eef3f8"),
 	item("outfit", "duelist", "Duelist", 800).give("might", .025).sewn("#23424a", "#c9a24a", "#e6e2d8"), item("outfit", "monk", "Temple robe", 900).give("wash", .06, "heal", .05).sewn("#55606e", "#2b323c", "#a9b6c4"), item("outfit", "samurai", "Laced armour", 2200).give("tough", .04).sewn("#7d1c18", "#1b1c24", "#c9963c"), rare("outfit", "crow", "Crow coat", 40, 7, "").give("will", .15, "dodge", .02).sewn("#17161b", "#6e1214", "#8f8a80"),
-	item("outfit", "vanguard", "Vanguard plate", 3200).at(4, "").give("tough", .03, "aim", .04).sewn("#3d5a8a", "#17191f", "#e8ebf2"), rare("outfit", "regent", "Regent's armour", 85, 9, "").give("tough", .05, "will", .15).sewn("#1f4f55", "#5a1a1c", "#e2c67a"),
+	item("outfit", "vanguard", "Vanguard plate", 3200).at(4, "").give("tough", .03, "aim", .04).sewn("#3d5a8a", "#17191f", "#e8ebf2"), rare("outfit", "regent", "Regent's armour", 85, 9, "").give("tough", .04, "will", .15).sewn("#1f4f55", "#5a1a1c", "#e2c67a"),
 
 	item("gear", "headband", "Steel headband", 200).give("tough", .015), item("gear", "halfmask", "Half mask", 250).give("will", .08), item("gear", "straw", "Straw hat", 350).give("wash", .05), item("gear", "browband", "Long browband", 250).give("crit", .015), item("gear", "spectacles", "Dark glasses", 450).give("aim", .05), item("gear", "bowler", "Bowler", 500).give("luck", .04),
-		item("gear", "roadscarf", "Road scarf", 500).give("dodge", .015), item("gear", "desert", "Desert cloth", 600).give("no:fire", .04), item("gear", "plumed", "Hunter's visor", 800).give("aim", .05, "crit", .01), item("gear", "chef", "Cook's hat", 700).give("heal", .06), item("gear", "fleece", "Wool hood", 900).give("tough", .015), item("gear", "hood", "Hood", 400).give("dodge", .015),
+	item("gear", "roadscarf", "Road scarf", 500).give("dodge", .015), item("gear", "desert", "Desert cloth", 600).give("no:fire", .04), item("gear", "plumed", "Hunter's visor", 800).give("aim", .05, "crit", .01), item("gear", "chef", "Cook's hat", 700).give("heal", .06), item("gear", "fleece", "Wool hood", 900).give("tough", .015), item("gear", "hood", "Hood", 400).give("dodge", .015),
 	item("gear", "bandana", "Bandana", 200).give("crit", .015), item("gear", "goggles", "Brass goggles", 350).give("aim", .05), item("gear", "wrap", "Night wrap", 400).give("dodge", .015), item("gear", "blossom", "Festival pins", 450).give("heal", .06), item("gear", "horns", "Horned band", 700).give("might", .015),
 	mask("rabbit", "Rabbit mask", 700, 0).give("start", 6), mask("monkey", "Monkey mask", 700, 0).give("luck", .05), mask("cat", "Cat mask", 900, 0).give("dodge", .02), mask("bear", "Bear mask", 900, 0).give("hp", .025), mask("fox", "Fox mask", 1100, 0).give("will", .18), mask("wolf", "Wolf mask", 1300, 0).give("leech", .03), mask("hawk", "Hawk mask", 1500, 0).give("aim", .05, "crit", .02), mask("hollow", "Hollow mask", 0, 30).give("tough", .03),
 	item("gear", "kabuto", "Crescent helmet", 2000).give("tough", .03), rare("gear", "oni", "Oni mask", 25, 0, "hunter10").give("might", .03), rare("gear", "crow", "Crow mask", 0, 0, "nightmare").give("will", .15, "luck", .04),

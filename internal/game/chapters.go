@@ -127,12 +127,12 @@ var contractTiers = []struct {
 	Foes  []string
 }{
 	{1, []string{"bandit", "acolyte"}},
-	{4, []string{"kunoichi", "yuki", "varga"}},
-	{7, []string{"doku", "ikaru", "varga"}},
-	{10, []string{"onimaru", "kuro", "rina", "tetsuo"}},
-	{13, []string{"shun", "osen", "raizo", "rina"}},
-	{16, []string{"kiku", "nobu", "akane", "jubei"}},
-	{20, []string{"saya", "onen", "jubei", "kiku", "zenko"}},
+	{4, []string{"kunoichi", "yuki", "varga", "mameko", "kamaji"}},
+	{7, []string{"doku", "ikaru", "varga", "hotaru", "gonta", "shino"}},
+	{10, []string{"onimaru", "kuro", "rina", "tetsuo", "daigo", "banri"}},
+	{13, []string{"shun", "osen", "raizo", "rina", "oyuki", "ushio", "sumire"}},
+	{16, []string{"kiku", "nobu", "akane", "jubei", "genba", "lady_ito", "fubuki"}},
+	{20, []string{"saya", "onen", "jubei", "kiku", "zenko", "morimasa", "benkei", "nadeshiko", "reiga", "fuyuo"}},
 }
 
 var contractRules = []struct {

@@ -332,7 +332,7 @@ export function parsePart(buf) {
   }) };
 }
 export const quality = { lite: false, ultra: false }; // phones load the lighter copies
-const ONLY_FULL = /^((face_|props).*\.bin|(mark|iris)_.*)$/; // these have no lighter copy
+const ONLY_FULL = /^((face_|props|a_).*\.bin|(mark|iris)_.*)$/; // these have no lighter copy
 const get = (name, f) => { const k = (quality.lite && !ONLY_FULL.test(name) ? "lite/" : quality.ultra && /^(hair_|strands)/.test(name) ? "hd/" : "") + name; if (!cache.has(k)) cache.set(k, f(`parts/${k}`).catch(e => { cache.delete(k); throw e; })); return cache.get(k); };
 const texture = url => new THREE.TextureLoader().loadAsync(url).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
 export const picture = name => get(name + ".webp", texture);
@@ -680,7 +680,7 @@ export async function dress(rig, look, clone, mat) {
   for (let n = 0; n < CORDS.length; n++) { const b = bones["cord" + n] = new THREE.Bone(); inv["cord" + n] = new THREE.Matrix4(); b.name = "cord" + n; const g = geos.find(g => g.attributes.color && (cords(g), hook(g, CORD0 + n))); if (!g) { bones.hips.add(b); continue; } const k = hook(g, CORD0 + n); inv[b.name] = from(k.at); loose.push(swing(b, k, bones.hips, inv.hips, root, legs)); }
   const skeleton = new THREE.Skeleton(JOINTS.map(n => bones[n]), JOINTS.map(n => inv[n]));
   const skinMat = surfaceMaterial({ scale: 9, map: skin, share: mat }), hairMat = surfaceMaterial({ map: strands, strands: true, share: mat }); if (skin.userData?.own) skinMat.addEventListener("dispose", () => skin.dispose());
-  mat.userData.u.uTuck.value = { wanderer: .020, kimono: .046, crow: .046, courtier: .046, marshal: .046, haori: .020, ranger: .020 }[cutOf(L.outfit)] || 0;
+  mat.userData.u.uTuck.value = { wanderer: .020, kimono: .046, crow: .046, marshal: .046, haori: .020, ranger: .020 }[cutOf(L.outfit)] || 0;
   mat.userData.u.uAside.value = /_side$/.test(L.gear || "") ? 1 : 0; mat.userData.u.uHat.value.set(...(HAT[L.gear] || [9, 0])); dye(mat, L); sew(mat, L.outfit); const held = [], worn = [], meshes = [], zones = new Set(geos[1].userData.head.skin || ["head", "neck", "hand"]); let head = null;
   geos.forEach((g0, i) => {
     let g = g0;

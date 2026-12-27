@@ -483,6 +483,12 @@ func power(a, d *Fighter, t Technique, rank int) float64 {
 	if t.Finish > 0 {
 		v *= 1 + t.Finish*(1-float64(d.HP)/float64(d.MaxHP))
 	}
+	if t.Spite > 0 {
+		v *= 1 + t.Spite*(1-float64(a.HP)/float64(a.MaxHP))
+	}
+	if t.Prey != "" && d.Status[t.Prey] > 0 {
+		v *= 1 + preyBonus
+	}
 	switch natureEdge(t.Element, d.Stance) {
 	case 1:
 		v *= 1.2

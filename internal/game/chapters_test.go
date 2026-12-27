@@ -12,6 +12,9 @@ func TestChaptersHangTogether(t *testing.T) {
 		if !done[m.ReqMission] {
 			t.Errorf("%s asks for %s, which comes later", m.ID, m.ReqMission)
 		}
+		if m.Chapter > last {
+			level = 0 // a tale may run beside the one before
+		}
 		if m.Chapter < last || m.Chapter < 1 || m.Chapter > len(Chapters) || m.ReqLevel < level {
 			t.Errorf("%s is out of order: chapter %d, level %d", m.ID, m.Chapter, m.ReqLevel)
 		}

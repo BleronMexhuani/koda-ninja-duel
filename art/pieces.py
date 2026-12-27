@@ -79,12 +79,11 @@ def dancer(k):
 
 
 def courtier(k):
-    """Two layers of skirt under a broad sash."""
+    """A split overskirt on wide pleated trousers, under a broad sash."""
     m, t, b = k.m, k.t, k.b; k.skin.append("vee")
     boots(m, t, b, top=.22, col="C#e8e2d6", sole="D#5a3d2a", straps=())
-    k.sew(trousers(b, t, wide=.0, ease=.006, to=.74), "B:.3")
     D, F = k.sew(top(b, t, sleeve=.43, wide=.058, droop=.22, vee=1.27, grow=.06, hem=1.03), cuffed(.410, "A", "T"), lining="B:.7"); collar(m, t, D, F, col="B", vee=1.27, width=.040)
-    k.sew(skirt(b, t, length=.90, gaps=[(0, .05)], full=1.25, flare=.05, legs=.9, follow=True), lambda c: "T" if c[2] < .160 else "B", lining="B:.7", hang=1)
+    k.sew(hakama(b, t, width=.150), lambda c: "T" if c[2] < .150 else "B", lining="B:.5")
     k.sew(skirt(b, t, length=.46, gaps=[(0, .34)], full=1.3, flare=.055, lift=.010, follow=True), lambda c: "T" if c[2] < .600 else "A", lining="A:.5", hang=1)
     belt(m, t, [(.990, .002), (.992, .016), (1.03, .019), (1.09, .015), (1.110, .010), (1.112, 0)], ["T"] + ["Q"] * 3 + ["T"]); knot(m, t, PI, 1.055, "T", 1.4)
 

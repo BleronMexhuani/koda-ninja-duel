@@ -14,7 +14,7 @@ CUT = {
 LIGHT, COAT, ARMOUR = {"tunic", "scout", "brigand", "rogue", "shinobi", "wanderer"}, {"ranger", "marshal", "crow", "tabard", "haori"}, {"samurai", "vanguard", "regent"}
 WEAVE = {"seigaiha": .26, "asanoha": .20, "shippo": .15, "kikko": .17, "karakusa": .27, "kumo": .33, "lacing": .11, "plume": .18, "net": .10}
 # How much one step of a boon is; the tier says how many steps an outfit has
-STEP = {"tough": .015, "might": .013, "crit": .018, "dodge": .012, "heal": .05, "luck": .04, "aim": .04, "hp": .018, "leech": .015, "will": .09, "wash": .05, "start": 4, "speed": .008, "steel": .025, "edge": .05, "fire": .025, "wind": .025, "storm": .025, "earth": .025, "water": .025}
+STEP = {"tough": .011, "might": .010, "crit": .018, "dodge": .012, "heal": .05, "luck": .04, "aim": .04, "hp": .011, "leech": .015, "will": .09, "wash": .05, "start": 4, "speed": .008, "steel": .025, "edge": .05, "fire": .025, "wind": .025, "storm": .025, "earth": .025, "water": .025}
 STEPS = {1: 1.0, 2: 1.6, 3: 2.3, 4: 3.0}
 # id | name | cut | pieces | main cloth, second cloth, trim | weaves | hem | back | tier | price or t:tokens | level or goal | boons
 TABLE = """

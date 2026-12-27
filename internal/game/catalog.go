@@ -35,6 +35,8 @@ type Technique struct {
 	Disperse  bool     `json:"disperse,omitempty"` // tears off every good condition first
 	Rewind    int      `json:"rewind,omitempty"`   // turns taken off the caster's other cooldowns
 	Finish    float64  `json:"finish,omitempty"`   // how much harder it hits the less health the target has left
+	Spite     float64  `json:"spite,omitempty"`    // how much harder it hits the less health its owner has left
+	Prey      string   `json:"prey,omitempty"`     // a condition of the target that makes it hit much harder
 	Might     float64  `json:"might,omitempty"`    // share of damage and healing a form adds
 	Adapt     bool     `json:"adapt,omitempty"`    // takes the nature that beats what the target did last
 	Pass      bool     `json:"pass,omitempty"`     // hands every condition of the caster to the target

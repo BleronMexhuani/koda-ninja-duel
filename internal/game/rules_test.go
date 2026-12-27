@@ -120,13 +120,17 @@ func TestFormsAreFair(t *testing.T) {
 		if f.ID == "wide" || f.ID == "shared" { // these are for two against two
 			continue
 		}
-		rate := contest(t, 2500, func(e *DuelEntry) {
+		formed := func(e *DuelEntry) {
 			for i, m := range e.Moves {
 				if slices.Contains(FormsOf(m.ID), f.ID) {
 					e.Moves[i].Form = f.ID
 				}
 			}
-		}, func(*DuelEntry) {})
+		}
+		rate := contest(t, 2500, formed, func(*DuelEntry) {})
+		if rate < 42 || rate > 57 { // chance, or real? look longer
+			rate = contest(t, 15000, formed, func(*DuelEntry) {})
+		}
 		t.Logf("%-9s %d%%", f.ID, rate)
 		if rate < 42 || rate > 57 {
 			t.Errorf("a fighter with nothing but %s forms wins %d%% of duels", f.ID, rate)
@@ -145,7 +149,7 @@ func TestBoonsAreFair(t *testing.T) {
 		if it.Text == "" {
 			t.Errorf("%s does not say what it does", it.ID)
 		}
-		rate := contest(t, 2500, func(e *DuelEntry) {
+		wearing := func(e *DuelEntry) {
 			bare(e)
 			switch it.Kind {
 			case "iris":
@@ -157,12 +161,16 @@ func TestBoonsAreFair(t *testing.T) {
 			case "outfit":
 				e.Look.Outfit = it.Part
 			}
-		}, bare)
-		t.Logf("%-16s %d%%  %s", it.ID, rate, it.Text)
+		}
 		low, high := 47, 56
 		if it.Kind == "iris" {
 			low, high = 50, 61
 		}
+		rate := contest(t, 2500, wearing, bare)
+		if rate < low || rate > high { // chance, or real? look longer
+			rate = contest(t, 15000, wearing, bare)
+		}
+		t.Logf("%-16s %d%%  %s", it.ID, rate, it.Text)
 		if rate < low || rate > high {
 			t.Errorf("%s wins %d%% of duels", it.ID, rate)
 		}

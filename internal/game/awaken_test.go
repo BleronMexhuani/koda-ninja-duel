@@ -52,7 +52,7 @@ func TestAwakeningsAreFair(t *testing.T) {
 				e.Moves[1] = MoveSlot{ID: a.Of, Rank: 1, Awake: awake}
 			}
 		}
-		rate := contest(t, 1500, first(true), first(false))
+		rate := contest(t, 5000, first(true), first(false))
 		t.Logf("%-10s %d%%", a.Of, rate)
 		if rate < 48 || rate > 60 {
 			t.Errorf("an awakened %s wins %d%% of duels against the old one", a.Of, rate)

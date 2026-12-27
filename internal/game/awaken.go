@@ -41,7 +41,7 @@ var Awakenings = []*Awakening{
 		raise: func(t *Technique) { t.Lo, t.Hi, t.Hits, t.Effects = 17, 20, 2, []Effect{fx("wet", 3), fx("chill", 2)} }},
 	{Of: "crowstorm", Tokens: 45, ReqLevel: 8, name: "Midnight Crow Storm", Text: "The flock becomes one crow, as big as the night. Leaves fear behind.",
 		desc:  "At midnight they remember that they were always one bird.",
-		raise: func(t *Technique) { t.Lo, t.Hi, t.Hits, t.Effects = 5, 7, 6, []Effect{fx("blind", 2), fx("fear", 1, .5)} }},
+		raise: func(t *Technique) { t.Lo, t.Hi, t.Hits, t.Effects = 5, 7, 6, []Effect{fx("blind", 2), fx("fear", 1, .35)} }},
 	{Of: "moonslash", Tokens: 55, ReqLevel: 10, name: "Full Moon Cut", Text: "The moon itself is cut in two. Tears away whatever protects the target and heals you more.",
 		desc:  "One cut for them, and one for the moon behind them.",
 		raise: func(t *Technique) { t.Lo, t.Hi, t.Hits, t.Disperse, t.Leech = 24, 28, 2, true, .30 }},

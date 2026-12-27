@@ -1,6 +1,6 @@
 # Koda: Path of the Storm
 
-A turn-based 3D ninja dueling game with a Go backend, as an app for Windows and for the browser. Players fight each other live, 1 vs 1 or 2 vs 2, follow a story of 10 fights, climb an endless tower and hunt marked bosses. They buy 54 techniques, each with its own staging and its own effect on the opponent, and dress their ninja from 106 pieces, pets included. It runs on computers and phones, in five picture levels from Lowest to Ultra. Every battle is resolved on the server, so results and rewards can't be faked from the browser.
+A turn-based 3D ninja dueling game with a Go backend, as an app for Windows and for the browser. Players fight each other live, 1 vs 1 or 2 vs 2, follow a story of 46 fights in seven chapters, climb an endless tower and hunt marked bosses. They buy 54 techniques, each with its own staging and its own effect on the opponent, and dress their ninja from 106 pieces, pets included. It runs on computers and phones, in five picture levels from Lowest to Ultra. Every battle is resolved on the server, so results and rewards can't be faked from the browser.
 
 The people, clothes, hair, weapons, arena and landscapes are made in Blender by the Python scripts in `art/`. The browser renders them with three.js: skinned characters with separate fingers and facial expressions, cloth physics, a moving camera, and a staged performance for every technique.
 
@@ -246,7 +246,9 @@ The battle tests play 200 seeded fights per mission to check every battle finish
 ## Adding content
 
 - **A technique:** add it to `Techniques` in `internal/game/catalog.go` with its damage and effects, stage it in `MOVES` in `web/static/moves.js`, and add a still to `web/static/img/t/`.
+- **One of the newer techniques:** `internal/game/arts.go` holds the rules, `web/static/arts.js` the scene, built from the set pieces in `web/static/kit.js`.
 - **An opponent:** add it to `Enemies` with a look made of wardrobe parts, and to `Missions`.
+- **An outfit from existing cuts:** add a line to `art/robes.py` and run it. It writes `internal/game/robes.go` and `web/static/robes.js`. New cuts and add-ons go into `art/pieces.py`.
 - **A wardrobe piece:** build it in `art/wardrobe.py`, `art/outfits.py` or `art/hair.py`, and add it to `Wardrobe` in `internal/game/wardrobe.go`.
 - **An achievement:** append to `Goals` in `goals.go`.
 - **A schema change:** add `migrations/004_….sql`. It runs once on the next start.
@@ -264,6 +266,7 @@ blender -b --factory-startup -P art/animations.py -- web/static/models/anims.glb
 blender -b --factory-startup -P art/world.py -- web/static/parts          # arena and props
 blender -b --factory-startup -P art/spirits.py -- web/static/parts        # giants, relics, dragon, hawk, viper
 blender -b --factory-startup -P art/pets.py -- web/static/parts           # pets
+blender -b --factory-startup -P art/arsenal.py -- web/static/parts        # objects the newer techniques use
 blender -b --factory-startup -P art/sky.py -- web/static/img              # landscapes
 node scripts/lighter.mjs                                                  # light copies of faces, hair and arena for phones
 ```
