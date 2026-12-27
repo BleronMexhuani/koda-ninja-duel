@@ -68,8 +68,8 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 	}
 	s := &State{
 		MissionID: m.ID, Turn: 1, Phase: "player",
-		P: Fighter{Side: "p", Kind: "player", Name: h.Name, Look: h.Look, MaxHP: maxHP, HP: hp, Energy: 18 + int(boons["start"]), Power: 1, Moves: h.Moves, Paths: h.Paths, PetIn: PetEvery - 1, Member: h.Member, Boons: boons, Grade: h.Grade, Pouch: pouch(h.Pouch)},
-		E: Fighter{Side: "e", Kind: en.ID, Name: en.Name, Title: en.Title, Look: en.Look, MaxHP: en.MaxHP, HP: en.MaxHP, Energy: en.Energy, Power: en.Power, Swift: en.Swift, Moves: moves, PetIn: PetEvery},
+		P: Fighter{Side: "p", Kind: "player", Name: h.Name, Look: h.Look, MaxHP: maxHP, HP: hp, Energy: startEnergy + int(boons["start"]), Power: 1, Moves: h.Moves, Paths: h.Paths, PetIn: PetEvery - 1, Member: h.Member, Boons: boons, Grade: h.Grade, Pouch: pouch(h.Pouch)},
+		E: Fighter{Side: "e", Kind: en.ID, Name: en.Name, Title: en.Title, Look: en.Look, MaxHP: en.MaxHP, HP: en.MaxHP, Energy: min(100, en.Energy+foeStart), Power: en.Power, Swift: en.Swift, Moves: moves, PetIn: PetEvery},
 	}
 	b := Load(s, rng)
 	if m.Rule != "" { // what the place does to both of them

@@ -105,7 +105,7 @@ func init() {
 			Desc: "Brace until your next turn. Conditions slide off, and melee attackers take 4 damage a hit."},
 		{ID: "mirage", Name: "Mirage Rush", School: "body", Element: "steel", Cost: 50, Attack: true, Lo: 7, Hi: 8, Hits: 5, Interrupt: true, Effects: []Effect{fx("blind", 1, .5)}, Shop: true, Price: 1500, ReqLevel: 4,
 			Desc: "Split into afterimages and cut the target from five sides. Its eyes can't keep up."},
-		{ID: "blades", Name: "Thousand Blades", School: "body", Element: "steel", Cost: 55, Attack: true, Lo: 6, Hi: 7, Hits: 6, Pierce: "half", Effects: []Effect{fx("bleed", 3)}, Shop: true, Price: 1600, ReqLevel: 4,
+		{ID: "blades", Name: "Thousand Blades", School: "body", Element: "steel", Cost: 60, Cooldown: 2, Attack: true, Lo: 6, Hi: 7, Hits: 6, Pierce: "half", Effects: []Effect{fx("bleed", 3)}, Shop: true, Price: 1600, ReqLevel: 4,
 			Desc: "A halo of swords opens behind you and flies. The wounds keep bleeding."},
 		{ID: "moonslash", Name: "Moonlit Cut", School: "body", Element: "spirit", Cost: 85, Cooldown: 3, Attack: true, Lo: 44, Hi: 50, Hits: 1, Pierce: "full", Leech: .25, Effects: []Effect{fx("expose", 2)}, Shop: true, Price: 3400, ReqLevel: 7,
 			Desc: "One step, one cut, under a full moon. The opening it leaves is as dangerous as the wound."},
@@ -289,7 +289,7 @@ func init() {
 		{ID: "redmoon", Name: "Thousand Nights", School: "illusion", Element: "illusion", Cost: 95, Cooldown: 5, Attack: true, Lo: 9, Hi: 11, Hits: 4, Pierce: "full", Sure: true, Effects: []Effect{fx("fear", 2), fx("weak", 2), fx("sleep", 1)}, Shop: true, Price: 20000, Gems: 450, ReqLevel: 9, ReqGoal: "crowhunter",
 			Desc: "Under the red moon a second lasts a thousand nights. They live through every one of them."},
 
-		{ID: Focus, Name: "Charge", School: "support", Element: "spirit", Gain: 20, Desc: "Steady your breath and gather energy. Always available."},
+		{ID: Focus, Name: "Charge", School: "support", Element: "spirit", Gain: 45, Desc: "Gather your energy in one deep breath. Enough for most techniques. Always available."},
 		{ID: Wait, Name: "Wait", School: "support", Element: "spirit", Desc: "Do nothing and stay on your toes: your next turn comes a third sooner."},
 
 		// ---- only used by opponents ----

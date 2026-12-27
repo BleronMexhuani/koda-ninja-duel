@@ -274,7 +274,7 @@ func TestEyesDoWhatTheySay(t *testing.T) {
 	p.Boons = Boons{"energy": 3, "start": 5}
 	p.Energy = 10
 	b.begin(p)
-	if p.Energy != 25 {
+	if p.Energy != 10+turnEnergy+3 {
 		t.Errorf("energy after a turn: %d", p.Energy)
 	}
 	e.Boons = Boons{"will": 1}

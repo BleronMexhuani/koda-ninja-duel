@@ -52,6 +52,7 @@ type Hit struct {
 	Amount      int      `json:"amount"`
 	Crit        bool     `json:"crit,omitempty"`
 	Guarded     bool     `json:"guarded,omitempty"`
+	Held        int      `json:"held,omitempty"` // damage a guard kept away
 	Miss        string   `json:"miss,omitempty"` // "smoke", "veil", "blind", "dodge" or "down"
 	Edge        int      `json:"edge,omitempty"` // 1 stronger nature, -1 weaker
 	Combo       string   `json:"combo,omitempty"`
@@ -246,7 +247,10 @@ func (c *core) begin(f *Fighter) {
 			}
 		}
 	}
-	gain := 12 + int(f.Paths["water"]/5+.001) + int(f.Boons["energy"])
+	gain := turnEnergy + int(f.Paths["water"]/5+.001) + int(f.Boons["energy"])
+	if f.Kind != "player" { // who waits for you in a mission has more health and strength instead
+		gain -= turnEnergy - foeEnergy
+	}
 	if f.Status["haste"] > 0 {
 		gain += 10
 	}
@@ -696,6 +700,7 @@ func (c *core) strikeAt(a, d *Fighter, mates []*Fighter, t Technique, rank int) 
 		}
 		if d.Status["guard"] > 0 && t.Pierce != "full" {
 			h.Guarded = true
+			whole := v
 			switch {
 			case t.Pierce == "half":
 				v *= .6
@@ -704,6 +709,7 @@ func (c *core) strikeAt(a, d *Fighter, mates []*Fighter, t Technique, rank int) 
 			default:
 				v *= .3
 			}
+			h.Held = int(math.Round(whole - v))
 		}
 		if d.Status["warlord"] > 0 {
 			v *= .7

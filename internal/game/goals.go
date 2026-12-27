@@ -328,7 +328,7 @@ func HuntFor(enemy string) (Mission, bool) {
 		e := Enemies[enemy]
 		if h.Twist == "regen" { // he already heals himself and brings an owl that heals him too
 			e.MaxHP = e.MaxHP * 8 / 10
-		} else {
+		} else if h.Twist != "veil" { // the first blows miss a veiled one anyway
 			e.MaxHP = e.MaxHP * 11 / 10
 		}
 		e.Title = "Marked: " + e.Title

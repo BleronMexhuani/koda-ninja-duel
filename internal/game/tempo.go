@@ -13,8 +13,15 @@ const (
 	waitKeeps = 350.0 // what is left in the gauge of somebody who only waits
 )
 
-// headStart is the energy of those who don't begin a duel.
-const headStart = 28
+// Energy flows so that one breath is enough for the next technique: a fight
+// starts half full, and nobody has to charge three times in a row.
+const (
+	startEnergy = 50
+	turnEnergy  = 16 // what comes back at the start of every turn
+	foeEnergy   = 13 // the same for the opponents in missions
+	foeStart    = 18 // and what they begin with on top of their own
+	headStart   = 36 // on top, for those who don't begin a duel
+)
 
 // Wait is the turn nobody uses: no energy, but the next turn comes sooner.
 const Wait = "wait"

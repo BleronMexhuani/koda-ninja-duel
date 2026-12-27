@@ -35,7 +35,7 @@ The server creates its tables on startup.
 
 ## How the game works
 
-**Turns.** Every technique costs or gives energy, and strong ones rest for a few turns. Both sides gain 12 energy at the start of their turn. Attacks crit 10% of the time for 1.5×. Focus (+20 energy) is always available and needs no slot. You take up to 8 techniques into a fight.
+**Turns.** Every technique costs or gives energy, and strong ones rest for a few turns. A fight starts half full, and both sides gain 16 energy at the start of their turn. Attacks crit 10% of the time for 1.5×. Charge (+45 energy, enough for most techniques) is always available and needs no slot. You take up to 8 techniques into a fight.
 
 **Nature.** Fire beats wind, wind beats storm, storm beats earth, earth beats water, water beats fire. A fighter takes on the nature of the last technique they used.
 
@@ -43,7 +43,7 @@ The server creates its tables on startup.
 
 **Conditions.** 34 of them, from Burn and Black Flame to Sleep, Fear and Crow Veil. The game explains each one when you point at it or tap it.
 
-**Duels.** Pick 1 vs 1 or 2 vs 2 for a ranked match, or open a private room and share its five-letter code. The host can fill free seats with bots. Everyone has 160 health whatever their level, and each turn lasts 30 seconds. A bot takes over for anyone who misses two turns in a row.
+**Duels.** Pick 1 vs 1 or 2 vs 2 for a ranked match, or open a private room and share its five-letter code. The host can fill free seats with bots. Everyone has 175 health whatever their level, and each turn lasts 30 seconds. A bot takes over for anyone who misses two turns in a row.
 
 | Duel | Win | Loss | Rating |
 |---|---|---|---|
@@ -84,7 +84,7 @@ The server creates its tables on startup.
 | Strike | steel | +10 | starter | 2 × 5–7 damage |
 | Viper Kiss | void | 30 | 550 ryo | 3 × 5–6 damage, Poison 4 |
 | Mirage Rush | steel | 50 | 1500 ryo | 5 × 7–8 damage, Blind (50%), breaks storms |
-| Thousand Blades | steel | 55 | 1600 ryo | 6 × 6–7 damage, Bleed 3, slips past guard |
+| Thousand Blades | steel | 60 | 1600 ryo | 6 × 6–7 damage, Bleed 3, slips past guard |
 | Moonlit Cut | spirit | 85 | 3400 ryo | 44–50 damage, Exposed 2, heals from damage, ignores guard |
 
 **Nature**

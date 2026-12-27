@@ -22,7 +22,7 @@ type Duel struct {
 }
 
 // DuelHP is every fighter's health in a duel before earth training, so levels don't decide fights.
-const DuelHP = 160
+const DuelHP = 175
 
 // DuelEntry is one participant.
 type DuelEntry struct {
@@ -75,7 +75,7 @@ func NewDuel(mode string, entries []DuelEntry, rng *rand.Rand) (*Duel, []Event, 
 	}
 	first := line(d.Fighters)
 	for i, f := range d.Fighters {
-		f.Energy = 18 + int(f.Boons["start"])
+		f.Energy = startEnergy + int(f.Boons["start"])
 		if i != first { // not to go first is worth a head start
 			f.Energy += headStart
 		}

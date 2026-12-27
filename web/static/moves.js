@@ -23,6 +23,16 @@ function fly(S, from, to, d, { obj, arc = 0, side = 0, trail, ease = u => u, spi
 }
 const gather = (S, at, c, d, r = 1.1, n = 3) => S.fx.item({ dur: d, step: () => { const p = at(); for (let i = 0; i < n; i++) { const o = v3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize().multiplyScalar(r * rnd(.6, 1)); S.fx.emit({ kind: 1, x: p.x + o.x, y: p.y + o.y, z: p.z + o.z, vx: -o.x * 3.6, vy: -o.y * 3.6, vz: -o.z * 3.6, life: .26, size: .10, c: pick(c), gain: 1.7 }); } S.fx.emit({ x: p.x, y: p.y, z: p.z, life: .1, size: .34, size1: .1, c: c[0], alpha: .28 }); } });
 const aura = (S, f, c, d, n = 3) => S.fx.item({ dur: d, step: () => { for (let i = 0; i < n; i++) { const a = rnd(0, TAU), r = rnd(.55, .95); S.fx.emit({ x: f.pos.x + Math.cos(a) * r, y: rnd(0, .3), z: f.pos.z + Math.sin(a) * r - .15, vy: rnd(1.6, 4), life: rnd(.3, .6), size: rnd(.10, .26), c: pick(c), gain: 1.2, alpha: .7 }); } } });
+// What a nature looks like while somebody draws strength from it
+const BREATH = { fire: "#ff9a3c", wind: "#9ff5e0", storm: "#9fc0ff", water: "#6fd4ff", earth: "#e8b46a" }, DEEP = { fire: "#ff3a08", wind: "#1fae9a", storm: "#5a4bff", water: "#1a6bff", earth: "#a05a1c" };
+function stir(S, a, el, k) {
+  const q = rnd(0, TAU), r = rnd(.55, 1.0), p = v3(a.pos.x + Math.cos(q) * r, .06, a.pos.z + Math.sin(q) * r), fx = S.fx;
+  if (el === "fire") { p.z = a.pos.z - .15 - .55 * Math.abs(Math.sin(q)); fx.fire(p, 1 + Math.round(3 * k), { r: .25, s: .35 + .35 * k, up: 2 + 2 * k, life: .5 }); }
+  else if (el === "storm") { const h = p.clone().setY(rnd(.6, 1.9) * k + .2); fx.bolt(p, h.lerp(a.chest(), .35), { c: "#9fc0ff", w: .02 + .02 * k, d: .12, amp: .14, branches: 1, seg: 4 }); }
+  else if (el === "water") for (let i = 0; i < 4; i++) fx.emit({ x: p.x + rnd(-.2, .2), y: .05, z: p.z + rnd(-.2, .2), vy: rnd(1.2, 2.8) * (.5 + k), swirl: 3, cx: a.pos.x, cz: a.pos.z, life: rnd(.5, .9), size: rnd(.05, .11), size1: .04, c: pick(["#6fd4ff", "#e4fbff"]), gain: 1.4 });
+  else if (el === "wind") for (let i = 0; i < 2; i++) fx.emit({ kind: 3, x: p.x, y: rnd(.1, .8), z: p.z, vy: rnd(1, 2.4), swirl: 6, cx: a.pos.x, cz: a.pos.z, life: rnd(.7, 1.1), size: rnd(.07, .13), size1: .06, spin: 7, gain: 1, c: pick(["#8fd8a8", "#d8f5e8", "#e0a04a"]) });
+  else { const n = el === "earth" ? 4 : 1; for (let i = 0; i < n; i++) fx.emit({ kind: 4, solid: el === "earth", x: p.x + rnd(-.2, .2), y: .05, z: p.z + rnd(-.2, .2), vy: rnd(.7, 2) * (.6 + .6 * k), life: rnd(.7, 1), size: el === "earth" ? rnd(.12, .30) : rnd(.05, .10), size1: el === "earth" ? .12 : .05, spin: rnd(-6, 6), gain: 1, c: pick(el === "earth" ? ["#8c6a48", "#6b4e34", "#c29a68"] : ["#8c8592", "#6b6673"]) }); }
+}
 
 // Seal, sigil and title card shared by every cast technique
 // Openings differ from technique to technique: which side the camera takes, how low and how near
@@ -166,14 +176,23 @@ export const MOVES = {
   },
 
   /* ---------- wards and breath ---------- */
-  async guard(S, m) { const { a } = m; m.buff(); a.status.guard ||= 1; a.play(a.monk ? "m_guard" : "guard", { loop: true }); S.sfx("block"); S.fx.ring(a.chest(), a.look.glow, 1.9, .45); S.fx.sigil(a.pos, a.look.glow, 1.1, .8); S.fx.light(a.chest(), a.look.glow, 20, .5); await S.wait(.35); if (a.wardHit) a.wardHit.value = 1; await S.wait(.35); },
+  // The feet find their place first, then the ward climbs out of the ground around the body
+  async guard(S, m) {
+    const { a } = m, c = a.look.glow; a.play(a.monk ? "m_guard" : "guard", { loop: true, fade: .16 }); S.sfx("whoosh", .35); await S.wait(.16); for (const n of ["footL", "footR"]) { const p = a.bone(n); S.fx.puff(v3(p.x, .06, p.z), 5, ["#a59c92", "#cfc6ba"], .5); }
+    S.fx.sigil(a.pos, c, 1.15, 1.0); S.fx.ring(ground(a), c, 1.35, .4, { flat: true, w: .08 }); m.fill(.6); m.buff(); a.status.guard ||= 1;
+    S.fx.item({ dur: .42, step: (it, dt, u) => { for (let i = 0; i < 5; i++) { const q = rnd(0, TAU), y = u * 2.05 * a.scale, r = 1.12 * a.scale * Math.sqrt(Math.max(.04, 1 - Math.pow(u * 2 - 1, 2))); S.fx.emit({ kind: i % 2, x: a.pos.x + Math.cos(q) * r, y, z: a.pos.z + Math.sin(q) * r, vy: rnd(.4, 1.6), life: rnd(.18, .4), size: rnd(.04, .10), c: i % 2 ? "#ffffff" : c, gain: 1.8 }); } } });
+    await S.wait(.42); S.sfx("block"); if (a.wardHit) { a.wardAt.value.set(0, 1, 0); a.wardHit.value = 1.1; } S.fx.light(a.chest().add(v3(0, .2, .9)), c, 12, .4); await S.wait(.38);
+  },
   async barrier(S, m) { return MOVES.guard(S, m); },
-  // Inner strength bursts out around the body and lifts dust and pebbles
+  // Energy is drawn in from all around, faster and faster, until it breaks out. It looks like the nature the fighter is in.
   async focus(S, m) {
-    const { a } = m, c = a.look.glow, tint = "#" + col(c).clone().multiplyScalar(.42).lerp(new THREE.Color("#2f7bff"), .35).getHexString(); S.closeup(a, { cut: false, dist: 2.9, h: .7 }); a.play(a.monk ? "m_raise" : "seal", { loop: true }); S.sfx("charge"); gather(S, () => a.chest(), [c, "#ffffff"], .4, 1.5); await S.wait(.42); a.shout = .7; S.sfx("boom", .5); S.shake(.07); S.lines(a.chest(), .5); S.fx.shock(ground(a), c, 2.6); S.fx.light(a.chest().add(v3(0, 0, .9)), c, 16, .7);
-S.G.dimT = .55; for (let i = 0; i < (S.fx.low ? 4 : 8); i++) { const q0 = i / 8 * TAU, H = 2.0 + .5 * (i % 3), cv = new THREE.CatmullRomCurve3(Array.from({ length: 14 }, (_, k) => { const t = k / 13, q = q0 + t * (3.2 + i % 2), r = .92 - .46 * smooth(t) + .05 * Math.sin(t * 8 + i); return v3(a.pos.x + Math.cos(q) * r, .03 + H * Math.pow(t, 1.25), a.pos.z + Math.sin(q) * r); })); stroke(S, cv, { w: .040 + .030 * (i % 3), d: .95, len: .60, c: tint, hi: i % 2 ? c : "#ffffff", water: 1, add: true, taper: 1, delay: i * .025, ease: u => smooth(u) }); }
-    S.fx.item({ dur: .85, step: (it, dt, u) => { for (let i = 0; i < 4; i++) { const q = rnd(0, TAU), r = rnd(.36, .66); S.fx.emit({ kind: 1, x: a.pos.x + Math.cos(q) * r, y: rnd(0, 1), z: a.pos.z + Math.sin(q) * r, vy: rnd(3, 7), life: rnd(.2, .4), size: rnd(.06, .12), alpha: .6 * (1 - u * u), gain: 1.5, c: i % 2 ? c : tint }); } if (Math.random() < .6) { const q = rnd(0, TAU), r = rnd(.6, 1.3); S.fx.emit({ kind: 4, x: a.pos.x + Math.cos(q) * r, y: .05, z: a.pos.z + Math.sin(q) * r, vy: rnd(.7, 2), life: .8, size: rnd(.05, .11), size1: .05, spin: rnd(-6, 6), gain: 1, c: pick(["#8c8592", "#6b6673"]) }); } } });
-    a.floated = S.floater(a, "Focus", "note blue"); await S.wait(.85); a.shout = 0;
+    const { a } = m, el = a.stance, c = BREATH[el] || a.look.glow, tint = "#" + col(c).clone().multiplyScalar(.42).lerp(new THREE.Color(BREATH[el] ? DEEP[el] : "#2f7bff"), .35).getHexString(), low = S.fx.low ? .5 : 1;
+    S.closeup(a, { cut: false, dist: 2.9, h: .7 }); a.play(a.monk ? "m_raise" : "seal", { loop: true, fade: .18 }); S.sfx("charge"); S.G.dimT = .30; S.fx.sigil(a.pos, c, 1.25, 1.7); m.fill(1.15, .15);
+    S.fx.item({ dur: .72, step: (it, dt, u) => { const p = a.chest(); for (let i = 0; i < (2 + 9 * u) * low; i++) { const q = rnd(0, TAU), r = rnd(1.0, 1.9), y = rnd(-.9, 1.1), life = .42 - .20 * u; S.fx.emit({ kind: i % 3 ? 1 : 0, x: p.x + Math.cos(q) * r, y: Math.max(.05, p.y + y), z: p.z + Math.sin(q) * r, vx: -Math.cos(q) * r / life * .9, vy: -y / life * .9, vz: -Math.sin(q) * r / life * .9, life, size: rnd(.05, .12), c: i % 2 ? c : "#ffffff", gain: 1.3 + .8 * u }); } S.fx.emit({ x: p.x, y: p.y, z: p.z, life: .10, size: .15 + .55 * u, size1: .1, c, alpha: .14 + .22 * u }); S.fx.light(p.add(v3(0, .1, .9)), c, 2 + 12 * u * u, .09); if (it.t > (it.n || 0)) { it.n = it.t + .16; stir(S, a, el, .35 + .65 * u); } } });
+    await S.wait(.70); a.shout = .7; S.sfx("boom", .5); S.shake(.07); S.G.dimT = .55; S.lines(a.chest(), .5); S.fx.shock(ground(a), c, 2.6); S.fx.light(a.chest().add(v3(0, 0, .9)), c, 18, .7); S.fx.backlight(v3(a.pos.x, 1.2, a.pos.z), c, { size: 5, d: 1.0, gain: .5 });
+    for (let i = 0; i < (S.fx.low ? 4 : 8); i++) { const q0 = i / 8 * TAU, H = 2.0 + .5 * (i % 3), cv = new THREE.CatmullRomCurve3(Array.from({ length: 14 }, (_, k) => { const t = k / 13, q = q0 + t * (3.2 + i % 2), r = .92 - .46 * smooth(t) + .05 * Math.sin(t * 8 + i); return v3(a.pos.x + Math.cos(q) * r, .03 + H * Math.pow(t, 1.25), a.pos.z + Math.sin(q) * r); })); stroke(S, cv, { w: .040 + .030 * (i % 3), d: .95, len: .60, c: tint, hi: i % 2 ? c : "#ffffff", water: 1, add: true, taper: 1, delay: i * .025, ease: u => smooth(u) }); }
+    S.fx.item({ dur: .85, step: (it, dt, u) => { for (let i = 0; i < 4; i++) { const q = rnd(0, TAU), r = rnd(.36, .66); S.fx.emit({ kind: 1, x: a.pos.x + Math.cos(q) * r, y: rnd(0, 1), z: a.pos.z + Math.sin(q) * r, vy: rnd(3, 7), life: rnd(.2, .4), size: rnd(.06, .12), alpha: .6 * (1 - u * u), gain: 1.5, c: i % 2 ? c : tint }); } if (it.t > (it.n || 0)) { it.n = it.t + .09; stir(S, a, el, 1 - .6 * u); } } });
+    await S.wait(.72); S.G.dimT = 0; await S.wait(.18); a.shout = 0; a.idle(.25);
   },
   // Waiting: light on the feet, a breath, a small step
   async wait(S, m) { const { a } = m; a.play("step", { fade: .15 }); S.sfx("whoosh", .4); for (const n of ["footL", "footR"]) { const p = a.bone(n); S.fx.puff(v3(p.x, .06, p.z), 5, ["#a59c92", "#cfc6ba"], .5); } S.floater(a, "Waits", "note blue"); await S.wait(.6); a.idle(.25); },
@@ -187,9 +206,15 @@ S.G.dimT = .55; for (let i = 0; i < (S.fx.low ? 4 : 8); i++) { const q0 = i / 8 
     await S.wait(.45); S.fx.ring(ground(a), c[0], 1.9, .5, { flat: true, w: .08 }); a.shout = 0; await S.wait(.45); a.idle(.3);
   },
   async meditate(S, m) {
-    const { a } = m, c = ["#9ff0b8", "#ffe7a8"]; S.closeup(a, { cut: false, dist: 3.7, h: .72 }); S.cam.lookT.y = .92; S.cam.k = 1.6; a.play("meditate", { loop: true, fade: .3 }); S.sfx("heal"); S.G.dimT = .35; S.fx.sigil(a.pos, c[0], 1.6, 2.3); S.fx.shade(a.pos, 1.5, 2.2, { c: "#12331f", a: .55, wob: .16 });
-    S.fx.item({ dur: 1.75, step: (it, dt) => { for (let s = 0; s < 4; s++) { const t = it.t - dt * s / 4; for (let k = 0; k < 2; k++) { const q = t * 5.4 + k * Math.PI, r = .98 - .30 * smooth(t / 1.7); S.fx.emit({ x: a.pos.x + Math.cos(q) * r, y: .10 + t * .78, z: a.pos.z + Math.sin(q) * r, life: .42, size: .17, size1: .03, c: c[k], gain: 1.5 }); } } if (Math.random() < .5) { const q = rnd(0, TAU), r = rnd(.5, 1.3); S.fx.emit({ kind: Math.random() < .5 ? 3 : 0, x: a.pos.x + Math.cos(q) * r, y: .05, z: a.pos.z + Math.sin(q) * r, vy: rnd(.4, 1.1), life: 1.3, size: rnd(.04, .09), size1: .03, spin: 3, gain: 1.4, c: pick(c) }); } } });
-    await S.wait(1.15); m.heal(); m.buff(); S.fx.burst(a.chest(), "spirit", .8); S.fx.ring(ground(a), c[0], 2.4, .6, { flat: true, w: .08 }); S.fx.light(a.chest().add(v3(0, .2, .9)), c[1], 12, .6); await S.wait(.85); a.idle(.3);
+    const { a } = m, c = ["#9ff0b8", "#ffe7a8"], T = 2.1; S.closeup(a, { cut: false, dist: 3.7, h: .72 }); S.cam.lookT.y = .92; S.cam.k = 1.3; a.play("meditate", { loop: true, fade: .35 }); S.sfx("heal", .5); S.G.dimT = .38; S.fx.sigil(a.pos, c[0], 1.6, T + .5); S.fx.shade(a.pos, 1.5, T + .4, { c: "#12331f", a: .55, wob: .16 }); m.fill(T - .5, .35);
+    // it starts with a few motes that drift in, and ends as a quiet column of light
+    S.fx.item({ dur: T, step: (it, dt, u) => {
+      const k = smooth(u); for (let s = 0; s < 4; s++) { const t = it.t - dt * s / 4; for (let n = 0; n < 2; n++) { const q = t * (3.2 + 1.5 * u) + n * Math.PI, r = 1.05 - .45 * k; S.fx.emit({ x: a.pos.x + Math.cos(q) * r, y: .10 + t * .66, z: a.pos.z + Math.sin(q) * r, life: .42, size: .06 + .12 * k, size1: .02, c: c[n], gain: .7 + .9 * k }); } }
+      if (Math.random() < (.25 + .75 * k) * (S.fx.low ? .5 : 1)) for (let i = 0; i < 2; i++) { const q = rnd(0, TAU), r = rnd(1.2, 2.1), y = rnd(.2, 1.9), life = rnd(.8, 1.1); S.fx.emit({ x: a.pos.x + Math.cos(q) * r, y, z: a.pos.z + Math.sin(q) * r, vx: -Math.cos(q) * r / life, vy: (.75 - y) / life, vz: -Math.sin(q) * r / life, life, size: rnd(.04, .08), size1: .03, c: pick(c), gain: 1.5 }); }
+      if (Math.random() < k * .9) { const q = rnd(0, TAU), r = rnd(.35, .75); S.fx.emit({ kind: 1, x: a.pos.x + Math.cos(q) * r, y: rnd(0, .3), z: a.pos.z + Math.sin(q) * r, vy: rnd(1.2, 2.6), life: rnd(.4, .7), size: rnd(.05, .09), alpha: .7, c: c[0], gain: 1.4 }); }
+      S.fx.emit({ x: a.pos.x, y: .78, z: a.pos.z - .15, life: .12, size: .5 + .9 * k, size1: .5, alpha: .05 + .13 * k, c: c[0] }); S.fx.light(a.chest().add(v3(0, .2, .9)), pick(c), 1 + 7 * k, .09);
+    } });
+    await S.wait(T - .55); S.sfx("heal"); m.heal(); m.buff(); S.fx.burst(a.chest(), "spirit", .7); S.fx.ring(ground(a), c[0], 2.4, .8, { flat: true, w: .08 }); await S.wait(.55); S.G.dimT = 0; await S.wait(.25); a.idle(.4); await S.wait(.15);
   },
   async mend(S, m) { const { a } = m, c = [a.look.glow, "#9ff0d0"]; await cast(S, m, c, { clip: "m_cast" }); aura(S, a, c, .8, 4); m.heals.forEach(S.applyHeal); S.sfx("heal"); S.fx.burst(a.chest(), "spirit", .9); await S.wait(.6); },
   async springrain(S, m) {
@@ -265,11 +290,21 @@ S.G.dimT = .55; for (let i = 0; i < (S.fx.low ? 4 : 8); i++) { const q0 = i / 8 
   },
 
   /* ---------- wind ---------- */
+  // Low, gone, and already cutting: a rush that leaves pale copies behind, and a blade of air that goes on where the feet stop
   async windblade(S, m) {
-    const { a, d } = m; S.over(a, d, { k: 4 }); gather(S, () => a.hand(), ["#c9fff6", "#8fe3dc"], .35, .9); await S.wait(.18); const an = a.play("slash", { fade: .06 }); await S.wait(.30); S.sfx("whoosh");
-    const g = new THREE.Group(); for (const [r, w, c, k] of [[.95, .30, "#5fd8cc", .8], [.95, .12, "#d8fff8", 2.4], [.80, .04, "#ffffff", 2.6]]) { const x = new THREE.Mesh(new THREE.RingGeometry(r - w, r, 40, 1, -1.15, 2.3), S.fx.basic(c, { gain: k })); g.add(x); } g.scale.setScalar(m.k); g.rotation.set(.25, a.dir > 0 ? 0 : Math.PI, .35);
-    await fly(S, a.chest().add(v3(a.dir * .4, 0, 0)), d.chest(), .34, { obj: g, trail: p => { for (let i = 0; i < 5; i++) S.fx.emit({ kind: 1, x: p.x - a.dir * rnd(0, .4), y: p.y + rnd(-.9, .9), z: p.z + rnd(-.3, .3), vx: -a.dir * rnd(2, 6), life: .3, size: .12, c: "#d8fff8", gain: 2 }); S.fx.emit({ kind: 2, x: p.x, y: .15, z: p.z, vx: a.dir, vy: .4, life: .6, size: .3, size1: .9, alpha: .28, gain: 1, c: "#b8b2aa" }); } });
-    S.fx.cut(v3(a.pos.x + a.dir, .04, a.pos.z + .2), v3(d.pos.x + a.dir * 1.2, .04, d.pos.z + .1), "#c9fff6", { w: .07, d: .7 }); for (const sd of [.5, -.55]) S.fx.arc(d.chest().add(v3(-a.dir * .5, 0, .15)), v3(a.dir, 0, 0), "#8fe3dc", { r: 1.25 * m.k, w: .28, spin: sd, d: .3, gain: 1.2, back: sd < 0 }); S.fx.spray(d.chest(), 14, { kind: 3, c: ["#c2452a", "#d98a34"], s0: 2, s1: 6, size: .1, life: 1, grav: 1, spin: 8, gain: 1 }); S.fx.burst(d.chest(), "wind", 1.1 * m.k); m.hit({ flash: "#c9fff6" }); await an; await S.wait(.25);
+    const { a, d } = m, c = ["#c9fff6", "#8fe3dc", "#ffffff"], way = v3(d.pos.x - a.pos.x, 0, d.pos.z - a.pos.z), L = way.length(); way.normalize(); S.over(a, d, { k: 4 }); if (!a.monk) a.play("brace", { loop: true, fade: .12 }); gather(S, () => a.hand(), c, .34, 1.2, 5); S.sfx("breath", .5);
+    S.fx.item({ dur: .34, step: () => { const q = rnd(0, TAU); S.fx.emit({ kind: 2, x: a.pos.x + Math.cos(q), y: .1, z: a.pos.z + Math.sin(q), swirl: 7, cx: a.pos.x, cz: a.pos.z, vy: .5, life: .5, size: .22, size1: .7, alpha: .3, gain: 1, c: "#b8b2aa" }); } }); await S.wait(.32);
+    // the rush
+    const from = a.pos.clone(), stop = from.clone().addScaledVector(way, Math.max(.6, L * .46)), T = .20; S.sfx("dash"); S.shake(.05); S.fx.puff(v3(from.x, .1, from.z), 9, ["#a59c92", "#d8d2c8"], .8); S.fx.ring(a.chest(), c[0], 1.5, .3, { w: .06 });
+    if (!S.fx.low) for (let i = 0; i < 3; i++) { const g = a.ghost(c[1]), o = g.mat.opacity; g.g.position.lerpVectors(from, stop, i * .27); g.g.rotation.y = Math.atan2(way.x, way.z); g.play("run", true); g.mixer.update(.12 * i + .1); g.g.visible = false; S.fx.item({ m: g.g, dur: .50 + i * .07, keep: true, step: it => { const t = it.t - i * T * .27; g.g.visible = t > 0; g.mat.opacity = o * .8 * clamp(1 - t / .42, 0, 1); }, done: () => g.mat.dispose() }); }
+    for (const y of [.35, .8, 1.25, 1.6]) S.fx.cut(from.clone().setY(y).add(v3(0, 0, rnd(-.3, .3))), stop.clone().setY(y + rnd(-.1, .1)), pick(c), { w: rnd(.02, .05), d: rnd(.3, .5) });
+    a.play("run", { loop: true, fade: .13, rate: 1.5 }); await a.move(stop, T, u => u * u * (3 - 2 * u)); const an = a.play("slash", { from: .10, fade: .11, rate: 1.25 }); S.on(d, { k: 6, dist: 4.4 }); await S.wait(.18); S.sfx("whoosh"); S.fx.arc(a.chest().addScaledVector(way, .35), way, c[0], { r: 1.35, w: .30, spin: .5, d: .26, gain: 1.7 });
+    // the blade
+    const g = new THREE.Group(); for (const [r, w, k, q] of [[.95, .30, "#5fd8cc", .8], [.95, .12, "#d8fff8", 2.4], [.80, .04, "#ffffff", 2.6]]) { const x = new THREE.Mesh(new THREE.RingGeometry(r - w, r, 40, 1, -1.15, 2.3), S.fx.basic(k, { gain: q })); g.add(x); } g.scale.setScalar(m.k * 1.1); g.rotation.set(.25, a.dir > 0 ? 0 : Math.PI, .5);
+    await fly(S, a.chest().addScaledVector(way, .4), d.chest(), .20, { obj: g, spin: (o, dt) => { o.rotation.z -= dt * 3.2; }, trail: p => { for (let i = 0; i < 7; i++) S.fx.emit({ kind: 1, x: p.x - way.x * rnd(0, .5), y: p.y + rnd(-.9, .9), z: p.z + rnd(-.3, .3), vx: -way.x * rnd(2, 7), vz: -way.z * 3, life: .34, size: .12, c: "#d8fff8", gain: 2 }); S.fx.emit({ kind: 2, x: p.x, y: .15, z: p.z, vx: way.x, vy: .5, life: .7, size: .3, size1: 1.0, alpha: .32, gain: 1, c: "#b8b2aa" }); } });
+    // it goes through, and only then does the body notice: it is spun around, not thrown back
+    S.fx.cut(d.chest().add(v3(-way.x * 1.5, .75, .15)), d.chest().add(v3(way.x * 1.5, -.55, .15)), "#ffffff", { w: .10 * m.k, d: .32 }); S.fx.cut(v3(stop.x + way.x, .04, stop.z + .1), v3(d.pos.x + way.x * 1.4, .04, d.pos.z + way.z * 1.4), c[0], { w: .07, d: .7 }); m.hit({ kind: "hurt2", flash: c[0] }); if (d.hp > 0 && !d.status.guard && !d.status.freeze) { d.yawT = d.yaw - a.dir * 1.5; S.wait(.30).then(() => d.faceHome()).catch(() => {}); }
+    S.fx.spray(d.chest(), 16, { kind: 3, c: ["#c2452a", "#d98a34", "#e9f6ee"], s0: 2, s1: 6, size: .1, life: 1.1, grav: 1, spin: 8, gain: 1 }); S.fx.spray(d.chest(), 18, { kind: 1, c, s0: 4, s1: 10, size: .07, life: .35, gain: 2 }); S.fx.burst(d.chest(), "wind", .9 * m.k); await an; S.wide(); await a.goHome();
   },
 
   async cyclone(S, m) {

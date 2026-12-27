@@ -35,7 +35,7 @@ func init() {
 			Look: Look{Face: "fair", Hair: "hime", Outfit: "kimono", Gear: "blossom", Weapon: "fan", Pet: "crow", Mark: "mole", Skin: "ivory", HairC: "#3a2a4a", Eyes: "#b04a7a", A: "#5a2a4a", B: "#d9c9d2", T: "#c9963c"}},
 		{ID: "raizo", Name: "Raizo", Title: "Courier who outran his message", MaxHP: 255, Power: 1.0, Swift: .08, Moves: []string{"strike", "thunderstep", "bolt", "stormvein", "thunderpalm", "waitingblade"}, Energy: 45, Rank: 3,
 			Look: Look{Face: "steady", Hair: "quiff", Outfit: "duelist", Gear: "goggles", Back: "scarf", Weapon: "katana", Pet: "wolf", Mark: "scar", Skin: "honey", HairC: "#d9b56a", Eyes: "#7a86e8", A: "#23424a", B: "#1b1c24", T: "#e6dcc4"}},
-		{ID: "kiku", Name: "Madam Kiku", Title: "Keeper of the hollow lantern", MaxHP: 290, Power: 1.03, Moves: []string{"strike", "maskchoir", "borrowedface", "foxlantern", "lastcandle", "blacksun", "purify"}, Energy: 50, Rank: 3,
+		{ID: "kiku", Name: "Madam Kiku", Title: "Keeper of the hollow lantern", MaxHP: 262, Power: 1.03, Moves: []string{"strike", "maskchoir", "borrowedface", "foxlantern", "lastcandle", "blacksun", "purify"}, Energy: 50, Rank: 3,
 			Look: Look{Face: "wise", Hair: "platform", Outfit: "regent", Gear: "oni", Back: "cape", Weapon: "fan", Pet: "owl", Mark: "kabuki", Skin: "ivory", HairC: "#b9b4aa", Eyes: "#c98a2c", A: "#3a1f3f", B: "#17161b", T: "#ffb648"}},
 
 		{ID: "nobu", Name: "Nobu", Title: "Diver of the drowned village", MaxHP: 300, Power: 1.03, Moves: []string{"strike", "undertow", "frostlance", "stillwater", "tidewyrm", "scaldfog"}, Energy: 45, Rank: 3,
