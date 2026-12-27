@@ -4,3 +4,4 @@
 *.log
 __pycache__/
 art/cache/
+contracts/node_modules/

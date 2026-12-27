@@ -48,7 +48,7 @@
 <section id="hubView" class="hub">
   <header class="top">
     <div class="who"><span class="lv" id="meLevel" title="Level">1</span><div><b id="meName"></b><span class="bar xp"><i id="meXp"></i></span></div></div>
-    <div class="purse"><span class="cash ryo" title="Ryo"><i></i><b id="meRyo">0</b></span><span class="cash tokens" title="Tokens"><i></i><b id="meTokens">0</b></span></div>
+    <div class="purse"><span class="cash ryo" title="Ryo"><i></i><b id="meRyo">0</b></span><span class="cash tokens" title="Tokens"><i></i><b id="meTokens">0</b></span><button type="button" class="cash gems" id="meGemsB" title="Gems, open the shop"><i></i><b id="meGems">0</b></button></div>
     <details class="menu"><summary aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary><div class="card">
       <button type="button" id="mute">Sound on</button><button type="button" id="gfx">Graphics</button><button type="button" id="saveMe" hidden>Save my fighter</button><button type="button" id="logout">Log out</button><button type="button" id="offline" hidden>Play offline</button><button type="button" id="quit" hidden>Quit game</button>
     </div></details>
@@ -59,6 +59,7 @@
     <button role="tab" data-tab="training" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 6.6-3.4 10.6H6.4L3 9.6zM12 8.5l4 3-1.5 4.7h-5L8 11.5z"/></svg><span>Training</span></button>
     <button role="tab" data-tab="wardrobe" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4l4 4 4-4 5 3-2 5-3-1v9H8v-9l-3 1-2-5zM12 8v12"/></svg><span>Wardrobe</span></button>
     <button role="tab" data-tab="rewards" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4zM3 6.5h18V10H3zM12 6.5V20M12 6.5C10 2 5.5 3 7 6.5M12 6.5C14 2 18.5 3 17 6.5"/></svg><span>Rewards</span></button>
+    <button role="tab" data-tab="shop" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12l4 6-10 11L2 10zM2 10h20M8.5 10L12 4l3.5 6L12 21z"/></svg><span>Shop</span></button>
     <button role="tab" data-tab="ranking" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V12h5v8M9 20V5h6v15M15 20V9h5v11M2 20h20"/></svg><span>Ranking</span></button>
   </nav>
   <main class="panel" id="panel"></main>
@@ -88,6 +89,8 @@
     <div class="row"><button class="primary big" id="endBack" type="button">Continue</button><button class="soft big" id="endAgain" type="button">Fight again</button></div>
   </div></div>
 </section>
+
+<dialog class="card keeper" id="askDialog"><h2 id="askTitle"></h2><p class="dim" id="askText"></p><div id="askMore"></div><div class="row"><button class="primary big" id="askGo" type="button"></button><button class="soft big" id="askNo" type="button">Back</button></div></dialog>
 
 <dialog class="card keeper" id="keepDialog"><form id="keepForm" novalidate>
   <h2>Keep this fighter</h2><p class="dim">Everything you earned stays. With a name and a password you can play on any device.</p>

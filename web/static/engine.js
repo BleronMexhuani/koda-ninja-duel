@@ -84,7 +84,7 @@ const tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion(), tmpV = v3()
 const SP = { low: v3(), up: v3(), side: v3(), front: v3(), a: v3(), b: v3(), p: v3() };
 class Fighter {
   constructor(d, home, dir) {
-    Object.assign(this, { side: d.side, team: d.team || d.side, kind: d.kind, name: d.name, title: d.title || "", wears: fullLook(d.look) });
+    Object.assign(this, { side: d.side, team: d.team || d.side, kind: d.kind, name: d.name, title: d.title || "", member: !!d.member, wears: fullLook(d.look) });
     this.sync(d); this.moves = d.moves || []; this.maxHp = d.maxHp; this.paths = d.paths || {}; this.power = d.power || 1;
     const g = glowOf(this.wears.eyes); this.look = { glow: g[0], glow2: g[1] };
     this.home = home; this.dir = dir; this.scale = (SCALE[d.kind] || 1) * (FEMALE.has(this.wears.face) ? .965 : 1);
@@ -244,6 +244,10 @@ class Fighter {
     if (S.static && (this.zapT = (this.zapT || 0) - dt) <= 0) { this.zapT = rnd(.10, .34); const p = at("chest", "foreL", "foreR", "head", "spine", "shinR"), q = p.clone().add(v3(rnd(-.4, .4), rnd(-.35, .35), rnd(-.1, .35))); fx.bolt(p, q, { c: "#ffe27a", w: .024, d: .13, amp: .12, branches: 1, seg: 4 }); }
     if (S.keen && on(10)) { const p = this.armed && this.doll.edges.length ? (this.edge(0, tmpV, tmpV2), tmpV.clone().lerp(tmpV2, rnd(.3, 1))) : this.head(); fx.flare(p, "#ffe9b0", rnd(.26, .46), .24); }
     if (S.evasion && on(17)) { const a = rnd(0, TAU), k = rnd(.45, .75); fx.emit({ kind: 3, x: this.pos.x + Math.cos(a) * k, y: rnd(.05, .5), z: this.pos.z + Math.sin(a) * k, vy: rnd(.5, 1.4), swirl: 4.5, cx: this.pos.x, cz: this.pos.z, life: rnd(.9, 1.4), size: rnd(.06, .11), size1: .06, spin: rnd(4, 9), gain: 1, c: pick(["#7fb04a", "#a8c95a", "#d9a441"]) }); }
+    if (this.member && !fx.low && on(3.2)) { const a = rnd(0, TAU), k = rnd(.25, .5); fx.emit({ x: this.pos.x + Math.cos(a) * k, y: .04, z: this.pos.z + Math.sin(a) * k, vy: rnd(.2, .55), life: rnd(.8, 1.4), size: rnd(.03, .06), c: pick(["#ffd76a", "#fff0b8"]), gain: 1.8 }); }
+    if (S.candle && on(9)) { const p = this.head(); fx.fire(v3(p.x, p.y + .40, p.z), 1, { r: .012, s: .26, up: .5, life: .4, c: ["#ffb35a", "#ffd48a"] }); }
+    if (S.echo && on(7)) { const a = G.time * 2.6 + (Math.random() < .5 ? Math.PI : 0); fx.emit({ x: this.pos.x + Math.cos(a) * .62, y: 1.05 + .5 * Math.sin(G.time * 1.3 + a), z: this.pos.z + Math.sin(a) * .5, life: .8, size: .10, c: pick(["#ffe7a8", "#bfe0ff"]), gain: 1.8 }); }
+    if (S.poised && on(3)) fx.ring(v3(this.pos.x, .05, this.pos.z), "#dfe9f5", 1.1, 1.1, { flat: true, w: .03, gain: 1 });
     if (S.kindled && on(26)) { for (const n of ["handL", "handR"]) fx.fire(this.bone(n), 1, { r: .04, s: .24, up: 1.1, life: .34 }); }
     this.halo("root", S.root, () => this.brambles()); this.halo("flow", S.flow, () => this.stream()); this.halo("thorns", S.thorns, () => this.stones()); if (S.warlord && !this.giant && mode === "fight") this.summon("warlord").catch(() => {}); else if (this.giant && !S.warlord && !this.giant.held) { this.giant.leave(.8); this.giant = null; if (!G.active?.busy) wide(); }
     this.halo("expose", S.expose, () => this.mark("#ff4a3a", 3)); this.halo("seal", S.seal, () => this.glyph()); this.halo("tag", S.tag && this.model, () => sealed(this, fx, G)); this.halo("dream", S.dream && mode === "fight", () => dreaming(this, ctx)); this.halo("mirror", S.mirror, () => this.pane()); this.halo("veil", S.veil, () => this.circle());
@@ -418,15 +422,20 @@ function applyHit(m, h, opt = {}) {
     if (!m.missed) { m.missed = 1; floater(d, "Miss", "miss", h.miss === "blind" ? "Blind" : h.miss === "smoke" ? "Smoke" : h.miss === "dodge" ? "Dodged" : ""); if (h.miss === "dodge") { fx.puff(ground(d), 6, ["#c9c1b8"], .5); fx.spray(d.chest(), 16, { kind: 3, c: ["#7fb04a", "#a8c95a", "#d9a441"], s0: 1, s1: 4, size: .1, life: 1.1, grav: 1, spin: 8, gain: 1 }); } sfx("whoosh"); if (h.miss === "smoke") fx.puff(d.chest().setY(.5), 14); d.play("dodge", { fade: .04 }).then(over => over && d.idle()).catch(() => {}); }
     return h;
   }
+  if (h.parry) { // the waiting blade was faster
+    d.status.poised = 0; const c = d.chest(), way = v3(a.pos.x - d.pos.x, 0, a.pos.z - d.pos.z).normalize(); fx.arc(c.clone().addScaledVector(way, .3), way, "#ffffff", { r: 1.4, w: .3, spin: .2, d: .3, gain: 1.9 }); fx.cut(c.clone().addScaledVector(way, -.6), a.chest().addScaledVector(way, .4), "#eaf2ff", { w: .05, d: .45 }); sfx("star"); d.answer(a); a.hp = Math.max(0, a.hp - h.parry); a.flash = .9; floater(a, h.parry, "", "Cut down"); fx.burst(a.chest(), "impact", .6); floater(d, label("poised").name, "note good"); hooks.log(`${d.name} was waiting and cuts ${a.name} for ${h.parry}.`, "w");
+  }
+  if (h.nature) { const c = { fire: "#ff8a3c", wind: "#a8f0c8", storm: "#a9c0ff", earth: "#e0b878", water: "#7fd4f8" }[h.nature]; if (c) fx.ring(d.chest(), c, 2.2, .4, { w: .07 }); }
   if (h.moth) { // the blow turns into butterflies on its way
     a.status.dream = 0; const c = d.chest(), from = a.chest(), n = fx.low ? 14 : 30, S = Array.from({ length: n }, () => [v3(rnd(-1, 1), rnd(-.2, 1), rnd(-1, 1)), rnd(1.4, 3.4), rnd(.09, .17)]); sfx("whoosh"); sfx("bell", .5); butterflies(ctx, n, 1.7, (i, t, p, v, dt) => { const [w, s, k] = S[i]; if (t <= dt) p.copy(from).lerp(c, rnd(.55, 1)).add(v3(rnd(-.3, .3), rnd(-.5, .5), rnd(-.2, .2))); v.copy(w).multiplyScalar(s * Math.exp(-t * 1.2)); v.y += .5 + Math.sin(t * 8 + i) * .5; p.addScaledVector(v, dt); return k * Math.min(1, t * 8) * clamp((1.7 - t) * 2, 0, 1); });
     fx.spray(c, 20, { c: ["#6fd8ff", "#b07aff", "#dffcff"], s0: .5, s1: 3, size: .08, life: 1, grav: -.4, gain: 2 }); floater(d, "Only a dream", "note good"); if (h.dream) { d.hp = Math.min(d.maxHp, d.hp + h.dream); floater(d, "+" + h.dream, "heal"); sfx("heal"); } hooks.log(`${a.name}'s blow turns into butterflies${h.dream ? ` and heals ${d.name} for ${h.dream}` : ""}.`, "w"); hooks.hud(); return h;
   }
   if (d.giant && h.amount > 0) { d.giant.heat = 1.3; fx.ring(d.chest(), "#b06bff", 2.2, .35, { w: .1 }); }
   if (h.flow) { d.energy = Math.max(0, d.energy - h.flow); floater(d, `−${h.flow} energy`, "note blue", "Flow"); fx.ring(d.chest(), "#8fe0ff", 1.9, .5, { w: .22 }); fx.spray(d.chest(), 22, { kind: 0, c: ["#5cc3ee", "#e9fbff"], s0: 1, s1: 4, size: .11, life: .7, grav: 8, floor: true, gain: 1.4 }); sfx("water", .5); }
-  if (h.stripped) for (const id of h.stripped) { d.status[id] = 0; floater(d, `${label(id).name} torn away`, "note bad"); fx.ring(d.chest(), "#ffffff", 2.1, .4, { w: .06 }); }
+  if (h.stripped) for (const id of h.stripped) { d.status[id] = 0; floater(d, `${label(id).name} ${h.stolen ? "stolen" : "torn away"}`, "note bad"); if (h.stolen) { a.status[id] = Math.max(1, a.status[id] || 0); floater(a, label(id).name, "note good"); } fx.ring(d.chest(), "#ffffff", 2.1, .4, { w: .06 }); }
   const strong = h.edge > 0 ? "Strong" : h.edge < 0 ? "Weak" : "";
   if (h.amount > 0 || !h.effects) { d.hp = Math.max(0, d.hp - h.amount); floater(d, h.amount, h.crit ? "crit" : h.guarded ? "guarded" : h.edge > 0 ? "strong" : "", h.crit ? "Critical" : h.guarded ? "Guarded" : strong); }
+  if (h.saved) { fx.flare(d.chest(), "#ffb35a", 2.6, .5); fx.ring(d.chest(), "#ffb35a", 1.8, .6, { w: .08 }); sfx("bell", .7); floater(d, label("candle").name, "note good", "Still standing"); hooks.log(`${d.name} should be down, but the candle still burns.`, "w"); }
   if (h.combo) { floater(d, h.combo, "combo"); fx.ring(d.chest(), COMBO[h.combo] || "#ffffff", 2.8, .5); fx.flare(d.chest(), COMBO[h.combo] || "#ffffff", 3, .25); if (h.combo === "Shatter") { sfx("ice"); d.status.freeze = 0; fx.spray(d.chest(), 40, { kind: 4, c: ["#e6faff", "#9bd8f7"], s0: 2, s1: 8, size: .22, life: 1.1, grav: 12, spin: 9, floor: true, gain: 1.1 }); } if (h.combo === "Steam") { d.status.burn = 0; fx.puff(d.chest(), 26, ["#e8eef2", "#c9d3da"], 1.2); } if (h.combo === "Blast") { d.status.poison = 0; fx.burst(d.chest(), "fire", 1.6); fx.puff(d.chest(), 10, ["#6d8f2a", "#4a6a1a"], 1); sfx("boom", .7); } hooks.log(`${h.combo}.`, "w"); }
   if (h.woke) { d.status.sleep = 0; floater(d, "Awake", "note"); }
   if (h.shieldBreak) { d.status.guard = 0; sfx("ice"); fx.spray(d.chest(), 30, { kind: 4, solid: true, c: d.look.glow, s0: 2, s1: 6, size: .18, life: .9, grav: 10, spin: 8, gain: 1.4 }); floater(d, "Guard broken", "note"); hooks.log(`${d.name}'s guard breaks.`, "w"); }
@@ -477,7 +486,7 @@ const list = a => a.map(f => f.name).join(" and ");
 
 async function playEvent(ev) {
   if (ev.kind === "turnStart") {
-    const f = bySide(ev.actor); if (!f) return; G.active = f; for (const k of ["guard", "smoke", "veil", "mirror"]) f.status[k] = 0;
+    const f = bySide(ev.actor); if (!f) return; G.active = f; for (const k of ["guard", "smoke", "veil", "mirror", "candle", "poised"]) f.status[k] = 0;
     for (const t of ev.ticks || []) {
       on(f, { k: 4 }); const side = f.team === myTeam ? "p" : "e";
       if (t.amount < 0) { f.hp = Math.min(f.maxHp, f.hp - t.amount); floater(f, "+" + -t.amount, "heal"); fx.burst(f.chest(), "spirit", .5); sfx("heal"); hooks.log(`${f.name} heals ${-t.amount}.`, side); }
@@ -495,7 +504,7 @@ async function playEvent(ev) {
     f.busy = false; for (const h of ev.hits || []) { fx.burst(bySide(h.target).chest(), "impact", .8); applyHit({ a: f, ev }, { ...h }, { kind: "stagger" }); } await wait(.8); wide();
   } else if (ev.kind === "ko") { const f = bySide(ev.actor); f.hp = 0; f.status = {}; f.gone = 0; f.play("ko", { fade: .06, hold: true }).catch(() => {}); hooks.log(`${f.name} is down.`, "w"); hooks.hud(); sfx("boom", .6); slowmo(.5); const p = f.pet; if (p && !p.busy) p.go(v3(f.home.x - f.dir * .55, 0, f.home.z - .82 - .25 * p.size), { speed: 1.5 }).then(() => p.gone || p.face(v3(f.home.x - f.dir * .9, 0, f.home.z))); await wait(.8);
   } else if (ev.kind === "move") {
-    const a = bySide(ev.actor), all = (ev.hits || []).map(h => ({ ...h })), hits = all.filter(h => !h.spirit), ghosts = all.filter(h => h.spirit), heals = (ev.heals || []).map(h => ({ ...h })), mine = a.team === myTeam;
+    const a = bySide(ev.actor), all = (ev.hits || []).map(h => ({ ...h })), hits = all.filter(h => !h.spirit && !h.echo), again = all.filter(h => h.echo), ghosts = all.filter(h => h.spirit), heals = (ev.heals || []).map(h => ({ ...h })), mine = a.team === myTeam;
     const d = bySide(ev.target || (hits[0] && hits[0].target)) || nearestFoe(a), ds = [...new Set(hits.map(h => h.target))].map(bySide).filter(Boolean); if (!ds.length) ds.push(d);
     G.active = a; a.busy = true; hooks.log(`${a.name} uses ${hooks.moveName(ev.move)}.`, mine ? "p" : "e"); hooks.acting(a, ev.move);
     const slot = a.moves.find(x => (x.id || x) === ev.move) || {}, rank = slot.rank || 1, m = { ev, a, d, ds, hits, heals, rank, was: World.state.name, k: 1 + (rank - 1) * .2, hit: o => applyHit(m, hits.find(h => !h.done), o), hitOn: (f, o) => applyHit(m, hits.find(h => !h.done && h.target === f.side), o), rest: o => { for (const h of hits) if (!h.done) applyHit(m, h, o); }, heal: () => heals.forEach(applyHeal), name: () => hooks.moveName(ev.move),
@@ -504,7 +513,7 @@ async function playEvent(ev) {
     if (ev.blood) { a.hp = Math.max(0, a.hp - ev.blood); } if (d !== a) a.face(d.pos); const was = World.state.name;
     try { await (MOVES[ev.move] || MOVES.focus)(ctx, m); }
     catch (e) { if (e === ABORT) throw e; console.error("move", ev.move, e); }
-    a.busy = false; a.gone = 0; a.shout = 0; m.rest({ soft: true }); await m.late; m.heal(); m.buff(); a.rearm(); if (ghosts.length && a.giant?.play) await giantBlow(m, ghosts).catch(e => { if (e === ABORT) throw e; console.error("giant", e); }); for (const h of ghosts) if (!h.done) applyHit(m, h, { soft: true });
+    a.busy = false; a.gone = 0; a.shout = 0; m.rest({ soft: true }); await m.late; m.heal(); m.buff(); a.rearm(); if (again.length) await echoBlow(m, again).catch(e => { if (e === ABORT) throw e; console.error("echo", e); }); if (ghosts.length && a.giant?.play) await giantBlow(m, ghosts).catch(e => { if (e === ABORT) throw e; console.error("giant", e); }); for (const h of ghosts) if (!h.done) applyHit(m, h, { soft: true });
     if (ev.kindled) { a.status.kindled = 1; floater(a, label("kindled").name, "note good"); fx.burst(a.chest(), "fire", .5); } if (ev.rewound) floater(a, "Cooldowns turned back", "note good");
     if (ev.bleed) { a.hp = Math.max(0, a.hp - ev.bleed); floater(a, ev.bleed, "blood", "Bleed"); a.flash = .7; fx.spray(a.chest(), 14, { kind: 0, solid: true, c: "#8f0d12", s0: 1, s1: 3, size: .08, life: .6, grav: 9, floor: true, gain: 1 }); hooks.hud(); }
     letterbox(false); G.dimT = 0; G.warp = 0; G.paper = 0; if (World.state.name !== was) World.setTheme(was); if (a.pos.distanceTo(a.home) > .05 && a.hp > 0) a.pos.copy(a.home); a.faceHome(); if (!a.once) a.idle(); wide();
@@ -525,6 +534,12 @@ async function playEvent(ev) {
   applySnap(ev);
 }
 // The giant around the attacker strikes after its owner
+// What was done is done once more, by a pale copy of whoever did it
+async function echoBlow(m, hits) {
+  const { a } = m, c = "#ffe7a8"; a.status.echo = 0; floater(a, label("echo").name, "note good"); sfx("bell", .8); const f = bySide(hits[0].target), g = a.ghost(c), o = g.mat.opacity, d0 = v3(f.home.x - a.home.x, 0, f.home.z - a.home.z).normalize(), from = f.pos.clone().addScaledVector(d0, -2.6), to = f.pos.clone().addScaledVector(d0, -.9); g.g.rotation.y = Math.atan2(d0.x, d0.z); g.play("run", true, 1.4); on(f, { k: 7 }); let struck = false;
+  fx.item({ m: g.g, dur: .85, keep: true, step: (it, dt) => { g.mixer.update(dt); const u = clamp(it.t / .24, 0, 1); g.g.position.lerpVectors(from, to, easeOut(u)); if (u >= 1 && !struck) { struck = true; g.play("slash", false, 2); } g.mat.opacity = o * Math.min(1, it.t * 8) * clamp((.85 - it.t) * 3, 0, 1); }, done: () => g.mat.dispose() }); await wait(.42);
+  const seen = new Set(); for (const h of hits) if (!h.done) { const t = bySide(h.target); if (!seen.has(t)) { seen.add(t); fx.arc(t.chest(), d0, c, { r: 1.3, w: .4, spin: .4, d: .3, gain: 1.4 }); fx.ring(t.chest(), c, 1.9, .4, { w: .07 }); } applyHit(m, h, { kind: "stagger", flash: c }); } sfx("whoosh", .7); shake(.1); await wait(.5);
+}
 async function giantBlow(m, hits) {
   const { a } = m, g = a.giant, d = bySide(hits[0].target); if (!g.root.visible || !d) return; a.face(d.pos); const dir = v3(d.pos.x - a.pos.x, 0, d.pos.z - a.pos.z), L = dir.length(); dir.normalize(); G.dimT = .45; g.striking = true; g.sizeT = 4.5; g.heat = 1.2;
   shot(v3(a.pos.x + dir.x * L * .5 - dir.z * .2, .7, Math.max(a.pos.z, d.pos.z) + 6.6), v3(a.pos.x + dir.x * L * .42, 1.95, (a.pos.z + d.pos.z) / 2), { cut: true, fov: 52 }); cam.k = 1.6; cam.posT.x += dir.x * .7; sfx("charge"); const an = g.play("o_hit", { from: .62, rate: .95, fade: .16, hold: false }); await wait(.24); g.swing(.36); sfx("whoosh"); await wait(.22);

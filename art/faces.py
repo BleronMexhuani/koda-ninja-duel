@@ -321,6 +321,12 @@ def marks(out):
     paint("star", lambda q, a, x, y: np.maximum(cl(.78 * (1 - np.sqrt(np.clip(np.abs(np.sin(2 * a)), 0, 1)) * .86) - q), cl(.03 - np.abs(q - .84))))
     paint("moons", lambda q, a, x, y: np.maximum(cl(.17 - q), np.maximum(*[np.clip(cl(.27 - np.hypot(x - s * .36, y - s * .30)) - cl(.24 - np.hypot(x - s * .22, y - s * .20)), 0, 1) for s in (1, -1)])))
     paint("compass", lambda q, a, x, y: np.maximum.reduce([cl(.16 - q), cl(.045 - np.abs(q - .56)) * (np.abs(np.sin(2 * a)) > .30), cl(.09 * np.clip((.90 - q) / .4, 0, 1) - np.minimum(np.abs(x), np.abs(y))) * (q > .40)]))
+    tri = lambda t: np.abs(((t / np.pi) % 2) - 1)  # a zigzag between 0 and 1
+    paint("fire", lambda q, a, x, y: np.maximum(cl(.15 - q), cl(.13 * np.clip((.92 - q) / .66, 0, 1) - np.abs(np.sin((a * 7 + 2.6 * np.sin(q * 6.5)) / 2)) * q * .30) * (q > .24)))
+    paint("wind", lambda q, a, x, y: np.maximum(cl(.11 - q), cl(.034 + .02 * q - np.abs(np.sin((a * 5 + 7.5 * np.log(np.clip(q, .05, 1))) / 2)) * q * .40) * (q > .20) * cl(.93 - q)))
+    paint("storm", lambda q, a, x, y: np.maximum.reduce([cl(.10 - q), cl(.040 - np.abs(q - .42 - .22 * tri(a * 4)) * .72), cl(.030 - np.abs(q - .84))]))
+    paint("earth", lambda q, a, x, y: np.maximum.reduce([cl(.040 - np.abs(np.maximum(np.abs(x) * .866 + np.abs(y) * .5, np.abs(y)) - r)) for r in (.30, .54, .78)] + [cl(.11 - np.maximum(np.abs(x) * .866 + np.abs(y) * .5, np.abs(y)))]))
+    paint("water", lambda q, a, x, y: np.maximum.reduce([cl(.14 - q)] + [cl(.032 - np.abs(q - r - .055 * np.sin(6 * a + s))) for r, s in ((.36, 0), (.59, np.pi), (.82, 0))]))
 
 
 if __name__ == "__main__":

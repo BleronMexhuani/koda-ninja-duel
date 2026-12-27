@@ -1,5 +1,5 @@
 // The fight screen, for missions against the computer and live duels.
-import { $, el, btn, img, roman, plural, coin, api, toast, fail, show, S, ELEMENT, GLYPH, edge, tech, cond, comboFor, COMBO_TEXT, NATURES, costOf, petOf, forecast, facts, energyText, waitText } from "./ui.js";
+import { $, el, btn, img, roman, plural, coin, api, toast, fail, show, S, ELEMENT, GLYPH, edge, tech, cond, comboFor, COMBO_TEXT, NATURES, costOf, petOf, forecast, facts, energyText, waitText, formName, named, glyphs, purse, GRADES } from "./ui.js";
 import { enterHub, loadMe, render, select } from "./hub.js";
 import * as coach from "./coach.js";
 const Engine = window.KodaEngine, FOCUS = "focus", pause = ms => new Promise(r => setTimeout(r, ms));
@@ -19,7 +19,7 @@ Engine.setHooks({ hud: updateHud, log, moveName: id => tech(id).name, condition:
 function buildHud() {
   const team = S.fight.kind === "duel" ? S.fight.you[0] : "p"; $("hudL").replaceChildren(); $("hudR").replaceChildren();
   for (const f of Engine.fighters) {
-    const foe = f.team !== team, box = $(foe ? "hudR" : "hudL"), b = el("div", "fbar" + (box.children.length ? " second" : "")), nm = el("span", "nm", el("b", "", f.name), el("span", "glyph"), el("span", "hpn")), hp = el("span", "track", el("i", "gh"), el("i", "hp")), en = el("span", "track en", el("i"));
+    const foe = f.team !== team, box = $(foe ? "hudR" : "hudL"), b = el("div", "fbar" + (box.children.length ? " second" : "")), nm = el("span", "nm", el("b", "", named(f.name, f)), el("span", "glyph"), el("span", "hpn")), hp = el("span", "track", el("i", "gh"), el("i", "hp")), en = el("span", "track en", el("i"));
     b.dataset.side = f.side; hold(nm, () => scout(f.side)); if (f.wears.pet) { const p = btn("pet", null); p.append(img(`img/w/pet-${f.wears.pet}.webp`), el("b", "")); nm.firstChild.after(p); hold(p, () => petCard(f), true); } b.append(nm, hp, en, el("span", "tags")); if (foe) b.addEventListener("click", () => setTarget(f.side)); box.append(b);
   }
   updateHud();
@@ -43,7 +43,7 @@ function scout(side) {
   const f = Engine.bySide(side), box = el("div", "guide scout"); if (!f) return box; const P = NATURES.filter(n => Math.round(f.paths[n] || 0) > 0);
   box.append(el("div", "", el("h3", "", f.name), el("span", "dim", [f.title, f.stance && GLYPH[f.stance] ? `${ELEMENT[f.stance]} nature right now` : ""].filter(Boolean).join(", "))));
   if (P.length) box.append(el("div", "row", el("span", "dim", "Trained in"), ...P.map(n => { const s = el("span", "trained", el("span", "glyph", GLYPH[n]), String(Math.round(f.paths[n]))); s.dataset.e = n; return s; })));
-  const ul = el("ul", "known"); for (const m of f.moves) { const t = tech(m.id), cd = f.cooldowns[m.id]; ul.append(el("li", cd > 0 || f.energy < costOf(f, t) ? "off" : "", img(`img/t/${m.id}.webp`), el("b", "", t.name + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "dim", cd > 0 ? `in ${plural(cd, "turn")}` : energyText(t)))); } if (f.moves.length) box.append(ul);
+  const ul = el("ul", "known"); for (const m of f.moves) { const t = tech(m.id, m.form), cd = f.cooldowns[m.id]; ul.append(el("li", cd > 0 || f.energy < costOf(f, t) ? "off" : "", img(`img/t/${m.id}.webp`), el("b", "", formName(t, m.form) + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "dim", cd > 0 ? `in ${plural(cd, "turn")}` : energyText(t)))); } if (f.moves.length) box.append(ul);
   if (f.wears.pet) box.append(...petCard(f).childNodes); return box;
 }
 function doing(id, big) { return (big ? petOf(id).big : petOf(id)).move; }
@@ -60,22 +60,23 @@ function hold(e, make, tap = false) {
 addEventListener("pointerdown", e => { if (!e.target.closest?.(".tag,.mv,.nm")) untip(); });
 
 /* ---------- moves ---------- */
+const as = (f, id) => tech(id, f?.moves.find(m => m.id === id)?.form); // the technique the way this fighter performs it
 const canUse = (f, id) => !whyNot(f, id);
-function whyNot(f, id) { const cd = f.cooldowns[id], t = tech(id); if (cd > 0) return `Ready in ${plural(cd, "turn")}.`; if (f.status.seal && t.cost >= 40) return "Sealed: nothing that costs 40 energy or more."; if (f.status.root && t.melee) return "Rooted: you can't run in."; const cost = costOf(f, t); return f.energy < cost ? `Needs ${cost} energy.` : ""; }
+function whyNot(f, id) { const cd = f.cooldowns[id], t = as(f, id); if (cd > 0) return `Ready in ${plural(cd, "turn")}.`; if (f.status.seal && t.cost >= 40) return "Sealed: nothing that costs 40 energy or more."; if (f.status.root && t.melee) return "Rooted: you can't run in."; const cost = costOf(f, t); return f.energy < cost ? `Needs ${cost} energy.` : ""; }
 const myMoves = () => [...(you() ? you().moves : []), { id: FOCUS, rank: 1 }];
 function moveTip(m) {
-  const t = tech(m.id), f = Engine.bySide(target), y = you(), ul = el("ul", "facts"), box = el("div", "guide"); for (const [k, text] of facts(t, m.rank)) ul.append(el("li", k === "dmg" ? "dmg-f" : k, text));
-  box.append(el("div", "", el("h3", "", t.name + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "dim", [ELEMENT[t.element], energyText(t), waitText(t)].filter(Boolean).join(", "))), ul); if (!ul.children.length) ul.remove();
+  const t = tech(m.id, m.form), f = Engine.bySide(target), y = you(), ul = el("ul", "facts"), box = el("div", "guide"); for (const [k, text] of facts(t, m.rank)) ul.append(el("li", k === "dmg" ? "dmg-f" : k, text));
+  box.append(el("div", "", el("h3", "", formName(t, m.form) + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "dim", [ELEMENT[t.element], energyText(t), waitText(t)].filter(Boolean).join(", "))), ul); if (!ul.children.length) ul.remove();
   const now = forecast(y, f, t, m.rank); if (now && f.hp > 0) box.append(el("p", "now", "Right now ", el("b", "", now[0] === now[1] ? String(now[0]) : `${now[0]} to ${now[1]}`), ` damage to ${f.name}`)); const c = f && comboFor(t, f.status), k = f && t.hits ? edge(t.element, f.stance) : 0; if (c) box.append(el("p", "", el("b", "", c + ". "), COMBO_TEXT[c])); if (k) box.append(el("p", "", k > 0 ? `${ELEMENT[t.element]} beats ${f.name}'s ${ELEMENT[f.stance].toLowerCase()} nature.` : `${f.name}'s ${ELEMENT[f.stance].toLowerCase()} nature resists this.`)); const why = y && whyNot(y, m.id); if (why) box.append(el("p", "lock", why)); return box;
 }
 function buildMoves() {
   const ms = myMoves(); $("moves").style.setProperty("--n", Math.max(5, ms.length));
-  $("moves").replaceChildren(...ms.map((m, i) => { const t = tech(m.id), b = btn("mv", null, () => { if (performance.now() - heldAt < 700) return; choose(m.id); }), g = el("span", "glyph", GLYPH[t.element]); b.dataset.id = m.id; b.dataset.e = t.element; b.append(img(`img/t/${m.id}.webp`), g, el("span", "key", String(i + 1)), el("b", "", t.name + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "en", energyText(t)), el("span", "hint"), el("span", "cd")); b.firstChild.loading = "eager"; const w = b; hold(w, () => moveTip(m)); return b; }));
+  $("moves").replaceChildren(...ms.map((m, i) => { const t = tech(m.id, m.form), b = btn("mv", null, () => { if (performance.now() - heldAt < 700) return; choose(m.id); }), g = el("span", "glyph", GLYPH[t.element]); b.dataset.id = m.id; b.dataset.e = t.element; b.append(img(`img/t/${m.id}.webp`), g, el("span", "key", String(i + 1)), el("b", "", formName(t, m.form) + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "en", energyText(t)), el("span", "hint"), el("span", "cd")); b.firstChild.loading = "eager"; const w = b; hold(w, () => moveTip(m)); return b; }));
   renderMoves(); requestAnimationFrame(layout);
 }
 function renderMoves() {
   const y = you(); if (!y) return; const f = Engine.bySide(target); $("moves").classList.toggle("off", !open);
-  for (const b of $("moves").children) { const t = tech(b.dataset.id), why = whyNot(y, t.id), h = b.querySelector(".hint"), c = f && comboFor(t, f.status), k = f && t.hits ? edge(t.element, f.stance) : 0; b.disabled = !!why; b.setAttribute("aria-disabled", !open || !!why); b.querySelector(".cd").textContent = y.cooldowns[t.id] > 0 ? y.cooldowns[t.id] : ""; h.textContent = c || (k > 0 ? "Strong" : k < 0 ? "Weak" : ""); h.hidden = !h.textContent; h.className = "hint" + (!c && k < 0 ? " weak" : ""); const en = b.querySelector(".en"), cost = costOf(y, t); en.textContent = cost > t.cost ? `${cost} energy` : energyText(t); en.classList.toggle("up", cost > t.cost); }
+  for (const b of $("moves").children) { const t = as(y, b.dataset.id), why = whyNot(y, t.id), h = b.querySelector(".hint"), c = f && comboFor(t, f.status), k = f && t.hits ? edge(t.element, f.stance) : 0; b.disabled = !!why; b.setAttribute("aria-disabled", !open || !!why); b.querySelector(".cd").textContent = y.cooldowns[t.id] > 0 ? y.cooldowns[t.id] : ""; h.textContent = c || (k > 0 ? "Strong" : k < 0 ? "Weak" : ""); h.hidden = !h.textContent; h.className = "hint" + (!c && k < 0 ? " weak" : ""); const en = b.querySelector(".en"), cost = costOf(y, t); en.textContent = cost > t.cost ? `${cost} energy` : energyText(t); en.classList.toggle("up", cost > t.cost); }
 }
 export function layout() { if (!inBattle()) return; const d = $("deck").offsetHeight, h = document.querySelector(".hud").offsetHeight; document.documentElement.style.setProperty("--deck", d + "px"); const tall = innerHeight > innerWidth; Engine.setInset({ top: tall ? h : h * .5, bottom: tall ? d : d * .72 }); }
 addEventListener("resize", () => requestAnimationFrame(layout));
@@ -105,12 +106,12 @@ function finish(r, error) {
   const f = S.fight; if (!f || f.over) return; f.over = true; closeTurn(); coach.end(); say(""); drawers(); const ul = $("endRewards"); ul.replaceChildren(); $("endcard").classList.toggle("lost", !(r && r.won)); $("endTitle").textContent = r ? (r.won ? "Victory" : "Defeat") : "Finished";
   const li = (k, v) => ul.append(el("li", "", el("span", "", k), typeof v === "string" ? el("b", "", v) : v));
   if (error) ul.append(el("li", "", error));
-  else { if (r.ryo) li(r.firstClear ? `Reward, with ${r.bonus} for the first time` : "Reward", coin("ryo", r.ryo)); if (r.tokens) li("Tokens", coin("tokens", r.tokens)); if (r.xp) li("Experience", `+${r.xp}`); if (r.ranked) li("Rating", (r.rating >= 0 ? "+" : "−") + Math.abs(r.rating)); if (r.levelTo > r.levelFrom) li("New level", String(r.levelTo)); for (const g of r.goals || []) li("Achievement", g); }
-  $("endAgain").textContent = f.kind === "duel" ? "Next duel" : f.missionId.startsWith("tower:") && r?.won ? "Next floor" : "Fight again"; $("endAgain").hidden = f.kind === "duel" && f.private; $("endcard").hidden = false; $("endBack").focus({ preventScroll: true });
+  else { if (r.grade) li("New grade", GRADES[r.grade]); if (r.ryo) li(r.firstClear ? `Reward, with ${r.bonus} for the first time` : "Reward", coin("ryo", r.ryo)); if (r.extra) li("Of that, as a member", coin("ryo", r.extra)); if (r.tokens) li("Tokens", coin("tokens", r.tokens)); if (r.xp) li("Experience", `+${r.xp}`); if (r.ranked) li("Rating", (r.rating >= 0 ? "+" : "−") + Math.abs(r.rating)); if (r.levelTo > r.levelFrom) li("New level", String(r.levelTo)); for (const g of r.goals || []) li("Achievement", g); }
+  $("endAgain").textContent = f.kind === "duel" ? "Next duel" : f.missionId.startsWith("tower:") && r?.won ? "Next floor" : f.missionId.startsWith("exam:") ? "Next fight" : "Fight again"; $("endAgain").hidden = f.kind === "duel" ? f.private : f.missionId.startsWith("exam:") && (!r?.won || !!r.grade); $("endcard").hidden = false; $("endBack").focus({ preventScroll: true });
 }
 $("endBack").addEventListener("click", async () => { try { const f = S.fight, first = f?.missionId === "lesson" && f.first; if (f?.kind === "duel") await leaveRoom(); await enterHub(first ? "techniques" : "fight"); if (first) toast("Spend your ryo on a first technique. Tap one to see it."); } catch (e) { fail(e); } });
 $("endAgain").addEventListener("click", async () => {
-  const f = S.fight; try { if (f.kind === "duel") { await leaveRoom(); await enterHub("fight"); await enterRoom({ mode: f.mode }); return; } await loadMe(); const id = f.missionId.startsWith("tower:") ? S.me.tower.next.id : f.missionId, m = [...S.me.missions, ...S.me.hunts.list, S.me.tower.next].find(x => x.id === id); await startMission(m); } catch (e) { fail(e); }
+  const f = S.fight; try { if (f.kind === "duel") { await leaveRoom(); await enterHub("fight"); await enterRoom({ mode: f.mode }); return; } await loadMe(); if (f.missionId.startsWith("exam:")) { const e = S.me.exams.find(x => x.stage > 0); if (!e) { await enterHub("fight"); return; } await startMission({ id: `exam:${e.id}:${e.stage}` }); return; } const id = f.missionId.startsWith("tower:") ? S.me.tower.next.id : f.missionId, m = [...S.me.missions, ...S.me.hunts.list, S.me.tower.next].find(x => x.id === id); await startMission(m); } catch (e) { fail(e); }
 });
 $("forfeitBtn").addEventListener("click", async e => {
   const f = S.fight, b = e.currentTarget; if (!f || f.over) return; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Really give up?"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Give up"; }, 2600); return; } delete b.dataset.sure; b.textContent = "Give up";
@@ -119,7 +120,7 @@ $("forfeitBtn").addEventListener("click", async e => {
 
 /* ---------- missions, tower and hunts ---------- */
 const PLACE = { lesson: "day", bandit: "day", acolyte: "dusk", kunoichi: "night", yuki: "day", varga: "storm", doku: "night", ikaru: "storm", onimaru: "dusk", kuro: "night" };
-const placeOf = m => { const id = m.split(":"); return id[0] === "tower" ? ["dusk", "night", "storm", "day"][Math.floor((id[1] - 1) / 5) % 4] : PLACE[id[1] || id[0]] || "dusk"; };
+const placeOf = m => { const id = m.split(":"); return id[0] === "tower" ? ["dusk", "night", "storm", "day"][Math.floor((id[1] - 1) / 5) % 4] : id[0] === "exam" ? ["night", "day", "dusk", "storm"][(id[2] - 1) % 4] : PLACE[id[1] || id[0]] || "dusk"; };
 function enterFight(f, list, o) { S.fight = f; $("log").replaceChildren(); $("endcard").hidden = true; drawers(); open = false; coach.hush(); show("battle"); say("Get ready"); Engine.preload(list.flatMap(x => (x.moves || []).map(m => m.id))); const p = Engine.setup(list, o); buildHud(); buildMoves(); layout(); return p; }
 function enterMission(b) {
   const st = b.state, first = st.missionId === "lesson" && !S.me.missions.find(m => m.id === "lesson")?.clears; if (first) coach.begin(); else coach.end(); target = "e"; $("autoBtn").hidden = false; $("clock").textContent = ""; $("turnNo").textContent = `Turn ${st.turn}`;

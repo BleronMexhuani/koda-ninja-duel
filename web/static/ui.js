@@ -6,8 +6,14 @@ export const img = (src, cls = "") => { const i = el("img", cls); i.src = src; i
 export const roman = n => ["", "I", "II", "III"][n] || String(n);
 export const num = n => n.toLocaleString("en-US");
 export const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
-export const coin = (kind, n) => el("span", "cash " + kind, el("i"), el("b", "", num(n)), el("span", "sr", kind === "ryo" ? " ryo" : " tokens"));
-export const price = t => (t.tokens ? coin("tokens", t.tokens) : coin("ryo", t.price));
+export const coin = (kind, n) => el("span", "cash " + kind, el("i"), el("b", "", num(n)), el("span", "sr", " " + kind));
+// Everything a player can spend. A price names some of it: { ryo, tokens, gems }
+export const MONEY = [["ryo", "ryo", "ryo"], ["tokens", "token", "tokens"], ["gems", "gem", "gems"]];
+export const askOf = t => t.ask || { ryo: t.tokens ? 0 : t.price || 0, tokens: t.tokens || 0 };
+export const purse = p => { const s = el("span", "pay"); for (const [k] of MONEY) if (p[k]) s.append(coin(k, p[k])); if (!s.childNodes.length) s.append(el("b", "own", "Free")); return s; };
+export const price = t => purse(askOf(t));
+export const inWords = p => MONEY.filter(([k]) => p[k]).map(([k, one, many]) => `${num(p[k])} ${p[k] === 1 ? one : many}`).join(" and ") || "nothing";
+export const lacks = p => { const m = MONEY.find(([k]) => (p[k] || 0) > S.me.player[k]); if (!m) return ""; const n = p[m[0]] - S.me.player[m[0]]; return `You need ${num(n)} more ${n === 1 ? m[1] : m[2]}.`; };
 
 // In the PC app, online play goes through /online on this computer; S.server is the address friends can open.
 let base = ""; export const goOnline = () => { base = "/online"; };
@@ -34,7 +40,24 @@ export const NATURES = ["fire", "wind", "storm", "earth", "water"]; // each beat
 export const ELEMENT = { fire: "Fire", wind: "Wind", storm: "Storm", earth: "Earth", water: "Water", steel: "Steel", spirit: "Spirit", void: "Void", illusion: "Illusion" };
 export const GLYPH = { steel: "鋼", fire: "火", wind: "風", storm: "雷", water: "水", earth: "土", spirit: "心", void: "虚", illusion: "幻" };
 export const edge = (attack, stance) => { const a = NATURES.indexOf(attack), d = NATURES.indexOf(stance); return a < 0 || d < 0 ? 0 : (a + 1) % 5 === d ? 1 : (d + 1) % 5 === a ? -1 : 0; };
-export const tech = id => (S.me && S.me.allTechniques[id]) || { id, name: id, cost: 0, gain: 0, element: "steel", effects: [] };
+export const GRADES = ["Genin", "Chunin", "Jonin"];
+const NS = "http://www.w3.org/2000/svg", draw = (cls, title, box, ...paths) => { const s = document.createElementNS(NS, "svg"), t = document.createElementNS(NS, "title"); s.setAttribute("viewBox", box); s.setAttribute("class", cls); s.setAttribute("role", "img"); t.textContent = title; s.append(t); for (const d of paths) { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); s.append(p); } return s; };
+// What stands beside a name: chevrons for the grade, a storm ring for members
+export const gradeMark = g => (g > 0 ? draw("grade g" + g, GRADES[g], "0 0 20 20", ...(g > 1 ? ["M3 11l7-6 7 6", "M3 17l7-6 7 6"] : ["M3 14l7-6 7 6"])) : null);
+export const crest = m => (m ? draw("crest", "Member of the Storm Circle", "0 0 20 20", "M16.6 6.2A7.6 7.6 0 1 0 17.6 10", "M11 4.4L7.2 10.6h5L9 16") : null);
+export const named = (name, o = {}) => el("span", "named", el("span", "nn", name), gradeMark(o.grade), crest(o.member));
+export const bondOf = t => (t.with ? S.me?.natures.bonds[NATURES.filter(n => n === t.element || n === t.with).join("+")] || S.me?.natures.bonds[[t.with, t.element].join("+")] || S.me?.natures.bonds[[t.element, t.with].join("+")] || "" : "");
+export const glyphs = t => { const s = el("span", "gs"); for (const e of [t.element, t.with]) if (e) { const g = el("span", "glyph", GLYPH[e]); g.dataset.e = e; g.title = ELEMENT[e]; s.append(g); } return s; };
+// The conditions a form can stretch: not those that hold somebody, nor those of a single moment
+const SHORT = ["guard", "smoke", "veil", "mirror", "candle", "poised", "tag", "dream", "echo", "stun", "freeze", "sleep"];
+// The same technique in one of its forms, worked out exactly as the server does it
+export function shape(t, id) {
+  const f = id && S.me?.forms.find(x => x.id === id); if (!f) return t; const n = { ...t, form: id, might: (t.might || 0) + (f.might || 0), cost: Math.round(t.cost * (1 + (f.cost || 0))), cooldown: (t.cooldown || 0) + (f.rest || 0), blood: (t.blood || 0) + (f.blood || 0), drain: (t.drain || 0) + (f.drain || 0), leech: (t.leech || 0) + (f.leech || 0), sure: t.sure || f.sure, cleanse: t.cleanse || f.cleanse };
+  if (f.pierce) n.pierce = f.pierce; if (f.area) n.area = f.area === "one" ? "" : f.area; if (f.longer) n.effects = (t.effects || []).map(e => (e.turns >= 2 && !SHORT.includes(e.id) ? { ...e, turns: e.turns + f.longer } : e)); return n;
+}
+export const formName = (t, id) => { const f = id && S.me?.forms.find(x => x.id === id); return f ? `${f.name} ${t.name}` : t.name; };
+export const tech = (id, form) => shape(plain(id), form);
+const plain = id => (S.me && S.me.allTechniques[id]) || { id, name: id, cost: 0, gain: 0, element: "steel", effects: [] };
 export const cond = id => (S.me && S.me.conditions[id]) || { name: id, good: false, text: "" };
 // Reactions: a technique of one kind on a target in one condition. more: how much stronger it gets
 export const COMBOS = [["Shatter", "freeze", ["steel", "earth"], 1.5], ["Conduct", "wet", ["storm"], 1.25], ["Blast", "poison", ["fire"], 1], ["Wildfire", "burn", ["wind"], 1.1], ["Steam", "burn", ["water"], 1]];
@@ -43,8 +66,9 @@ export const costOf = (f, t) => (f?.status?.wither > 0 ? Math.floor((t.cost * 3 
 export const petOf = id => (S.me && S.me.pets[id]) || { name: "The pet", text: "", move: "", big: { move: "", text: "" } };
 // What an attack would do right now, before dodges, critical hits and training against it
 export function forecast(a, d, t, rank = 1) {
-  if (!t.lo || !a || !d) return null; const A = a.status || {}, D = d.status || {}, P = a.paths || {}, e = edge(t.element, d.stance), c = COMBOS.find(k => k[0] === comboFor(t, D));
-  let k = (a.power || 1) * (1 + .12 * (rank - 1)) * (A.fury ? 1.25 : 1) * (A.weak ? .75 : 1) * (A.kindled ? 1.3 : 1) * (1 + .006 * (P.fire || 0)) * (1 + .01 * (P[t.element] || 0)) * (D.expose ? 1.25 : 1) * (D.sleep ? 1.3 : 1) * (e > 0 ? 1.2 : e < 0 ? .85 : 1) * (c ? c[3] : 1) * (D.warlord ? .7 : 1);
+  if (!t.lo || !a || !d) return null; const A = a.status || {}, D = d.status || {}, P = a.paths || {}, e = t.adapt && NATURES.includes(d.stance) ? 1 : edge(t.element, d.stance), c = COMBOS.find(k => k[0] === comboFor(t, D));
+  let k = (a.power || 1) * (1 + .12 * (rank - 1)) * (A.fury ? 1.25 : 1) * (A.weak ? .75 : 1) * (A.kindled ? 1.3 : 1) * (1 + .006 * (P.fire || 0)) * (1 + .01 * (P[t.element] || 0)) * (D.expose ? 1.25 : 1) * (D.sleep ? 1.3 : 1) * (e > 0 ? 1.2 : e < 0 ? .85 : 1) * (c ? c[3] : 1) * (D.warlord ? .7 : 1) * (1 + (t.might || 0));
+  const B = a.boons || {}, W = d.boons || {}, own = NATURES.includes(t.element); k *= (1 + (B.might || 0)) * (1 - (W.tough || 0)) * (own ? (1 + (B[t.element] || 0)) * (1 - (W["no:" + t.element] || 0)) : 1) * (D.poised ? .5 : 1) * (A.echo ? 1.5 : 1);
   if (D.guard && !t.shatter && t.pierce !== "full") k *= t.pierce === "half" ? .6 : .3; const n = t.hits || 1; return [Math.round(t.lo * n * k), Math.round(t.hi * n * k)];
 }
 export const COMBO_TEXT = { Shatter: "Half as much damage again.", Conduct: "25% more damage, and it may stun.", Blast: "The poison explodes.", Wildfire: "10% more damage, and the fire spreads.", Steam: "Puts the fire out and blinds." };
@@ -59,11 +83,12 @@ export function plays(t) {
 
 // What a technique does, as short facts
 export function facts(t, rank = 1) {
-  const k = 1 + .12 * (rank - 1), n = x => Math.round(x * k), out = [];
+  const k = (1 + .12 * (rank - 1)) * (1 + (t.might || 0)), n = x => Math.round(x * k), out = [];
   if (t.lo) out.push(["dmg", t.hits > 1 ? `${t.hits} × ${n(t.lo)}–${n(t.hi)} damage` : `${n(t.lo)}–${n(t.hi)} damage`]);
   if (t.heal) out.push(["good", `Heals ${n(t.heal)}`]);
   for (const e of t.effects || []) { const c = cond(e.id); out.push([e.self ? "good" : "bad", `${c.name}${e.turns > 1 ? ` ${e.turns} turns` : ""}${e.chance ? `, ${Math.round(e.chance * 100)}%` : ""}`, c.text]); }
   if (t.leech) out.push(["good", `Heals you for ${Math.round(t.leech * 100)}% of the damage`]);
+  if (t.adapt) out.push(["", "Takes on whatever nature beats the target's"]); if (t.pass) out.push(["", "Hands everything bad on you over to the target"]); if (t.steal) out.push(["good", "Steals everything good the target has"]);
   if (t.disperse) out.push(["", "Tears everything good off the target first"]); if (t.rewind) out.push(["good", `Your other techniques are ready ${plural(t.rewind, "turn")} sooner`]); if (t.drain) out.push(["", `Drains ${t.drain} energy`]); if (t.cleanse) out.push(["good", "Clears conditions"]);
   if (t.area === "enemies") out.push(["", "Hits every opponent"]); if (t.area === "team") out.push(["", "Reaches your whole team"]);
   if (t.shatter) out.push(["", "Breaks a guard"]); if (t.pierce === "full") out.push(["", "Ignores guard"]); if (t.pierce === "half") out.push(["", "Slips past most of a guard"]);

@@ -1,0 +1,11 @@
+{
+  "name": "koda-contracts",
+  "private": true,
+  "description": "Compiles the smart contracts of Koda",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "solc": "0.9.0"
+  }
+}
