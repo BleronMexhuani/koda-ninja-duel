@@ -1,5 +1,5 @@
 """Ray-traced 360 degree landscapes around the shrine, one per time of day.
-blender -b -P art/sky.py -- <out dir> [width] [theme ...]"""
+blender -b -P art/sky.py -- <out dir> <width of the panorama> <width of the view behind the gate> <samples> [theme ...]"""
 import math
 import os
 import random
@@ -11,12 +11,15 @@ from mathutils import Vector
 
 # sun: (compass angle from the gate, clockwise; elevation) in degrees. Keep in step with THEMES in engine.js.
 THEMES = {
-    "dusk": dict(sun=(-34, 7), sunI=7, sunC=(1, .50, .22), sky=.13, tint=(1.35, .80, .62), fog=(.80, .34, .16), fogTop=(.26, .17, .24), fogK=.95, cloud=(1.15, .42, .18), cover=.54, exp=.0, size=2.5),
-    "day": dict(sun=(38, 34), sunI=4.6, sunC=(1, .93, .80), sky=.11, fog=(.60, .74, .90), fogTop=(.42, .58, .80), fogK=.60, cloud=(1.25, 1.25, 1.25), cover=.54, exp=-.30, size=1.2),
-    "night": dict(sun=(30, 27), sunI=.85, sunC=(.62, .76, 1), sky=None, top=(.004, .008, .024), low=(.028, .050, .105), fog=(.036, .062, .120), fogTop=(.012, .022, .055), fogK=.95, cloud=(.10, .14, .25), cover=.44, exp=.9, moon=(1, .98, .92), stars=1),
-    "storm": dict(sun=(-20, 40), sunI=.8, sunC=(.75, .82, 1), sky=None, top=(.030, .036, .055), low=(.115, .125, .160), fog=(.125, .138, .175), fogTop=(.065, .072, .100), fogK=1.35, cloud=(.215, .235, .300), cover=.62, exp=.30),
-    "crimson": dict(sun=(0, 17), sunI=1.5, sunC=(1, .16, .10), sky=None, top=(.022, .002, .005), low=(.13, .008, .010), fog=(.115, .009, .011), fogTop=(.030, .003, .007), fogK=1.05, cloud=(.25, .018, .020), cover=.50, exp=.40, moon=(1.0, .055, .035), moonR=7.5),
+    "dusk": dict(sun=(-78, 11), sunI=11, sunC=(1, .50, .22), sky=.13, tint=(1.30, .84, .74), fog=(.86, .40, .24), fogTop=(.34, .24, .36), fogK=.42, cloud=(1.30, .50, .26), cover=.52, exp=.05, size=2.5, lit=2.6, leaves=1, look="AgX - High Contrast"),
+    "day": dict(sun=(-112, 33), sunI=6.4, sunC=(1, .92, .78), sky=.115, tint=(.74, .92, 1.16), fog=(.50, .70, .95), fogTop=(.34, .55, .90), fogK=.26, cloud=(1.5, 1.5, 1.5), cover=.50, exp=.0, size=1.0, lit=0, leaves=1, look="AgX - High Contrast"),
+    "night": dict(sun=(30, 27), sunI=2.2, sunC=(.58, .74, 1), sky=None, top=(.004, .009, .032), low=(.030, .062, .140), fog=(.036, .070, .150), fogTop=(.012, .024, .070), fogK=.50, cloud=(.12, .17, .32), cover=.44, exp=.95, moon=(1, .98, .92), stars=1, lit=5, leaves=0, look="AgX - High Contrast"),
+    "storm": dict(sun=(-20, 40), sunI=1.2, sunC=(.75, .84, 1), sky=None, top=(.030, .038, .062), low=(.125, .145, .200), fog=(.130, .150, .205), fogTop=(.065, .076, .115), fogK=.72, cloud=(.24, .27, .36), cover=.62, exp=.38, lit=3, leaves=0, look="AgX - High Contrast"),
+    "crimson": dict(sun=(0, 17), sunI=1.8, sunC=(1, .16, .10), sky=None, top=(.022, .002, .005), low=(.13, .008, .010), fog=(.115, .009, .011), fogTop=(.030, .003, .007), fogK=.62, cloud=(.25, .018, .020), cover=.50, exp=.45, moon=(1.0, .055, .035), moonR=7.5, lit=0, leaves=0, look="AgX - High Contrast"),
 }
+# the part behind the gate is drawn a second time, much larger: compass angles and heights in degrees. Keep in step with world.js
+FRONT = (-72, 72, -12, 40)
+LAKE = -56
 
 rng = np.random.default_rng(5)
 PERM = np.concatenate([rng.permutation(256)] * 2)
@@ -53,7 +56,10 @@ def height(x, y):
     rise = np.clip((r - 260) / 2100, 0, 1) ** .85
     a = np.arctan2(x, y)  # 0 = behind the gate
     gap = 1 - .55 * np.exp(-((a - .05) / .36) ** 2)  # leave open sky behind the gate
-    return -210 + rise * (90 + 1080 * h * gap) + perlin(x / 130, y / 130) * 26 * np.clip(r / 500, 0, 1)
+    near = np.clip((r - 60) / 260, 0, 1)
+    basin = np.exp(-(((y - 800) / 430) ** 2 + ((x - 40) / 640) ** 2) * 1.1)  # a lake lies in the valley behind the gate
+    fine = ridged(x / 210, y / 210, 6) * 60 * np.clip(rise * 2.2, 0, 1) + perlin(x / 47, y / 47) * 9 * near
+    return -66 + rise * (60 + 1250 * h * gap) + perlin(x / 130, y / 130) * 22 * np.clip(r / 500, 0, 1) + fine - 34 * basin
 
 
 def node(nt, kind, **kw):
@@ -86,8 +92,8 @@ def fogged(mat, T, shader):
     nz = node(nt, "ShaderNodeTexNoise")
     nz.inputs["Scale"].default_value, nz.inputs["Detail"].default_value = .0035, 7
     nt.links.new(geo.outputs["Position"], nz.inputs["Vector"])
-    top = math_node(nt, "MULTIPLY_ADD", nz.outputs["Fac"], 330, -205)
-    low = math_node(nt, "DIVIDE", math_node(nt, "SUBTRACT", top, z.outputs[2]), 95, clamp=True)
+    top = math_node(nt, "MULTIPLY_ADD", nz.outputs["Fac"], 230, -150)
+    low = math_node(nt, "DIVIDE", math_node(nt, "SUBTRACT", top, z.outputs[2]), 80, clamp=True)
     low = math_node(nt, "MULTIPLY", low, math_node(nt, "MULTIPLY", cam.outputs["View Distance"], 1 / 420, clamp=True))
     k = math_node(nt, "MAXIMUM", far, low, clamp=True)
     mixc = node(nt, "ShaderNodeMix", data_type="RGBA")
@@ -99,20 +105,17 @@ def fogged(mat, T, shader):
     nt.links.new(k, mx.inputs[0]); nt.links.new(shader, mx.inputs[1]); nt.links.new(em.outputs[0], mx.inputs[2]); nt.links.new(mx.outputs[0], out.inputs[0])
 
 
-def terrain(T):
-    na, nr = 1500, 460
-    a = np.linspace(0, 2 * np.pi, na, endpoint=False)
+def terrain(T, front=False):
+    na, nr = (4200, 1500) if front else (1800, 620)  # twice: the part in view as fine as the picture needs it, the rest coarser
+    lo, hi = math.radians(FRONT[0] - 3), math.radians(FRONT[1] + 3); a = np.linspace(lo, hi, na) if front else np.linspace(hi - .01, math.tau + lo + .01, na)
     r = 45 * (7200 / 45) ** np.linspace(0, 1, nr)
     A, R = np.meshgrid(a, r)
     X, Y = np.sin(A) * R, np.cos(A) * R
     Z = height(X, Y)
-    v = np.stack([X, Y, Z], -1).reshape(-1, 3)
-    i = np.arange(nr - 1)[:, None] * na + np.arange(na)[None]
-    j = np.arange(nr - 1)[:, None] * na + (np.arange(na)[None] + 1) % na
-    f = np.stack([i, j, j + na, i + na], -1).reshape(-1, 4)
-    me = bpy.data.meshes.new("terrain")
-    me.from_pydata(v.tolist(), [], f.tolist())
-    me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+    v = np.stack([X, Y, Z], -1).reshape(-1, 3).astype(np.float32)
+    i = (np.arange(nr - 1)[:, None] * na + np.arange(na - 1)[None]).reshape(-1)
+    f = np.stack([i, i + na, i + na + 1, i + 1], -1).astype(np.int32)
+    me = bpy.data.meshes.new("terrain"); me.vertices.add(len(v)); me.vertices.foreach_set("co", v.ravel()); me.loops.add(f.size); me.loops.foreach_set("vertex_index", f.ravel()); me.polygons.add(len(f)); me.polygons.foreach_set("loop_start", np.arange(0, f.size, 4, dtype=np.int32)); me.polygons.foreach_set("use_smooth", np.ones(len(f), bool)); me.update(calc_edges=True)
     ob = bpy.data.objects.new("terrain", me)
     bpy.context.scene.collection.objects.link(ob)
     m = bpy.data.materials.new("terrain"); m.use_nodes = True
@@ -120,11 +123,12 @@ def terrain(T):
     geo, sep, nrm = node(nt, "ShaderNodeNewGeometry"), node(nt, "ShaderNodeSeparateXYZ"), node(nt, "ShaderNodeSeparateXYZ")
     nt.links.new(geo.outputs["Position"], sep.inputs[0]); nt.links.new(geo.outputs["Normal"], nrm.inputs[0])
     n1, n2 = node(nt, "ShaderNodeTexNoise"), node(nt, "ShaderNodeTexNoise")
-    for n, s, d in ((n1, .012, 10), (n2, .09, 8)):
+    for n, s, d in ((n1, .012, 10), (n2, .030, 15)):
         n.inputs["Scale"].default_value, n.inputs["Detail"].default_value = s, d
         nt.links.new(geo.outputs["Position"], n.inputs["Vector"])
+    n2.inputs["Roughness"].default_value = .72; squash = node(nt, "ShaderNodeVectorMath", operation="MULTIPLY"); squash.inputs[1].default_value = (1, 1, .22); nt.links.new(geo.outputs["Position"], squash.inputs[0]); nt.links.new(squash.outputs[0], n2.inputs["Vector"])
     rock = node(nt, "ShaderNodeValToRGB")
-    for e, (p, c) in zip(rock.color_ramp.elements, ((.35, (.045, .043, .046, 1)), (.68, (.20, .185, .175, 1)))):
+    for e, (p, c) in zip(rock.color_ramp.elements, ((.36, (.050, .046, .050, 1)), (.64, (.30, .265, .235, 1)))):
         e.position, e.color = p, c
     nt.links.new(n2.outputs["Fac"], rock.inputs[0])
 
@@ -137,15 +141,15 @@ def terrain(T):
             else:
                 nt.links.new(q, x.inputs[i])
         return x.outputs[2]
-    line = math_node(nt, "MULTIPLY_ADD", n1.outputs["Fac"], 420, 40)
-    flat = math_node(nt, "MULTIPLY", math_node(nt, "SUBTRACT", nrm.outputs[2], .60), 5, clamp=True)
+    line = math_node(nt, "MULTIPLY_ADD", n1.outputs["Fac"], 420, -60)
+    flat = math_node(nt, "MULTIPLY", math_node(nt, "SUBTRACT", nrm.outputs[2], .46), 4, clamp=True)
     snow = math_node(nt, "MULTIPLY", math_node(nt, "DIVIDE", math_node(nt, "SUBTRACT", sep.outputs[2], line), 70, clamp=True), flat)
     grass = math_node(nt, "MULTIPLY", math_node(nt, "DIVIDE", math_node(nt, "SUBTRACT", math_node(nt, "SUBTRACT", line, 30), sep.outputs[2]), 90, clamp=True), flat)
-    c = mixed(grass, rock.outputs[0], (.028, .042, .022, 1))
+    c = mixed(grass, rock.outputs[0], (.060, .100, .030, 1))
     c = mixed(snow, c, (.80, .84, .90, 1))
     b = node(nt, "ShaderNodeBsdfPrincipled")
     nt.links.new(c, b.inputs["Base Color"]); b.inputs["Roughness"].default_value = .85
-    bump = node(nt, "ShaderNodeBump"); bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = .8, 9
+    bump = node(nt, "ShaderNodeBump"); bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 1.0, 9
     nt.links.new(n2.outputs["Fac"], bump.inputs["Height"]); nt.links.new(bump.outputs[0], b.inputs["Normal"])
     fogged(m, T, b.outputs[0])
     me.materials.append(m)
@@ -169,19 +173,23 @@ def forest(T):
     m = bpy.data.materials.new("pine"); m.use_nodes = True
     nt = m.node_tree; nt.nodes.clear()
     info, ramp, b = node(nt, "ShaderNodeObjectInfo"), node(nt, "ShaderNodeValToRGB"), node(nt, "ShaderNodeBsdfPrincipled")
-    for e, c in zip(ramp.color_ramp.elements, ((.008, .018, .012, 1), (.035, .055, .024, 1))):
+    ramp.color_ramp.interpolation = "CONSTANT" if T["leaves"] else "LINEAR"
+    for e, c in zip(ramp.color_ramp.elements, ((.012, .034, .018, 1), (.052, .090, .030, 1))):
         e.color = c
+    if T["leaves"]:  # autumn among the firs
+        for p, c in ((.30, (.022, .052, .022, 1)), (.58, (.050, .085, .026, 1)), (.78, (.36, .105, .018, 1)), (.88, (.46, .22, .030, 1)), (.95, (.30, .040, .018, 1))):
+            ramp.color_ramp.elements.new(p).color = c
     nt.links.new(info.outputs["Random"], ramp.inputs[0]); nt.links.new(ramp.outputs[0], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = .9
     fogged(m, T, b.outputs[0]); me.materials.append(m)
     tree = bpy.data.objects.new("pine", me); bpy.context.scene.collection.objects.link(tree)
     g = np.random.default_rng(9)
-    n = 190000
-    r, a = 120 * (3600 / 120) ** g.random(n), g.random(n) * 2 * np.pi
+    n = 420000
+    r, a = 170 * (4200 / 170) ** g.random(n), g.random(n) * 2 * np.pi
     x, y = np.sin(a) * r, np.cos(a) * r
     z = height(x, y)
     e = 6.0
     slope = np.hypot(height(x + e, y) - z, height(x, y + e) - z) / e
-    keep = (slope < 1.05) & (z < 170 + 130 * perlin(x / 210, y / 210)) & (perlin(x / 160 + 9, y / 160) > -.30)
+    keep = (slope < 1.15) & (z > LAKE + 4) & (np.hypot(x - 175, y - 1330) > 190) & (np.hypot((x + 340) / 1.4, y - 1080) > 130) & (z < 190 + 150 * perlin(x / 210, y / 210)) & (perlin(x / 160 + 9, y / 160) > -.30)
     x, y, z = x[keep], y[keep], z[keep]
     s = g.uniform(11, 25, len(x)) ; th = g.random(len(x)) * 6.28
     vs = np.empty((len(x) * 3, 3))
@@ -192,6 +200,84 @@ def forest(T):
     host = bpy.data.objects.new("spots", pm); bpy.context.scene.collection.objects.link(host)
     tree.parent = host; host.instance_type = "FACES"; host.use_instance_faces_scale = True; host.instance_faces_scale = 1; host.show_instancer_for_render = False
     print("TREES", len(x))
+
+
+def paintwork(name, c, T, rough=.7, glow=0.):
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
+    if glow:
+        b = node(nt, "ShaderNodeEmission"); b.inputs[0].default_value, b.inputs[1].default_value = (*c, 1), glow
+    else:
+        b = node(nt, "ShaderNodeBsdfPrincipled"); b.inputs["Base Color"].default_value, b.inputs["Roughness"].default_value = (*c, 1), rough
+    fogged(m, T, b.outputs[0]); return m
+
+
+def village(T):
+    """A town on the shore of the lake: houses in rows, two pagodas and a red gate standing in the water."""
+    v, f, mat = [], [], []
+
+    def box(c, s, m, turn=0., top=1.):
+        b = len(v); co, si = math.cos(turn), math.sin(turn)
+        for z, k in ((0, 1), (1, top)):
+            for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                X, Y = x * s[0] * k, y * s[1] * k; v.append((c[0] + X * co - Y * si, c[1] + X * si + Y * co, c[2] + z * s[2]))
+        for q in ((0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)):
+            f.append(tuple(b + i for i in q)); mat.append(m)
+
+    def roof(c, s, h, turn, m=1):  # eaves that turn up at the corners
+        b = len(v); co, si = math.cos(turn), math.sin(turn); rings = ((1.0, 0., .13), (.74, .20, .03), (.44, .52, 0), (.16, 1., 0))
+        for k, z, lift in rings:
+            for i in range(16):
+                a = i / 16 * 4; e, t = int(a), a % 1; x, y = ((-1 + 2 * t, -1), (1, -1 + 2 * t), (1 - 2 * t, 1), (-1, 1 - 2 * t))[e]; X, Y = x * s[0] * k, y * s[1] * k; v.append((c[0] + X * co - Y * si, c[1] + X * si + Y * co, c[2] + (z + lift * abs(2 * t - 1) ** 3) * h))
+        for j in range(3):
+            for i in range(16):
+                f.append((b + j * 16 + i, b + j * 16 + (i + 1) % 16, b + j * 16 + 16 + (i + 1) % 16, b + j * 16 + 16 + i)); mat.append(m)
+        f.append(tuple(b + 48 + i for i in range(16))); mat.append(m); f.append(tuple(b + i for i in range(15, -1, -1))); mat.append(3)
+
+    def house(x, y, w, d, h, turn, floors=1):
+        z = float(height(np.array([x]), np.array([y]))[0]); z = max(z, LAKE + 2.5) - 1
+        box((x, y, z - 6), (w * 1.04, d * 1.04, 7), 4, turn)
+        for i in range(floors):
+            k = 1 - .16 * i; box((x, y, z + 1 + i * (h + 1.6)), (w * k, d * k, h), 0, turn)
+            for q in (-.55, 0, .55):  # windows
+                for side in (-1, 1):
+                    box((x + math.cos(turn) * w * k * q - math.sin(turn) * d * k * side, y + math.sin(turn) * w * k * q + math.cos(turn) * d * k * side, z + 1 + i * (h + 1.6) + h * .30), (w * k * .17, .25, h * .42), 2, turn)
+            roof((x, y, z + 1 + i * (h + 1.6) + h), (w * k * 1.32, d * k * 1.42), h * (.95 if i == floors - 1 else .5), turn)
+
+    def pagoda(x, y, s, floors=5):
+        z = max(float(height(np.array([x]), np.array([y]))[0]), LAKE + 2.5) - 1; box((x, y, z - 8), (s * 1.3, s * 1.3, 11), 4); z += 3
+        for i in range(floors):
+            k = (1 - .135 * i) * s; box((x, y, z), (k * .74, k * .74, s * .62), 3)
+            for q in (-.40, 0, .40):
+                for a in range(4):
+                    t = a * math.pi / 2; box((x + math.cos(t) * k * .745 - math.sin(t) * k * q, y + math.sin(t) * k * .745 + math.cos(t) * k * q, z + s * .14), (.25, k * .13, s * .34), 2, t)
+            z += s * .62; roof((x, y, z), (k * 1.36, k * 1.36), s * .40, 0); z += s * .30
+        box((x, y, z), (.5, .5, s * 1.3), 5, 0, .3)
+        for i in range(5):
+            box((x, y, z + s * (.25 + .16 * i)), (1.6 - .2 * i, 1.6 - .2 * i, .7), 5)
+    rnd = random.Random(12)
+    pagoda(120, 1240, 34); pagoda(-300, 1010, 24, 4); pagoda(470, 1220, 22, 4)
+    for cx, cy, n, spread in ((190, 1290, 74, 170), (-340, 1060, 44, 130), (450, 1190, 34, 120), (-20, 1560, 40, 210)):
+        put = []
+        for _ in range(n * 6):
+            x, y = cx + rnd.gauss(0, spread), cy + rnd.gauss(0, spread * .55); z = float(height(np.array([x]), np.array([y]))[0])
+            if len(put) < n and LAKE + 1 < z < LAKE + 150 and all(math.hypot(x - a, y - b) > 31 for a, b in put) and math.hypot(x - 120, y - 1240) > 56:
+                put.append((x, y)); house(x, y, rnd.uniform(9, 15), rnd.uniform(7.5, 10), rnd.uniform(6.0, 7.6), rnd.choice((0, .3, -.35, 1.57, 1.3)) + rnd.uniform(-.1, .1), rnd.choice((1, 1, 2, 2, 3)))
+    x, y, z, s = -60, 640, LAKE - 1, 27  # the gate in the lake
+    for q in (-1, 1):
+        box((x + q * s * .72, y, z), (1.25, 1.25, s * 1.75), 3, 0, .86)
+    box((x, y, z + s * 1.18), (s * .98, .8, 1.5), 3); box((x, y, z + s * 1.62), (s * 1.16, 1.2, 1.6), 3); box((x, y, z + s * 1.62 + 1.6), (s * 1.26, 1.7, 1.2), 1)
+    me = bpy.data.meshes.new("village"); me.from_pydata(v, [], f)
+    lit = T["lit"]
+    for args in (("plaster", (.62, .55, .44)), ("tiles", (.040, .052, .070), .45), ("window", (1.0, .52, .18) if lit else (.06, .05, .05), .4, lit), ("red", (.42, .045, .026)), ("stone", (.20, .19, .18)), ("gold", (.65, .42, .12), .3)):
+        me.materials.append(paintwork(args[0], args[1], T, args[2] if len(args) > 2 else .7, args[3] if len(args) > 3 else 0))
+    me.polygons.foreach_set("material_index", mat); bpy.context.scene.collection.objects.link(bpy.data.objects.new("village", me))
+
+
+def lake(T):
+    me = bpy.data.meshes.new("lake"); R = 2600; me.from_pydata([(-R, -R, LAKE), (R, -R, LAKE), (R, R, LAKE), (-R, R, LAKE)], [], [(0, 1, 2, 3)])
+    m = bpy.data.materials.new("lake"); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); b = node(nt, "ShaderNodeBsdfPrincipled"); b.inputs["Base Color"].default_value = (.012, .060, .080, 1); b.inputs["Roughness"].default_value = .06
+    geo, n, bump = node(nt, "ShaderNodeNewGeometry"), node(nt, "ShaderNodeTexNoise"), node(nt, "ShaderNodeBump"); n.inputs["Scale"].default_value, n.inputs["Detail"].default_value = .16, 6; nt.links.new(geo.outputs["Position"], n.inputs["Vector"]); bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = .10, 1.2
+    nt.links.new(n.outputs["Fac"], bump.inputs["Height"]); nt.links.new(bump.outputs[0], b.inputs["Normal"]); fogged(m, T, b.outputs[0]); me.materials.append(m); bpy.context.scene.collection.objects.link(bpy.data.objects.new("lake", me))
 
 
 def world(T, d):
@@ -261,12 +347,12 @@ def world(T, d):
     nt.links.new(c, bg.inputs[0]); nt.links.new(bg.outputs[0], out.inputs[0])
 
 
-def render(name, out, width):
+def render(name, out, width, front=0, samples=96):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     T, sc = THEMES[name], bpy.context.scene
     a, e = map(math.radians, T["sun"])
     d = Vector((math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e)))
-    terrain(T); forest(T); world(T, d)
+    terrain(T); terrain(T, True); forest(T); village(T); lake(T); world(T, d)
     l = bpy.data.lights.new("sun", "SUN"); l.energy, l.color, l.angle = T["sunI"], T["sunC"], math.radians(T.get("size", 2))
     lo = bpy.data.objects.new("sun", l); lo.rotation_euler = d.to_track_quat("Z", "Y").to_euler(); sc.collection.objects.link(lo)
     cam = bpy.data.cameras.new("c"); cam.type = "PANO"; cam.clip_end = 20000; cam.panorama_type = "EQUIRECTANGULAR"
@@ -281,17 +367,19 @@ def render(name, out, width):
                 sc.cycles.device = "GPU"; break
         except TypeError:
             pass
-    sc.cycles.samples, sc.cycles.use_denoising, sc.cycles.max_bounces = 96, True, 4
+    sc.cycles.samples, sc.cycles.use_denoising, sc.cycles.max_bounces = samples, True, 4
     sc.render.resolution_x, sc.render.resolution_y = width, width // 2
-    sc.view_settings.view_transform, sc.view_settings.look, sc.view_settings.exposure = "AgX", "AgX - Medium High Contrast", T["exp"]
-    sc.render.image_settings.file_format, sc.render.image_settings.quality = "WEBP", 88
-    sc.render.filepath = os.path.join(out, "sky-%s.webp" % name)
-    bpy.ops.render.render(write_still=True)
-    print("SKY", name, os.path.getsize(sc.render.filepath) // 1024, "KB")
+    sc.view_settings.view_transform, sc.view_settings.look, sc.view_settings.exposure = "AgX", T["look"], T["exp"]
+    sc.render.image_settings.file_format, sc.render.image_settings.quality = "WEBP", 93
+    if width:
+        sc.render.filepath = os.path.join(out, "sky-%s.webp" % name); bpy.ops.render.render(write_still=True); print("SKY", name, os.path.getsize(sc.render.filepath) // 1024, "KB", flush=True)
+    if front:
+        a, b, lo, hi = map(math.radians, FRONT); cam.longitude_min, cam.longitude_max, cam.latitude_min, cam.latitude_max = a, b, lo, hi; sc.render.resolution_x, sc.render.resolution_y = front, round(front * (hi - lo) / (b - a) / 8) * 8
+        sc.render.filepath = os.path.join(out, "vista-%s.webp" % name); bpy.ops.render.render(write_still=True); print("VISTA", name, sc.render.resolution_x, sc.render.resolution_y, os.path.getsize(sc.render.filepath) // 1024, "KB", flush=True)
 
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]
     os.makedirs(args[0], exist_ok=True)
-    for t in args[2:] or THEMES:
-        render(t, os.path.abspath(args[0]), int(args[1]) if len(args) > 1 else 4096)
+    for t in args[4:] or THEMES:
+        render(t, os.path.abspath(args[0]), int(args[1]), int(args[2]), int(args[3]))

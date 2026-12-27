@@ -4,6 +4,7 @@ import { part, surfaceMaterial, quality, wind } from "./look.js";
 import { NOISE } from "./fx.js";
 
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = t => t * t * (3 - 2 * t);
+const DRAWN = true; // no single hairs in a drawing: the coat is one clean shape
 const WHITE = new THREE.Color(1, 1, 1), T = { a: v3(), b: v3(), c: v3(), q: new THREE.Quaternion() };
 /* len: fur length in metres, cells: strands per metre, kind: how it moves, pace: metres a second it likes to run at */
 const KIND = {
@@ -72,10 +73,10 @@ export class Pet {
     this.b = {}; this.rest = {}; const list = [], byName = {};
     for (const [n, p, x, y, z] of g.userData.head.bones) { const b = new THREE.Bone(); b.name = n; const P = byName[p]; b.position.set(x, y, z); if (P) { b.position.sub(P.at); P.b.add(b); } else this.body.add(b); byName[n] = { b, at: v3(x, y, z) }; this.b[n] = b; this.rest[n] = b.position.clone(); list.push(b); }
     this.at = Object.fromEntries(Object.entries(byName).map(([n, o]) => [n, o.at])); this.body.updateMatrixWorld(true); const skel = this.skel = new THREE.Skeleton(list);
-    this.hide = as ? spectre(as) : surfaceMaterial({ scale: 16 }); this.mats = [this.hide]; this.mesh = {};
+    this.hide = as ? spectre(as) : surfaceMaterial({ scale: 16, drawn: true }); this.mats = [this.hide]; this.mesh = {};
     for (const geo of g.userData.all) {
       const N = geo.attributes.normal; if (!geo.userData.sound) { geo.userData.sound = true; for (let i = 0; i < N.count; i++) if (Math.abs(N.getX(i)) + Math.abs(N.getY(i)) + Math.abs(N.getZ(i)) < .1) N.setXYZ(i, 0, 1, 0); } // folded skin at the tip of a tail has no direction of its own
-      let G = geo, M = this.hide; if (geo.name === "body" && K.len && !as) { G = furry(geo, quality.lite ? 7 : Math.max(9, Math.min(16, Math.round(1.1e6 / (geo.index.count / 3))))); M = this.fur = furMaterial({ ...K, root: g.userData.head.root }); this.mats.push(M); this.own = G; }
+      let G = geo, M = this.hide; if (geo.name === "body" && K.len && !as && !DRAWN) { G = furry(geo, quality.lite ? 7 : Math.max(9, Math.min(16, Math.round(1.1e6 / (geo.index.count / 3))))); M = this.fur = furMaterial({ ...K, root: g.userData.head.root }); this.mats.push(M); this.own = G; }
       const m = new THREE.SkinnedMesh(G, M); m.bind(skel, new THREE.Matrix4()); m.frustumCulled = false; m.receiveShadow = !as; if (as) m.renderOrder = 8; this.body.add(m); this.mesh[geo.name] = m;
       if (G !== geo) { const s = new THREE.SkinnedMesh(geo, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); s.bind(skel, new THREE.Matrix4()); s.frustumCulled = false; s.castShadow = true; this.mats.push(s.material); this.body.add(s); } else m.castShadow = !as || as.solid > .5; // sixteen coats of fur need only one shadow
     }

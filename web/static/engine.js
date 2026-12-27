@@ -8,6 +8,7 @@ import { RenderPass } from "./vendor/RenderPass.js";
 import { ShaderPass } from "./vendor/ShaderPass.js";
 import { UnrealBloomPass } from "./vendor/UnrealBloomPass.js";
 import { Lens } from "./lens.js";
+import { Lines } from "./drawn.js";
 import { OutputPass } from "./vendor/OutputPass.js";
 import { Effects, NOISE, rnd, pick, clamp, smooth, easeOut, easeIn, v3, col, TAU } from "./fx.js";
 import { SLOT, fullLook, FEMALE, STAVES, dress, loadLook, part, quality as parts, surfaceMaterial } from "./look.js";
@@ -32,7 +33,7 @@ const glowOf = eyes => { const h = {}, c = new THREE.Color(eyes); c.getHSL(h); c
 const G = { time: 0, scale: 1, hold: 0, slow: 0, shake: 0, epoch: 0, timers: [], dim: 0, dimT: 0, active: null };
 let renderer, scene, camera, composer, bloom, warp, ink, fx, canvas, wrap, overlay, bars, titleEl, flashEl, bannerEl;
 let assets = null, loading = null, running = false, last = 0, myTeam = "p", mode = "none";
-let giants = [], fighters = [], selectable = null, hovered = null, target = null, targetRing = null, quality = 3, sharp = 1, edges = null, glass = null, inset = { top: 0, bottom: 0, left: 0, right: 0, now: 0, side: 0 }, home = "dusk";
+let giants = [], fighters = [], selectable = null, hovered = null, target = null, targetRing = null, quality = 3, sharp = 1, edges, crisp = null, glass = null, pen = null, inset = { top: 0, bottom: 0, left: 0, right: 0, now: 0, side: 0 }, home = "dusk";
 let hooks = { hud() {}, log() {}, moveName: x => x, condition: x => ({ name: x, good: false }), acting() {}, target() {}, petLine: (id, name) => `${name}'s ${id} helps.`, petting() {}, petMove: id => id };
 const TINT = { hare: "#ff8a6a", lion: "#ffd27a", cat: "#ff9a4a", fox: "#bfe8ff", wolf: "#a8cdff", crow: "#aab6ff", toad: "#b8e06a", turtle: "#8fe2ff", owl: "#ffe2a0", dragon: "#ff8a3a" }; // the colour of a companion's big moment
 
@@ -356,11 +357,11 @@ const closeLens = fov => { const W = wrap?.clientWidth || 1, H = wrap?.clientHei
 const spread = () => camera.aspect < 1 ? .56 : 1;
 function wide(k = 3.2) {
   cam.follow = cam.keep = null; cam.k = k; cam.fovT = lens(34);
-  const duo = fighters.length > 2, solo = mode === "show", span = solo ? .95 : (duo ? 4.7 : fighters.some(f => f.wears.pet) ? 3.84 : 3.55) * (spread() < 1 ? .62 : 1), a = camera.aspect, W = wrap?.clientWidth || 1, H = wrap?.clientHeight || 1, tv = Math.tan(cam.fovT * Math.PI / 360), seeW = clamp(1 - (inset.left + inset.right) / W, .3, 1), seeH = clamp(1 - (inset.top + inset.bottom) / H, .3, 1), dist = clamp(Math.max(span / (tv * a * seeW), (solo ? 1.16 : 1.5) / (tv * seeH)), solo ? 3.9 : duo ? 6.9 : 5.6, 19);
+  const duo = fighters.length > 2, solo = mode === "show", span = solo ? .95 : (duo ? 6.7 : fighters.some(f => f.wears.pet) ? 6.0 : 5.5) * (spread() < 1 ? .43 : 1), a = camera.aspect, W = wrap?.clientWidth || 1, H = wrap?.clientHeight || 1, tv = Math.tan(cam.fovT * Math.PI / 360), seeW = clamp(1 - (inset.left + inset.right) / W, .3, 1), seeH = clamp(1 - (inset.top + inset.bottom) / H, .3, 1), dist = clamp(Math.max(span / (tv * a * seeW), (solo ? 1.16 : 2.15) / (tv * seeH)), solo ? 3.9 : duo ? 9.4 : 8.2, 23);
   const tall = !solo && fighters.some(f => f.giant && f.status.warlord);
   if (solo) { const f = fighters[0], z = cam.zoom || 0; if (!f) return; if (z < 0) { cam.posT.set(f.pos.x + .95, .78, dist * .74); cam.lookT.set(f.pos.x + .46, .60, 0); return; } // the companion comes first
     const x = f.pos.x + (cam.shift + (f.wears.pet ? .20 : 0)) * (1 - z); cam.posT.set(x + .25, 1.25 + z * .34, dist * (1 - z * .72) * (f.wears.pet && !z ? 1.07 : 1)); cam.lookT.set(x, .93 + z * .62, 0); return; }
-  cam.posT.set(0, duo ? 2.35 : 1.45, dist * (tall ? 1.12 : 1)); cam.lookT.set(0, (duo ? .95 : 1.10) + (tall ? .42 : 0), 0);
+  cam.posT.set(0, duo ? 3.05 : 2.15, dist * (tall ? 1.12 : 1)); cam.lookT.set(0, (duo ? 1.15 : 1.42) + (tall ? .42 : 0), 0);
 }
 function shot(pos, look, { k = 6, fov = 34, cut = false, keep = null } = {}) { cam.follow = null; cam.keep = keep; cam.posT.copy(pos); cam.lookT.copy(look); cam.fovT = fov = closeLens(fov); cam.k = k; if (cut && !REDUCED) { cam.pos.copy(pos); cam.look.copy(look); cam.fov = fov; cam.fresh = true; } }
 // Low hero shot of a caster, from the front and slightly to the side
@@ -642,11 +643,11 @@ function reset() {
 }
 // list: fighter states. The viewer's team always stands on the left. Resolves when everyone is dressed.
 function setup(list, { team = "p", theme: th = "dusk" } = {}) {
-  reset(); mode = "fight"; myTeam = team; World.setTheme(th);
+  reset(); mode = "fight"; myTeam = team; const land = Promise.race([World.setTheme(th), new Promise(r => setTimeout(r, 5000))]); // the right mountains before the curtain opens
   const teams = { l: list.filter(f => (f.team || f.side) === team), r: list.filter(f => (f.team || f.side) !== team) };
   for (const [k, dir] of [["l", 1], ["r", -1]]) teams[k].forEach((d, i, all) => { const pos = all.length > 1 ? (i ? v3(-dir * 3.85, 0, -1.30) : v3(-dir * 2.8, 0, 1.0)) : v3(-dir * 2.8, 0, 0); pos.x *= spread(); fighters.push(new Fighter(d, pos, dir)); });
   for (const f of fighters) { f.faceHome(); f.yaw = f.yawT; }
-  wide(); cam.pos.copy(cam.posT).add(v3(0, 1.6, 3)); cam.look.copy(cam.lookT); hooks.hud(); const ep = G.epoch; return Promise.all(fighters.map(f => f.ready)).then(() => (warming = ep === G.epoch ? warm().catch(e => console.warn(e)) : Promise.resolve()));
+  wide(); cam.pos.copy(cam.posT).add(v3(0, 1.6, 3)); cam.look.copy(cam.lookT); hooks.hud(); const ep = G.epoch; return Promise.all([land, ...fighters.map(f => f.ready)]).then(() => (warming = ep === G.epoch ? warm().catch(e => console.warn(e)) : Promise.resolve()));
 }
 /* One fighter on stage, for the menus. Calling it again with another look changes the clothes without a blink. */
 let dressing = 0;
@@ -700,14 +701,14 @@ function guess() {
 // 4 strong graphics card, 3 desktop, 2 modest desktop, 1 phone or small graphics chip, 0 whatever still runs
 function applyQuality() {
   const lite = quality < 2; fx.low = lite; bloom.enabled = quality > 0; edges.enabled = lite; World.shadows([0, 1024, 2048, 2048, 4096][quality]); World.detail(quality); fx.lights.forEach((l, i) => { l.visible = !lite || !i; }); renderer.shadowMap.autoUpdate = !lite; renderer.shadowMap.needsUpdate = true;
-  composer.renderTarget1.samples = 0; const ultra = quality > 3, n = [0, 0, 2, 4, 4][quality], t = composer.renderTarget2; if (t.samples !== n || !!t.depthTexture !== ultra) { t.samples = n; t.dispose(); t.depthTexture?.dispose(); t.depthTexture = ultra ? new THREE.DepthTexture(t.width, t.height, THREE.FloatType) : null; } glass.enabled = ultra; glass.depth.value = t.depthTexture; parts.ultra = ultra;
+  composer.renderTarget1.samples = 0; const ultra = quality > 3, n = [0, 0, 2, 4, 4][quality], t = composer.renderTarget2; if (t.samples !== n || !t.depthTexture) { t.samples = n; t.dispose(); t.depthTexture?.dispose(); t.depthTexture = new THREE.DepthTexture(t.width, t.height, THREE.FloatType); } pen.u.tDepth.value = t.depthTexture; glass.enabled = ultra; glass.depth.value = t.depthTexture; parts.ultra = ultra;
   parts.lite = lite; const all = new Set([propMat, iceMat]); scene.traverse(o => { if (o.material?.userData?.u) all.add(o.material); }); for (const m of all) if (!!m.defines.LITE !== lite || !!m.defines.ULTRA !== ultra) { if (lite) m.defines.LITE = 1; else delete m.defines.LITE; if (ultra) m.defines.ULTRA = 1; else delete m.defines.ULTRA; m.needsUpdate = true; }
   resize();
 }
 // The best level draws larger than the screen and shrinks the picture
 function resize() {
   if (!wrap || !renderer) return; const w = wrap.clientWidth, h = wrap.clientHeight; if (!w || !h) return;
-  const dpr = window.devicePixelRatio || 1, pr = (quality > 3 ? Math.max(1, Math.min(dpr * 1.5, Math.sqrt(8.3e6 / (w * h)))) : Math.min(dpr, [.9, 1.4, 1.25, 1.75][quality])) * sharp; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); composer.setPixelRatio(pr); composer.setSize(w, h); edges.uniforms.uPx.value.set(1 / (w * pr), 1 / (h * pr));
+  const dpr = window.devicePixelRatio || 1, pr = (quality > 3 ? Math.max(1, Math.min(dpr * 1.5, Math.sqrt(8.3e6 / (w * h)))) : Math.min(dpr, [1, 1.6, 1.5, 2][quality])) * sharp; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); composer.setPixelRatio(pr); composer.setSize(w, h); edges.uniforms.uPx.value.set(1 / (w * pr), 1 / (h * pr)); { const wide = Math.max(1, pr / dpr); crisp.uniforms.uPx.value.set(wide / (w * pr), wide / (h * pr)); }
   camera.aspect = w / h; camera.updateProjectionMatrix(); if (mode !== "none" && !G.active?.busy) wide();
   if (running && !G.blind) composer.render(); // a new size clears the picture
 }
@@ -724,12 +725,12 @@ window.KodaEngine = {
   mount(el) {
     wrap = el; canvas = document.createElement("canvas"); canvas.setAttribute("aria-label", "Battle stage"); const mk = c => { const d = document.createElement("div"); d.className = c; return d; };
     overlay = mk("overlay"); bars = mk("bars"); titleEl = mk("techtitle"); flashEl = mk("flash"); bannerEl = mk("banner"); el.prepend(canvas, bars, flashEl, overlay, titleEl, bannerEl);
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" }); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" }); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.16; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
     scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(34, 2, .1, 400); World.lights(scene, renderer);
     const small = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 900, ask = new URLSearchParams(location.search).get("q");
     quality = ask !== null ? clamp(+ask, 0, 4) : small ? Math.min(1, guess()) : guess(); parts.lite = quality < 2; parts.ultra = quality > 3;
     fx = new Effects(scene, camera, G);
-    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 }); composer = new EffectComposer(renderer, rt); composer.addPass(new RenderPass(scene, camera)); glass = new Lens(camera, null); glass.enabled = false; composer.addPass(glass);
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 }); composer = new EffectComposer(renderer, rt); composer.addPass(new RenderPass(scene, camera)); pen = new Lines(camera); composer.addPass(pen); glass = new Lens(camera, null); glass.enabled = false; composer.addPass(glass);
     { const draw = composer.render.bind(composer); composer.render = () => { composer.writeBuffer = composer.renderTarget1; composer.readBuffer = composer.renderTarget2; draw(); }; } // the scene always lands in the target with smooth edges
     warp = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uK: { value: 0 }, uT: { value: 0 } }, vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
       fragmentShader: `uniform sampler2D tDiffuse; uniform float uK, uT; varying vec2 vUv; void main(){ vec2 p = vUv - .5; float r = length(p); vec2 o = p * sin(r * 26. - uT * 4.) * .010 + vec2(sin(p.y * 17. + uT * 2.), cos(p.x * 14. - uT * 1.7)) * .0045; vec2 u = vUv + o * uK; vec2 s = p * .010 * uK;
@@ -746,7 +747,7 @@ window.KodaEngine = {
           vec2 e = vec2(.0013 / uAspect * 1.6, .0021); float g = dot(c, vec3(.3, .59, .11)), g1 = dot(texture2D(tDiffuse, vUv + vec2(e.x, 0.)).rgb, vec3(.3, .59, .11)), g2 = dot(texture2D(tDiffuse, vUv + vec2(0., e.y)).rgb, vec3(.3, .59, .11)); float edge = smoothstep(.035, .13, (abs(g - g1) + abs(g - g2)) / (.35 + g));
           float grain = h(floor(q.x * 420.)) * .5 + h(floor(q.y * 380.) + 9.) * .5; vec3 paper = vec3(.945, .915, .850) - grain * .035; float shade = smoothstep(.42, .06, g) * .34 + smoothstep(.075, .03, g) * .62; float red = smoothstep(.10, .26, c.r - max(c.g, c.b) * 1.35);
           vec3 k = mix(paper, vec3(.055, .045, .06), clamp(shade + edge * .75, 0., .97)); k = mix(k, mix(vec3(.72, .10, .09), vec3(.32, .03, .04), smoothstep(.5, .1, c.r)), red * .85); c = mix(c, k, on_); c = mix(c, vec3(.05, .04, .06), rim * .85); }
-        if (uInk > .5) { vec2 e = vec2(.0016, .0016 * uAspect); float g = dot(c, vec3(.3, .59, .11)), gx = dot(texture2D(tDiffuse, vUv + vec2(e.x, 0.)).rgb, vec3(.3, .59, .11)), gy = dot(texture2D(tDiffuse, vUv + vec2(0., e.y)).rgb, vec3(.3, .59, .11)); float v = smoothstep(.50, .56, g + .32 * smoothstep(.55, .0, r)); v = mix(v, 1. - v, smoothstep(.06, .13, abs(g - gx) + abs(g - gy))); c = mix(vec3(.03, .02, .04), vec3(.98, .96, .93), max(v, l)); c = mix(c, vec3(.78, .06, .07), (1. - v) * smoothstep(.20, .0, r)); }
+        if (uInk > .5) { vec2 e = vec2(.0016, .0016 * uAspect); vec3 L3 = vec3(.3, .59, .11), wide_ = c, wx = vec3(0.), wy = vec3(0.); for (int i = 0; i < 12; i++) { float q = float(i) * 2.4, w = .0062 * sqrt((float(i) + .5) / 12.); vec2 o = vec2(cos(q), sin(q) * uAspect) * w; wide_ += texture2D(tDiffuse, vUv + o).rgb; wx += texture2D(tDiffuse, vUv + o + vec2(e.x * 2., 0.)).rgb; wy += texture2D(tDiffuse, vUv + o + vec2(0., e.y * 2.)).rgb; } /* broad strokes, no pine needles */ float g = dot(wide_ / 13., L3), gx = dot(wx / 12., L3), gy = dot(wy / 12., L3); float v = smoothstep(.50, .56, g + .32 * smoothstep(.55, .0, r)); v = mix(v, 1. - v, smoothstep(.06, .13, abs(g - gx) + abs(g - gy))); c = mix(vec3(.03, .02, .04), vec3(.98, .96, .93), max(v, l)); c = mix(c, vec3(.78, .06, .07), (1. - v) * smoothstep(.20, .0, r)); }
         else c = mix(c, vec3(1.), l * uK * .55); gl_FragColor = vec4(c, 1.); }` }); ink.enabled = false; composer.addPass(ink);
     // Smooth edges for small graphics chips: a look at the neighbours instead of four times the pixels
     edges = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uPx: { value: new THREE.Vector2(1, 1) } }, vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
@@ -755,6 +756,12 @@ window.KodaEngine = {
         float lo = min(M, min(min(a, b), min(c, d))), hi = max(M, max(max(a, b), max(c, d))); if (hi - lo < max(.035, hi * .10)) { gl_FragColor = m; return; }
         vec2 g = vec2(-((a + b) - (c + d)), (a + c) - (b + d)); float k = 1. / (min(abs(g.x), abs(g.y)) + max((a + b + c + d) * .03125, .0078)); g = clamp(g * k, vec2(-6.), vec2(6.)) * uPx;
         vec3 A = .5 * (texture2D(tDiffuse, vUv - g * .1667).rgb + texture2D(tDiffuse, vUv + g * .1667).rgb), B = A * .5 + .25 * (texture2D(tDiffuse, vUv - g * .5).rgb + texture2D(tDiffuse, vUv + g * .5).rgb); float l = dot(B, L); gl_FragColor = vec4(l < lo || l > hi ? A : B, 1.); }` }); composer.addPass(edges);
+    // The last look: every edge a little crisper where there is room for it, colours a little fuller
+    crisp = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uPx: { value: new THREE.Vector2(1, 1) }, uK: { value: 1 } }, vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+      fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uPx; uniform float uK; varying vec2 vUv;
+      void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb, n = texture2D(tDiffuse, vUv + vec2(0., uPx.y)).rgb, s = texture2D(tDiffuse, vUv - vec2(0., uPx.y)).rgb, e = texture2D(tDiffuse, vUv + vec2(uPx.x, 0.)).rgb, w = texture2D(tDiffuse, vUv - vec2(uPx.x, 0.)).rgb;
+        vec3 lo = min(c, min(min(n, s), min(e, w))), hi = max(c, max(max(n, s), max(e, w))), k = -sqrt(clamp(min(lo, 1. - hi) / max(hi, vec3(1e-3)), 0., 1.)) * .135 * uK; float g = min(k.r, min(k.g, k.b)); c = clamp((c + (n + s + e + w) * g) / (1. + 4. * g), 0., 1.);
+        float l = dot(c, vec3(.3, .59, .11)); c = max(vec3(0.), mix(vec3(l), c, 1.10)); c = mix(c, c * c * (3. - 2. * c), .16); gl_FragColor = vec4(c, 1.); }` }); composer.addPass(crisp);
     applyQuality(); new ResizeObserver(resize).observe(el); resize();
     let grab = null; canvas.addEventListener("pointerdown", e => { if (mode === "show") { grab = { x: e.clientX, t: cam.turn }; canvas.setPointerCapture(e.pointerId); } });
     canvas.addEventListener("pointermove", e => { if (grab && fighters[0]) { cam.turn = grab.t + (e.clientX - grab.x) * .011; fighters[0].yawT = cam.turn; } }); for (const k of ["pointerup", "pointercancel"]) canvas.addEventListener(k, () => { grab = null; });

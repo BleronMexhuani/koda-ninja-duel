@@ -5,15 +5,15 @@ import { NOISE, rnd, pick, v3 } from "./fx.js";
 
 export const THEMES = {
   dusk:    { fog: "#6f7490", sun: "#ffe9d2", sunI: 3.4, rim: "#ff9a58", rimI: 1.9, env: .50, hemi: .75, sunPos: [-4, 8, 11], rimPos: [5, 6, -9], cloud: "#a9a4b8", leaves: ["#c2452a", "#d98a34", "#a8321f"], lamp: 1, sky: .9 },
-  day:     { fog: "#8ea6ba", sun: "#ffe6c0", sunI: 3.3, rim: "#cfe4ff", rimI: 2.0, env: .56, sunPos: [-4, 10, 11], rimPos: [6, 7, -8], cloud: "#dfe8ef", leaves: ["#c2452a", "#d98a34", "#d8b04a"], lamp: .2, sky: 1 },
-  night:   { fog: "#232c46", sun: "#b4c8ff", sunI: 2.7, rim: "#7fa4ff", rimI: 2.6, env: 1.05, sunPos: [4, 9, 11], rimPos: [-6, 7, -8], cloud: "#5b6a94", leaves: ["#a8432a", "#b97a34"], lamp: 1.5, sky: 1 },
+  day:     { fog: "#8ea6ba", sun: "#ffe6c0", sunI: 3.3, rim: "#cfe4ff", rimI: 2.0, env: .56, sunPos: [-4, 10, 11], rimPos: [6, 7, -8], cloud: "#dfe8ef", leaves: ["#c2452a", "#d98a34", "#d8b04a"], lamp: .2, sky: .86, air: "#a9c6e4", haze: .24 },
+  night:   { fog: "#232c46", sun: "#b4c8ff", sunI: 2.7, rim: "#7fa4ff", rimI: 2.6, env: 1.05, sunPos: [4, 9, 11], rimPos: [-6, 7, -8], cloud: "#5b6a94", leaves: ["#a8432a", "#b97a34"], lamp: 1.5, sky: 1.7, air: "#33508c", haze: .20 },
   storm:   { fog: "#3c4050", sun: "#cfd4ff", sunI: 2.4, rim: "#a9b4ff", rimI: 2.0, env: .9, sunPos: [4, 10, 11], rimPos: [-6, 7, -8], cloud: "#6d7186", leaves: ["#8f3a28"], lamp: 1.3, sky: 1, rain: 1 },
   crimson: { fog: "#3a0608", sun: "#ffb0a0", sunI: 2.0, rim: "#ff2a1a", rimI: 5.0, env: .9, sunPos: [-3, 9, 9], rimPos: [2, 6, -9], cloud: "#5c0c10", leaves: ["#1a0a0c"], lamp: .5, sky: 1.1 },
 };
 export const state = { uT: { value: 0 }, uDim: { value: 0 }, uBolt: { value: 0 }, theme: null, name: "" };
 
-const skies = new Map();
-let scene, renderer, sun, rim, hemi, sea, leaves, lamps = [], pmrem, want = "";
+const skies = new Map(), vistas = new Map();
+let vista = null, level = 3, scene, renderer, sun, rim, hemi, sea, leaves, lamps = [], pmrem, want = "";
 
 export function lights(sc, rd) {
   scene = sc; renderer = rd; pmrem = new THREE.PMREMGenerator(rd);
@@ -27,11 +27,29 @@ export function skyOf(name) {
   if (!skies.has(name)) skies.set(name, new THREE.TextureLoader().loadAsync(`img/sky-${name}.webp`).then(t => { t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; return { t, env: pmrem.fromEquirectangular(t).texture }; }).catch(e => { skies.delete(name); throw e; }));
   return skies.get(name);
 }
+// The view behind the gate is a picture of its own with far more detail than the sky around it. Angles as in FRONT, art/sky.py.
+const TURN = Math.PI / 2, FRONT = [-72, 72, -12, 40].map(d => d * Math.PI / 180);
+function vistaOf(name) {
+  const key = name + ["-s", "-s", "-m", "-m", ""][level]; if (vistas.has(key)) return vistas.get(key);
+  const p = new THREE.ImageBitmapLoader().setOptions({ colorSpaceConversion: "none", premultiplyAlpha: "none" }).loadAsync(`img/vista-${key}.webp`).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; renderer.initTexture(t); return t; }).catch(() => { vistas.delete(key); return null; });
+  vistas.set(key, p); for (const [k, old] of vistas) { if (vistas.size < 3) break; if (k === key || !k.indexOf(want) || !k.indexOf(state.name)) continue; vistas.delete(k); old.then(t => t?.dispose()); }
+  return p;
+}
+function hang(t) {
+  if (!vista) {
+    const [a, b, lo, hi] = FRONT, g = new THREE.SphereGeometry(300, 72, 32, a - Math.PI / 2 + Math.PI, b - a, Math.PI / 2 - hi, hi - lo), P = g.attributes.position, U = g.attributes.uv;
+    for (let i = 0; i < P.count; i++) { const e = hi - (hi - lo) * Math.floor(i / 73) / 32, w = a + (b - a) * (i % 73) / 72; P.setXYZ(i, Math.sin(w) * Math.cos(e) * 300, Math.sin(e) * 300, -Math.cos(w) * Math.cos(e) * 300); U.setXY(i, (w - a) / (b - a), (hi - e) / (hi - lo)); }
+    vista = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { tV: { value: null }, uK: { value: 1 }, uAir: { value: new THREE.Vector4() } }, vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+      fragmentShader: "uniform sampler2D tV; uniform float uK; uniform vec4 uAir; varying vec2 vUv; void main(){ vec2 e = smoothstep(vec2(0.), vec2(.05, .09), min(vUv, 1. - vUv)); gl_FragColor = vec4(mix(texture2D(tV, vUv).rgb, uAir.rgb, uAir.a * smoothstep(.40, .80, vUv.y)) * uK, e.x * e.y); }" }));
+    vista.frustumCulled = false; vista.renderOrder = -10; vista.onBeforeRender = (r, s, cam) => { vista.position.setFromMatrixPosition(cam.matrixWorld); vista.updateMatrixWorld(); vista.modelViewMatrix.multiplyMatrices(cam.matrixWorldInverse, vista.matrixWorld); }; scene.add(vista);
+  }
+  { const c = new THREE.Color(state.theme.air ?? state.theme.fog); vista.material.uniforms.uAir.value.set(c.r, c.g, c.b, state.theme.haze ?? .16); } vista.visible = !!t; vista.material.uniforms.tV.value = t;
+}
 export function setTheme(name) {
   if (!THEMES[name]) name = "dusk"; const T = THEMES[name]; state.theme = T; state.name = want = name;
-  scene.fog = new THREE.FogExp2(T.fog, .012); if (sea) { sea.material.uniforms.uCloud.value.set(T.cloud); sea.material.uniforms.uFog.value.set(T.fog); }
+  scene.fog = new THREE.FogExp2(T.fog, .0065); if (sea) { sea.material.uniforms.uCloud.value.set(T.cloud); sea.material.uniforms.uFog.value.set(T.fog); }
   sun.color.set(T.sun); sun.position.set(...T.sunPos); rim.color.set(T.rim); rim.position.set(...T.rimPos);
-  return skyOf(name).then(s => { if (want !== name) return; scene.background = s.t; scene.environment = s.env; scene.backgroundRotation.y = scene.environmentRotation.y = 0; }).catch(() => { scene.background = new THREE.Color(T.fog); });
+  return Promise.all([skyOf(name), vistaOf(name)]).then(([s, v]) => { if (want !== name) return; scene.background = s.t; scene.environment = s.env; scene.backgroundRotation.y = scene.environmentRotation.y = TURN; hang(v); }).catch(() => { scene.background = new THREE.Color(T.fog); });
 }
 export async function build() {
   const g = await part("arena"), [set, leaf] = g.userData.all, mat = surfaceMaterial({ scale: 1.6, solid: true });
@@ -63,14 +81,14 @@ function finest(g0) {
   }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("color", new THREE.BufferAttribute(Uint8Array.from(col, (v, i) => i % 4 === 3 ? v : Math.min(255, v)), 4, true)); g.setIndex(idx); g.userData.keep = true; return fine = g;
 }
-export function detail(q) { if (leaves) { leaves.userData.plain ||= leaves.geometry; leaves.geometry = q > 3 ? finest(leaves.userData.plain) : leaves.userData.plain; if (q > 3) leaves.castShadow = true; else leaves.geometry.setDrawRange(0, Math.min(leaves.geometry.index.count, Math.floor(leaves.userData.full * [.22, .34, .8, 1, 1][q] / 3) * 3)); leaves.castShadow = q > 1; } for (const l of lamps) l.visible = q > 1; }
+export function detail(q) { if (level !== q) { level = q; if (scene?.background?.isTexture) { const n = state.name; vistaOf(n).then(t => { if (want === n) hang(t); }); } } if (leaves) { leaves.userData.plain ||= leaves.geometry; leaves.geometry = q > 3 ? finest(leaves.userData.plain) : leaves.userData.plain; if (q > 3) leaves.castShadow = true; else leaves.geometry.setDrawRange(0, Math.min(leaves.geometry.index.count, Math.floor(leaves.userData.full * [.22, .34, .8, 1, 1][q] / 3) * 3)); leaves.castShadow = q > 1; } for (const l of lamps) l.visible = q > 1; }
 
 let leafT = 0, boltT = 4;
 export function update(dt, time, dim, fx, onBolt) {
   const T = state.theme; if (!T) return;
   state.uT.value = wind.value = time; state.uDim.value = dim; const b = state.uBolt.value *= Math.exp(-dt * 6), k = 1 - dim * .9;
   scene.fog.color.set(T.fog).multiplyScalar(1 - dim * .9);
-  sun.intensity = T.sunI * (1 - dim * .72) + b * 3; rim.intensity = T.rimI * (1 - dim * .4); hemi.intensity = (T.hemi ?? .35) * k; scene.environmentIntensity = T.env * (1 - dim * .8); scene.backgroundIntensity = T.sky * k + b * 1.5;
+  sun.intensity = T.sunI * (1 - dim * .72) + b * 3; rim.intensity = T.rimI * (1 - dim * .4); hemi.intensity = (T.hemi ?? .35) * k; scene.environmentIntensity = T.env * (1 - dim * .8); scene.backgroundIntensity = T.sky * k + b * 1.5; if (vista) vista.material.uniforms.uK.value = scene.backgroundIntensity;
   for (const l of lamps) l.intensity = 9 * T.lamp * (.92 + .08 * Math.sin(time * 9 + l.position.x));
   if ((leafT -= dt) <= 0) { leafT = .22; fx.emit({ kind: 3, x: rnd(-9, 6), y: rnd(3, 5.5), z: rnd(-8, 3.5), vx: rnd(.5, 1.5), vy: -.55, vz: rnd(-.2, .5), life: rnd(4, 7), size: rnd(.06, .11), size1: .08, spin: rnd(-3, 3), gain: .8, fade: .3, fadeIn: .1, c: pick(T.leaves) }); }
   if (T.rain) {

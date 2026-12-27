@@ -37,6 +37,6 @@ export class Lens extends Pass {
   render(rd, write, read) {
     const c = this.camera, t = Math.tan(c.fov * Math.PI / 360) / c.zoom; this.cam.value.set(c.near, c.far, t * c.aspect, t); const S = this.soften.uniforms, auto = rd.autoClear; rd.autoClear = false;
     this.draw(rd, this.shade, this.a); S.tA.value = this.a.texture; S.uDir.value.set(this.px.value.x, 0); this.draw(rd, this.soften, this.b); S.tA.value = this.b.texture; S.uDir.value.set(0, this.px.value.y); this.draw(rd, this.soften, this.a);
-    this.lens.value.set(this.focus, this.reach, this.blur * this.tall * .011, 1); this.mix.uniforms.tDiffuse.value = read.texture; this.mix.uniforms.tA.value = this.a.texture; this.draw(rd, this.mix, this.renderToScreen ? null : write); rd.autoClear = auto;
+    this.lens.value.set(this.focus, this.reach, this.blur * this.tall * .006, .85); this.mix.uniforms.tDiffuse.value = read.texture; this.mix.uniforms.tA.value = this.a.texture; this.draw(rd, this.mix, this.renderToScreen ? null : write); rd.autoClear = auto;
   }
 }

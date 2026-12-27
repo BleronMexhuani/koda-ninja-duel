@@ -58,7 +58,7 @@ class Set(Mesh):
         self.ball(c, (r, r, r), "x", lambda j, k: mix(col, "N#5f6238", .45 * max(0, .5 - j / m)), n=n, m=m, shape=shape)
 
 
-STONE, STONE2, DARK, RED, RED2, GOLD, WOOD = "K#77736f", "K#96918a", "K#3f3c3c", "X#8e2418", "X#5a1a14", "M#c99a48", "D#4a3224"
+STONE, STONE2, DARK, RED, RED2, GOLD, WOOD = "K#77736f", "K#96918a", "K#3f3c3c", "D#7d1e0e", "D#50150c", "M#c99a48", "D#4a3224"
 
 
 def platform(m):
@@ -72,6 +72,12 @@ def platform(m):
         for k in range(n):
             tone = rnd.random()
             col = mix(GOLD, "#6a5230", rnd.random() * .5) if thin else mix(mix(STONE, STONE2, tone), "#5c6660", rnd.random() * .35)
+            if i < 2:  # polished slate carries the golden mark
+                col = mix("K#23262d", "K#30343c", tone)
+            elif r0 in (2.7, 6.5):  # darker basalt in two of the rings, with a pale slab here and there
+                col = mix("K#494a4e", "K#5e5d5e", tone) if rnd.random() > .12 else mix(STONE, STONE2, tone)
+            elif not thin and rnd.random() < .16:
+                col = mix("K#5a5650", "K#a59d90", rnd.random())
             a0, a1 = math.tau * k / n + i * .13, math.tau * (k + 1) / n + i * .13
             z, tx, ty = rnd.uniform(-.014, 0), rnd.uniform(-.004, .004), rnd.uniform(-.004, .004)
             seg, prev = 4, None
@@ -98,7 +104,10 @@ def platform(m):
     m.loft([(W(0, 0, -.14), 8.46, 8.46, "x"), (W(0, 0, -.07), 8.46, 8.46, "x")], DARK, n=72)
     # The mark of the arena: the gate before two peaks, and the sun in it
     for quad in gate_mark():
-        m.face([m.vert(W(x * 1.28, z * 1.28, .010), "x") for x, z in quad], "M#6e5a34")
+        area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(quad, quad[1:] + quad[:1])); ids = [m.vert(W(x * 1.28, z * 1.28, .010), "x") for x, z in (quad if area > 0 else quad[::-1])]
+        for q in ids:
+            m.nrm[q] = (0, 0, 1)
+        m.face(ids, "M#d8a84e")
     # Kerb and steps
     m.lathe([(9.1, -.5), (9.1, .05), (9.0, .16), (8.55, .16), (8.45, .06), (8.45, -.09)], [DARK, STONE, STONE2, STONE, DARK])
     m.lathe([(10.1, -.9), (10.1, -.42), (10.0, -.36), (9.05, -.36)], [DARK, STONE, STONE])
@@ -148,12 +157,47 @@ def rope(m, c, s):
     """Sacred rope with paper streamers under the gate."""
     c = Vector(c)
     pts = [c + W(t * 2.3 * s, -.18, 3.45 * s - .42 * s * (1 - t * t)) for t in [i / 12 * 2 - 1 for i in range(13)]]
-    m.loft([(p, .075 * s * (1 + .3 * (i % 2)), .075 * s * (1 + .3 * (i % 2)), "x") for i, p in enumerate(pts)], "C#c9b27c", n=8, hint=W(0, 1, 0))
-    for i in (2, 5, 7, 10):
-        p = pts[i] - W(0, 0, .06)
+    n, turns, col = 150, 13, ("C#d8c088", "C#c4a868", "C#cdb476")
+    at = lambda t: c + W((t * 2 - 1) * 2.3 * s, -.18, 3.45 * s - .42 * s * (1 - (t * 2 - 1) ** 2))
+    for k in range(3):  # three strands of straw laid around each other, thickest in the middle
+        row = []
+        for i in range(n + 1):
+            t = i / n; a, g = math.tau * (t * turns + k / 3), (.062 + .050 * math.sin(math.pi * t)) * s
+            row.append((at(t) + W(0, math.cos(a) * g * .62, math.sin(a) * g * .62), g * .72, g * .72, "x"))
+        m.loft(row, col[k], n=8, hint=W(0, 1, 0))
+    for t in (.15, .38, .62, .85):  # folded paper: every fold steps aside and turns away
+        p = at(t) - W(0, .02, .07 * s); w, h = .125 * s, .235 * s
         for j in range(4):
-            o = p + W((-.05, .06, -.03, .05)[j] * s, -.01 * j, -(.10 + j * .17) * s)
-            m.box(o, (.17 * s, .012, .17 * s), "C#efe9da")
+            x, z, y = (j * .062 - .10) * s, -j * h * .80, (.030 if j % 2 else -.030) * s
+            q = [W(x - w, -y, z), W(x + w, -y, z + .05 * s), W(x + w, y, z - h + .05 * s), W(x - w, y, z - h)]
+            m.face([m.vert(p + v, "x") for v in q], "C#fbf7ec" if j % 2 else "C#e6e0d2")
+    for t in (.27, .50, .73):  # straw tassels
+        p = at(t) - W(0, 0, .06 * s); m.loft([(p, .035 * s, .035 * s, "x"), (p - W(0, 0, .09 * s), .055 * s, .055 * s, "x"), (p - W(0, 0, .12 * s), .040 * s, .040 * s, "x"), (p - W(0, 0, .50 * s), .105 * s, .105 * s, "x")], ["C#c4a868", "D#8e2418", "C#d8c088"], n=12)
+        for a in range(16):
+            d = W(math.cos(a * math.tau / 16), math.sin(a * math.tau / 16), 0); m.spike(p + d * .092 * s - W(0, 0, .46 * s), p + d * .12 * s - W(0, 0, .60 * s), .017 * s, "x", "C#c4a868", thick=1, n=4, segs=1)
+
+
+def guardian(m, c, q, s=1.0):
+    """A temple lion of weathered stone, seated on its plinth and looking at the arena."""
+    c, G, G2 = Vector(c), "K#8d897f", "K#a5a096"; P = lambda x, y, z: c + W(x * q * s, y * s, (z + .78) * s)
+    m.box(c + W(0, 0, .02), (1.02 * s, 1.16 * s, .84), "K#5d5955", taper=.95); m.box(c + W(0, 0, .50 * s), (.86 * s, 1.0 * s, .26 * s), "K#77736c"); m.box(c + W(0, 0, .70 * s), (1.0 * s, 1.12 * s, .14 * s), G)
+    m.ball(P(0, .16, .26), (.28 * s, .33 * s, .29 * s), "x", G, n=20, m=14); m.ball(P(0, -.03, .52), (.235 * s, .24 * s, .36 * s), "x", G2, n=20, m=14)
+    for e in (1, -1):
+        m.ball(P(e * .22, .16, .17), (.13 * s, .23 * s, .20 * s), "x", G, n=16, m=10); m.ball(P(e * .23, -.13, .05), (.085 * s, .15 * s, .065 * s), "x", G2, n=12, m=8)
+        m.loft([(P(e * .15, -.16, .55), .095 * s, .10 * s, "x"), (P(e * .165, -.23, .28), .075 * s, .080 * s, "x"), (P(e * .165, -.25, .08), .078 * s, .085 * s, "x")], G2, n=12)
+        m.ball(P(e * .165, -.30, .045), (.095 * s, .125 * s, .060 * s), "x", G2, n=12, m=8)
+        for k in (-1, 0, 1):
+            m.spike(P(e * .165 + k * .05, -.40, .05), P(e * .165 + k * .055, -.46, .01), .020 * s, "x", "K#5d5955", thick=1, n=5, segs=2)
+        m.spike(P(e * .17, -.10, 1.10), P(e * .27, -.06, 1.27), .075 * s, "x", G, thick=.5, n=7, segs=4)
+        m.ball(P(e * .085, -.355, .97), (.040 * s, .030 * s, .034 * s), "x", "K#4b4845", n=10, m=6); m.spike(P(e * .03, -.37, 1.00), P(e * .17, -.29, 1.075), .034 * s, "x", G2, thick=1, n=6, segs=4)
+    m.ball(P(0, -.14, .93), (.215 * s, .225 * s, .205 * s), "x", G2, n=20, m=14); m.ball(P(0, -.35, .87), (.120 * s, .105 * s, .080 * s), "x", G2, n=14, m=9); m.ball(P(0, -.32, .765), (.095 * s, .090 * s, .035 * s), "x", G, n=12, m=7); m.ball(P(0, -.445, .905), (.045 * s, .030 * s, .030 * s), "x", "K#6b6761", n=10, m=6)
+    m.box(P(0, -.36, .805), (.15 * s, .10 * s, .035 * s), "K#3a3836")
+    for k in range(34):  # the mane in stone curls
+        a = k * 2.39996; h = k / 33; y, r = .02 + .12 * h, (.17 + .13 * math.sin(math.pi * min(1, h * 1.1))) * s; z = 1.10 - .56 * h; x = math.cos(a) * r / s
+        if math.sin(a) > -.35:
+            m.ball(P(x, y + math.sin(a) * r / s * .55 - .06, z), (.068 * s, .068 * s, .068 * s), "x", G if k % 2 else "K#7c776e", n=9, m=6)
+    for k in range(5):
+        a = (k - 2) * .34; m.spike(P(math.sin(a) * .06, .44, .22), P(math.sin(a) * .34, .56, .62 + .22 * math.cos(a * 2)), .085 * s, "x", G if k % 2 else G2, bend=W(0, .10, 0), thick=.6, n=7, segs=6)
 
 
 def lantern(m, g, c, s=1.0):
@@ -217,18 +261,18 @@ def pine(m, L, c, h, seed):
     rnd = random.Random(seed)
     c = Vector(c)
     m.cyl(c + W(0, 0, -.7), .034 * h, h * .98, "D#352821", n=8, top=.004 * h)
-    for i in range(10):
-        t = i / 10
-        z, r = h * (.14 + .84 * t), h * .235 * (1 - t) ** .85 + .05
-        for k in range(8):
-            a = math.tau * (k + rnd.random() * .7) / 8 + i
+    for i in range(15):
+        t = i / 15
+        z, r = h * (.12 + .87 * t), h * .235 * (1 - t) ** .85 * rnd.uniform(.88, 1.10) + .05
+        for k in range(9):
+            a = math.tau * (k + rnd.random() * .7) / 9 + i
             d = W(math.cos(a), math.sin(a), 0)
             for q in range(4):
                 u = (q + 1) / 4
                 p = c + d * r * u + W(0, 0, z - .30 * r * u * u)
                 for s in (-1, 1):
                     side = W(-d.y, d.x, 0) * s
-                    leaf(L, p, d * .7 + side * .7 + W(0, 0, -.22), (d * .6 + W(0, 0, 1)).normalized(), r * .52 * (1.15 - u * .6), mix("F#1c3127", "F#41593a", u * .7 + rnd.random() * .3), lerp(.34, 1, u) * lerp(.7, 1.1, t), wide=.16)
+                    leaf(L, p, d * .7 + side * .7 + W(0, 0, -.22), (d * .6 + W(0, 0, 1)).normalized(), r * .60 * (1.15 - u * .6), mix("F#1b3a28", "F#4b7040", u * .7 + rnd.random() * .3), lerp(.34, 1, u) * lerp(.7, 1.1, t), wide=.16)
 
 
 def grass(L, n=4400):
@@ -241,7 +285,7 @@ def grass(L, n=4400):
         p = W(math.cos(a) * r, math.sin(a) * r, ground(a, r) - .02)
         if abs(p.x) < 2.3 and p.y > 0:
             continue
-        leaf(L, p, W(rnd.uniform(-.5, .5), rnd.uniform(-.5, .5), 1), W(0, 0, 1), rnd.uniform(.12, .30) * (1 + v), mix("F#56592f", "F#8a8146", rnd.random()), rnd.uniform(.55, 1), wide=.075)
+        leaf(L, p, W(rnd.uniform(-.5, .5), rnd.uniform(-.5, .5), 1), W(0, 0, 1), rnd.uniform(.12, .30) * (1 + v), mix("F#4d6a2a", "F#9a9a48", rnd.random()), rnd.uniform(.55, 1), wide=.075)
 
 
 def roof(m, c, w, d, h, col, lift=.35):
@@ -334,7 +378,7 @@ def cliffs(m):
         for k in range(N):
             t = j / (J - 2)
             v = noise.noise(Vector((k * .21, j * .5, 3))) * .5 + .5
-            col = mix("N#4c4632", "N#6d6440", v) if t < .60 else mix("K#55504b", "K#37332f", min(1, t * 1.1 - .2 + v * .3))
+            col = mix("N#46502c", "N#6b6e3c", v) if t < .60 else mix("K#55504b", "K#37332f", min(1, t * 1.1 - .2 + v * .3))
             m.face((grid[j][k], grid[j][(k + 1) % N], grid[j + 1][(k + 1) % N], grid[j + 1][k]), col)
 
 
@@ -349,6 +393,8 @@ def arena():
     for a in (28, 62, 118, 152, 200, 340):
         r = math.radians(a)
         lantern(m, m, W(math.cos(r) * 9.55, math.sin(r) * 9.55, -.36), 1.15)
+    for q in (-1, 1):
+        guardian(m, W(q * 2.62, 9.95, -.45), q, 1.05)
     for i in range(7):  # stair up to the gate
         m.box(W(0, 9.6 + i * .38, -.55 + i * .012), (4.4, .40, .5), mix(STONE, DARK, .2 + .1 * (i % 2)))
     pagoda(m, m, W(15.5, 21, 0), 1.35)
