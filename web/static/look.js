@@ -103,7 +103,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
       .replace("#include <skinning_vertex>", `#include <skinning_vertex>
       #if defined(USE_SKINNING) && !defined(STRANDS) && !defined(SKINMAP)
         if (hangs) { // a leg that would come through pushes the cloth outward and the cloth lies over it
-          vec3 P = skinned.xyz, way = vec3(0.), out0 = normalize((skinMatrix * vec4(normalize(vec3(position.x, 0., position.z + .005)), 0.)).xyz); float far = 0.;
+          vec3 P = skinned.xyz, way = vec3(0.), out0 = normalize((skinMatrix * vec4(normalize(vec3(position.x, 0., position.z + .005)), 0.)).xyz * mat3(bindMatrixInverse)); float far = 0.; /* outward in the world, whichever way the body is turned */
           for (int i = 0; i < 4; i++) {
             float s = i < 2 ? 1. : -1.; bool shin = i % 2 == 1; if (shin) continue; /* below the knee the cloth parts */ mat4 B = getBoneMatrix(shin ? (i < 2 ? 10. : 17.) : (i < 2 ? 9. : 16.)); vec3 a = (B * vec4(shin ? vec3(.100 * s, .495, .015) : vec3(.092 * s, .900, .0), 1.)).xyz, b = (B * vec4(shin ? vec3(.102 * s, .085, -.02) : vec3(.100 * s, .495, .015), 1.)).xyz;
             vec3 ab = b - a, o = out0; float lean = abs(dot(ab, o)) / length(ab); if (lean > .5) { vec3 top = vec3(0., 1., 0.) - ab * (ab.y / dot(ab, ab)); o = normalize(mix(o, normalize(top + o * .15), smoothstep(.5, .85, lean))); } /* over a raised thigh it lies on top */ vec3 n = cross(ab, o); float ln = length(n); if (ln < 1e-4) continue; n /= ln; float h = dot(P - a, n), r = (shin ? .072 : .092) + uTuck * .3; if (abs(h) > r * 2.1) continue; // how far the line that leaves the cloth passes the leg
@@ -251,7 +251,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         #endif
         roughnessFactor = mix(roughnessFactor, .20, max(uFrost * 1.1 * step(uWet, uFrost), uWet * .75)); roughnessFactor = mix(roughnessFactor, .95, uStone);
         #ifdef SEWN
-        roughnessFactor = mix(roughnessFactor, .44 - .10 * goldK, silkK * (1. - uStone));
+        roughnessFactor = mix(roughnessFactor, .44 + .12 * goldK, silkK * (1. - uStone));
         #endif
         roughnessFactor = mix(mix(roughnessFactor, .95, scalpK), .62, gloveK);`)
       .replace("#include <metalnessmap_fragment>", `float metalnessFactor = METAL[vSlot] * (1. - uFrost) * (1. - uStone);

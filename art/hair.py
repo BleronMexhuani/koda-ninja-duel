@@ -316,12 +316,12 @@ def tail(h, at_, d, n, length, width=.046, spread=.013, grav=1.5, wave=.03, fan=
         h.lock(at_ + o * .6, unit(d) + o * fan, length * lerp(1.0, .74, f) * R(.94, 1.04), width * R(.85, 1.1), **{**dict(segs=14, grav=grav, stiff=.5, clear=.018, wave=wave, thick=.46, kids=2, belly=.40, point=1.5, root=.7, neck=.42, col=R(.88, 1.04)), **k})
 
 
-def fall(h, length, part=0., layers=((.93, 26, .70), (.70, 24, .86), (.44, 18, 1.0), (.18, 9, 1.0)), a0=.66, width=.052, tip=0., point=1.5, wave=.02, crown=.03, **k):
+def fall(h, length, part=0., layers=((.93, 26, .70), (.70, 24, .86), (.44, 18, 1.0), (.18, 9, 1.0)), a0=.66, width=.052, tip=0., point=1.5, wave=.02, crown=.03, front=1., **k):
     """Long hair hanging from the parting, inner layers first."""
     R = h.r.uniform; h.coat(80, lambda a, p, n: comb(a, n, part), .42, width=.040)
     for j, (p, n, c) in enumerate(layers):
         for i in range(n):
-            a = lerp(a0 if j < 2 else .30, TAU - (a0 if j < 2 else .30), (i + .5 * (j % 2) + .25 + R(-.2, .2)) / n); b, nn = scalp(a, p * hairline(a)); L = length * lerp(1, .82, j / 3) * R(.92, 1.05)
+            a = lerp(a0 if j < 2 else .30, TAU - (a0 if j < 2 else .30), (i + .5 * (j % 2) + .25 + R(-.2, .2)) / n); b, nn = scalp(a, p * hairline(a)); L = length * lerp(1, .82, j / 3) * R(.92, 1.05) * lerp(1, front, S((math.cos(a) + .05) / .40))
             top = max(0, j - 1)   # the upper layers stand off the skull, so the crown is round and not flat
             h.lock(b - nn * .003, comb(a, nn, part) + nn * (.02 + crown * top), L, width * R(.88, 1.12), **{**dict(segs=15, hug=1.60, grav=3.2, stiff=.68, clear=.005 + .0045 * j + .002 * top, thick=.26 + .04 * top, col=c * R(.93, 1.05), tip=tip, point=point, belly=.42, kids=2, wave=wave, root=.62, soft=.62, neck=.7), **k})
 
@@ -391,7 +391,9 @@ def veil(h):
         at(h, a, p, (.55, V(.50, .85, .0), .9), l, w, grav=2.4, stiff=.48, segs=11, clear=.009, thick=.36, kids=2)
     for a, p, l, w in ((-.62, .46, .125, .040), (-.70, .64, .120, .036), (-.62, .84, .100, .030), (-.84, .52, .140, .040), (-.92, .72, .135, .036), (-.84, .90, .115, .030), (-1.08, .62, .140, .038), (-1.12, .84, .125, .032)):  # and the short side
         at(h, a, p, (.62, V(-.70, -.15, .10), .9), l, w, grav=1.7, stiff=.46, segs=9, clear=.012, thick=.44, kids=2)
-    sidelocks(h, .150, 1, .026, grav=2.0)
+    for a, p, l, w in ((-.44, .58, .150, .040), (-.50, .70, .140, .038), (-.40, .82, .120, .032), (-.54, .84, .110, .030)):  # closes the forehead between the veil and the short side
+        at(h, a, p, (.50, V(-.35, .55, .05), .9), l, w, grav=2.2, stiff=.48, segs=10, clear=.010, thick=.38, kids=2)
+    sidelocks(h, .150, 1, .026, grav=2.0); temples(h)
 
 
 def thorn(h):
@@ -522,14 +524,29 @@ def ringlet(h, p, d, length, turns, r, w, col=1., tip=.12, fine=5, **k):
     h.shape(out, w, .72, tip, .3, 1.8, col, .55, .30, 0, 2, .18, 7 if HD else 5, .6)
 
 
-def curls(h):
-    """Ringlets, each one turning its own way."""
-    h.cap(.62); R = h.r.uniform; h.coat(90, lambda a, p, n: V(.4 * math.sin(a), -.4, -.6), .40, width=.040)
-    for j, (p, n) in enumerate(((.95, 30), (.80, 28), (.62, 24), (.44, 19), (.26, 12), (.09, 6))):
+def curly(h, rows, length, width, grav, front=.7, out=.85):
+    """Locks that leave the head and wind themselves up, neighbours in opposite directions."""
+    R = h.r.uniform
+    for j, (p, n) in enumerate(rows):
         for i in range(n):
-            a = TAU * (i + .5 * (j % 2) + R(-.25, .25)) / n; b, nn = scalp(a, max(.02, p * hairline(a))); ringlet(h, b - nn * .003, nn * lerp(1.1, .7, p) + V(.35 * math.sin(a), .35 * math.cos(a), .1), lerp(.090, .080, p) * R(.88, 1.2), R(1.7, 2.5), R(.0085, .0115), R(.0155, .020), R(.82, 1.08), grav=1.0, stiff=.45, clear=.012 + R(0, .010))
-    for i, a in enumerate((-.60, -.28, .08, .42)):
-        b, nn = scalp(a, .86 * hairline(a)); ringlet(h, b - nn * .003, nn * .9 + V(.6 * a, .5, .1), R(.080, .100), 2.0, .009, .0165, grav=1.9, stiff=.48, clear=.013)
+            a = TAU * (i + .5 * (j % 2) + R(-.22, .22)) / n; near = math.cos(a) > .5 and p > .78
+            at(h, a, max(.02, p), (out * lerp(.30, 1, min(1, p * 1.5)), V(lerp(.9, .25, p) * math.sin(a) + R(-.3, .3), lerp(.8, .1, p) * math.cos(a) - .12, .05 - .3 * p), .8), length * R(.86, 1.14) * (front if near else .62 if math.cos(a) < -.3 and p > .75 else 1), width * R(.88, 1.12), curl=R(.30, .52) * (1 if (i + j) % 2 else -1), wave=.16, grav=(grav + .7 * max(0, 1 - 1.6 * p)) * R(.8, 1.25), stiff=.42, segs=11, clear=.010 + .003 * (j % 2), thick=.58, kids=2, point=1.2, belly=.34, root=.62, soft=.5, col=R(.86, 1.06))
+
+
+def temples(h, length=.070, width=.030, up=.0, back=1.0):
+    """Short hair combed back over the ears, where the big locks leave the skin bare."""
+    R = h.r.uniform
+    for q in (1, -1):
+        for a, p in ((.72, .90), (.84, .78), (.90, .93), (1.02, .82), (1.08, .95), (1.20, .86), (1.26, .72), (1.36, .92), (1.44, .78)):
+            at(h, q * a, p, (.22, V(q * .15, -back, up - .15), 1), length * R(.88, 1.14), width * R(.9, 1.1), grav=.6, stiff=.42, segs=7, clear=.006, thick=.36, kids=2, point=1.4, col=.92, root=.6)
+
+
+def curls(h):
+    """Loose curls, each one turning its own way."""
+    h.cap(.62); R = h.r.uniform; h.coat(110, lambda a, p, n: V(.4 * math.sin(a), -.4, -.6), .46, width=.042); curly(h, ((.95, 26), (.80, 25), (.62, 21), (.44, 16), (.26, 11), (.09, 6)), .118, .031, 1.15, front=.62)
+    for i, a in enumerate((-.66, -.38, -.10, .20, .50)):
+        at(h, a, .80, (.85, V(.7 * a, .8, .15), .8), R(.095, .125), .027, curl=(.42, -.46)[i % 2], grav=1.7, stiff=.46, segs=11, clear=.012, thick=.56, kids=1, point=1.25, belly=.32)
+    sidelocks(h, .115, 2, .023, curl=.34)
 
 
 def halfup(h):
@@ -544,7 +561,7 @@ def halfup(h):
 
 def princess(h):
     """Straight-cut bangs and cheek locks over long, smooth hair."""
-    h.cap(line=-.02); fall(h, .60, 0., wave=.008, tip=.30, point=3.0); whorl(h, .60, tip=.30, point=3.0)
+    h.cap(line=-.02); fall(h, .60, 0., wave=.008, tip=.30, point=3.0, a0=.90, front=.42); whorl(h, .60, tip=.30, point=3.0)
     fringe(h, 9, .094, None, .028, 1.9, tip=.55, point=5.0, w=.86, rise=.26, p=(.56, .74), spread=.35, thick=.28)
     for q in (1, -1):
         for a, p in ((.86, .66), (1.04, .74), (1.20, .82)):
@@ -612,7 +629,7 @@ def gust(h):
     h.rows([(.95, 18), (.75, 16), (.53, 12), (.31, 9), (.11, 5)], lambda a, p, n: dict(d=n * lerp(.60, .55, p) + V(.78, -.24, lerp(.95, .35, p) if math.cos(a) > -.6 else .05), length=lerp(.200, .105, p) * R(.90, 1.10), width=lerp(.062, .044, p) * R(.92, 1.08), grav=lerp(-.1, .25, p), stiff=.42, flow=V(.32, -.06, 0), clear=.010, thick=.58, kids=2, segs=8, point=1.35, belly=.28, loose=1 if R(0, 1) < .25 else 0))
     for a, l in ((-.70, .115), (-.42, .130), (-.12, .128), (.20, .112)):
         at(h, a, .84, (.85, V(1.0, .45, .35), .8), l, .032, grav=1.6, stiff=.44, segs=9, clear=.012, thick=.46, kids=2)
-    sidelocks(h, .085, 1, .024)
+    sidelocks(h, .085, 1, .024); temples(h, .078, .032, .35)
 
 
 def mohawk(h):
@@ -700,7 +717,6 @@ def band(h, p=.44, w=.019, tilt=.0, lift=.014, a1=1.75, col=(1, 1, 1), puff=.0):
     for a, b in zip(rows, rows[1:]):
         for j in range(6):
             h.quad(a[j], b[j], b[j + 1], a[j + 1])
-            h.quad(a[j], a[j + 1], b[j + 1], b[j])
 
 
 def rose(h):
@@ -721,12 +737,12 @@ def hime(h):
 
 def ribbon(h):
     """A wide band, soft bangs, and a full tail high at the back."""
-    h.cap(line=-.04); k = HC + V(0, -.082, .098); pulled(h, k, puff=.22, lift=.009); ax = V(0, -.85, .80); h.tie(k + V(0, -.008, .008), ax, .020, .010); tail(h, k + V(0, -.012, .012), ax, 17, .40, .056, .018, 1.7, .05)
-    band(h, w=.021, lift=.0225, col=(.70, .05, .55)); fringe(h, 8, .098, .16, .030, 2.1, w=.86, p=(.66, .82)); sidelocks(h, .205, 2, .028)
+    h.cap(line=-.04); k = HC + V(0, -.082, .098); pulled(h, k, puff=.22, lift=.009); ax = V(0, -.85, .80); h.tie(k + V(0, -.008, .008), ax, .020, .010); tail(h, k + V(0, -.012, .012), ax, 27, .40, .058, .017, 1.7, .05, thick=.54)
+    band(h, w=.021, lift=.0225, col=(.34, .085, .36)); fringe(h, 8, .098, .16, .030, 2.1, w=.86, p=(.66, .82)); sidelocks(h, .205, 2, .028)
 
 
 def crest(h):
-    """All of it combed back under a dark band and let loose behind."""
+    """All of it combed back under a red band and let loose behind."""
     h.cap(line=-.03); fall(h, .50, 0., a0=.52); R = h.r.uniform
     for j, (p, l) in enumerate(((.95, .30), (.74, .34), (.50, .38), (.26, .42))):
         for i in range(10 - j):
@@ -734,16 +750,16 @@ def crest(h):
     for q in (1, -1):
         for a, p, l in ((.60, .86, .30), (.78, .82, .34), (.96, .84, .36)):
             at(h, q * a, p, (.42, V(q * .9, .20, -.1), 1), l, .036, grav=2.6, stiff=.5, segs=13, clear=.014, thick=.38, kids=2)
-    band(h, w=.021, lift=.027, col=(.030, .036, .070))
+    band(h, w=.023, lift=.0295, a1=1.62, col=(.62, .06, .07))
 
 
 def ripple(h):
-    """Big soft waves around the face, and a dark ribbon to hold them."""
+    """Big soft waves around the face, and a pale ribbon to hold them."""
     h.cap(line=-.02); fall(h, .46, 0., a0=.40, wave=.13, width=.056); dome(h, .44, wave=.10, width=.052); R = h.r.uniform
     for q in (1, -1):
         for a, p, l, w in ((.10, .62, .20, .038), (.28, .66, .25, .042), (.48, .70, .29, .044), (.70, .74, .32, .042), (.92, .78, .34, .040)):
             at(h, q * a, p, (.24, V(q * .95, .55, -.15), .9), l * R(.95, 1.05), w, grav=2.9, stiff=.46, segs=15, clear=.016, thick=.44, kids=2, wave=.16, point=1.5)
-    band(h, w=.019, lift=.031, col=(.030, .036, .070))
+    band(h, w=.021, lift=.0335, a1=1.62, col=(.86, .74, .50))
 
 
 def plume(h):
@@ -779,7 +795,7 @@ def slant(h):
 
 def wildtail(h):
     """A thick tail that bursts from the crown, and long bangs crossing over the face."""
-    h.cap(line=-.04); k = HC + V(0, -.090, .090); pulled(h, k, puff=.18, lift=.007); ax = V(0, -.95, .72); h.tie(k + V(0, -.008, .006), ax, .0205, .011); tail(h, k + V(0, -.012, .010), ax, 19, .44, .056, .020, 1.6, .06, 22, point=1.3)
+    h.cap(line=-.04); k = HC + V(0, -.090, .090); pulled(h, k, puff=.18, lift=.007); ax = V(0, -.95, .72); h.tie(k + V(0, -.008, .006), ax, .0205, .011); tail(h, k + V(0, -.012, .010), ax, 29, .44, .060, .019, 1.6, .06, 20, point=1.3, thick=.54)
     for a, p, l, w, s in ((.30, .60, .225, .042, -1), (.16, .66, .205, .040, -1), (.02, .72, .175, .036, -1), (-.16, .70, .190, .036, -1), (-.40, .72, .205, .034, -1), (.40, .62, .165, .036, 1), (.58, .70, .185, .034, 1), (.78, .76, .200, .032, 1)):
         at(h, a, p, (.46, V(s * .85, .80, .05), .85), l, w, grav=2.6, stiff=.48, segs=12, clear=.014, thick=.44, kids=2, point=1.4)
     sidelocks(h, .22, 1, .028)
@@ -829,10 +845,8 @@ def crossed(h):
 
 def cloud(h):
     """As wide as the shoulders and as soft as it looks."""
-    h.cap(.70, line=.02); R = h.r.uniform; h.coat(110, lambda a, p, n: n + V(0, -.1, .2), .55, width=.052, length=.09)
-    for j, (p, n, L) in enumerate(((.99, 40, .080), (.84, 40, .100), (.68, 34, .108), (.52, 28, .112), (.36, 20, .112), (.20, 12, .112), (.06, 6, .112))):
-        for i in range(n):
-            a = TAU * (i + .5 * (j % 2) + R(-.25, .25)) / n; b, nn = scalp(a, max(.02, p * hairline(a))); c = math.cos(a); ringlet(h, b - nn * .003, nn * 1.2 + V(.25 * math.sin(a), -.15 * abs(c), .12), L * R(.88, 1.14) * (.62 if c > .5 and p > .8 else 1), R(1.6, 2.4), R(.0095, .013), R(.024, .031), R(.84, 1.06), grav=R(-.2, .35), stiff=.35, clear=.010, tip=.72, fine=3)
+    h.cap(.70, line=.02); h.coat(120, lambda a, p, n: n + V(0, -.1, .2), .60, width=.052, length=.09)
+    curly(h, ((.98, 34), (.84, 34), (.68, 30), (.52, 25), (.36, 18), (.20, 12), (.06, 6)), .165, .043, .55, front=.60, out=1.15)
 
 
 def drift(h):
@@ -910,7 +924,7 @@ def burr(h):
     h.rows([(.95, 24), (.78, 22), (.60, 18), (.42, 14), (.24, 9), (.08, 5)], lambda a, p, n: dict(d=n * 1.05 + V(R(-.22, .22), -.12, .30 - .45 * p) if math.cos(a) < .5 or p < .6 else n * .8 + V(.5 * math.sin(a), .25, .85), length=lerp(.175, .120, p) * R(.80, 1.2), width=lerp(.034, .028, p) * R(.9, 1.1), grav=lerp(-.2, .3, p), stiff=.40, flow=V(R(-.35, .35), R(-.2, .2), 0), segs=8, clear=.010, thick=.60, kids=1, point=1.15, belly=.22, loose=1 if R(0, 1) < .2 else 0))
     for i, a in enumerate(np.linspace(-.80, .80, 9)):
         at(h, a, .82, (.75, V(.6 * a, .85, .3), .8), R(.070, .095), .022, grav=1.5, stiff=.45, segs=7, clear=.009, thick=.48, kids=1, point=1.3)
-    sidelocks(h, .085, 2, .020, grav=1.0)
+    sidelocks(h, .085, 2, .020, grav=1.0); temples(h, .066, .028, .25)
 
 
 def bristle(h):
