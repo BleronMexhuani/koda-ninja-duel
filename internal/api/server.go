@@ -18,6 +18,7 @@ import (
 type Config struct {
 	SecureCookies bool // set the Secure flag on cookies (use behind HTTPS)
 	TrustProxy    bool // read client IPs from X-Forwarded-For
+	NoGuests      bool // only accounts with a name and a password may play
 	Solo          bool // one player on their own computer: no passwords, no waiting for other people
 	Payments      string // who takes real money: "" for nobody yet, "test" to hand gems out without paying
 }
@@ -54,6 +55,7 @@ func New(st Data, cfg Config, static fs.FS, log *slog.Logger) *Server {
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+	m.HandleFunc("GET /api/door", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, map[string]bool{"guests": !cfg.NoGuests}) })
 	m.HandleFunc("POST /api/auth/register", s.limited(s.register))
 	m.HandleFunc("POST /api/auth/login", s.limited(s.login))
 	m.HandleFunc("POST /api/auth/logout", s.logout)
@@ -169,6 +171,10 @@ func (s *Server) auth(next func(http.ResponseWriter, *http.Request, *store.Playe
 		}
 		if err != nil {
 			s.internal(w, err)
+			return
+		}
+		if s.cfg.NoGuests && p.Guest && r.URL.Path != "/api/me" && r.URL.Path != "/api/auth/keep" {
+			writeErr(w, http.StatusForbidden, "choose a name and a password first, then you can play on")
 			return
 		}
 		s.arena.see(p.ID)

@@ -58,6 +58,7 @@ func run(log *slog.Logger) error {
 		SecureCookies: os.Getenv("COOKIE_SECURE") == "true",
 		TrustProxy:    os.Getenv("TRUST_PROXY") == "true",
 		Payments:      os.Getenv("PAYMENTS"),
+		NoGuests:      os.Getenv("GUESTS") == "closed",
 	}
 	switch cfg.Payments {
 	case "":

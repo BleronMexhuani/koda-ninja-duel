@@ -55,6 +55,10 @@ var guestNames = []string{"Ronin", "Wanderer", "Drifter", "Stray", "Nameless", "
 
 // guest lets somebody play at once. They can choose a name and password later.
 func (s *Server) guest(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.NoGuests {
+		writeErr(w, http.StatusForbidden, "you need a name and a password to play here")
+		return
+	}
 	rng := newRNG()
 	for range 12 {
 		name := fmt.Sprintf("%s_%04d", guestNames[rng.IntN(len(guestNames))], rng.IntN(10000))
