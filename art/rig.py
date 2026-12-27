@@ -288,6 +288,14 @@ def bake(m, name, subdiv=0, crease=0.0, occluders=(), rays=20, reach=.35, skinne
     if lite:
         mod = ob.modifiers.new("d", "DECIMATE")
         mod.ratio, subdiv = lite, subdiv or 1
+        if skinned:  # hems and seams keep their line: points between two colours go last
+            tone = {}
+            for f, c in zip(m.f, m.c):
+                for i in f:
+                    tone.setdefault(i, set()).add((c[1], tuple(round(x, 2) for x in c[0])))
+            g = ob.vertex_groups.new(name="free"); seam = {i for i, s in tone.items() if len(s) > 1}
+            if seam and len(seam) < len(m.v) * .25:
+                g.add([i for i in range(len(m.v)) if i not in seam], 1, "REPLACE"); g.add(list(seam), .12, "REPLACE"); mod.vertex_group, mod.vertex_group_factor = "free", 1
         me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
     elif subdiv:
         mod = ob.modifiers.new("s", "SUBSURF")
@@ -344,7 +352,7 @@ def bake(m, name, subdiv=0, crease=0.0, occluders=(), rays=20, reach=.35, skinne
     cols = np.empty(len(me.loops) * 4); me.color_attributes["Color"].data.foreach_get("color", cols); cols = cols.reshape(-1, 4)
     wt = None
     if skinned:
-        wt = [sorted(((g.weight, g.group) for g in v.groups), reverse=True)[:4] for v in me.vertices]
+        wt = [sorted(((g.weight, g.group) for g in v.groups if g.group < len(JOINTS)), reverse=True)[:4] for v in me.vertices]
     seen, idx, out = {}, [], []
     for t in me.loop_triangles:
         s = int(slot[t.polygon_index])

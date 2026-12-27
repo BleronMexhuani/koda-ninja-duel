@@ -61,7 +61,7 @@ export class Pet {
       const m = new THREE.SkinnedMesh(G, M); m.bind(skel, new THREE.Matrix4()); m.frustumCulled = false; m.receiveShadow = true; this.body.add(m); this.mesh[geo.name] = m;
       if (G !== geo) { const s = new THREE.SkinnedMesh(geo, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); s.bind(skel, new THREE.Matrix4()); s.frustumCulled = false; s.castShadow = true; this.mats.push(s.material); this.body.add(s); } else m.castShadow = true; // sixteen coats of fur need only one shadow
     }
-    this.size = this.at.head?.y || .4; env.scene.add(this.root);
+    this.size = this.at.head?.y || .4; this.reach = (this.at.head?.z || .2) + (K.kind === "bird" ? .10 : .16); env.scene.add(this.root); // reach: from the middle of the body to the nose
     Object.assign(this, { yaw: 0, yawT: 0, speed: 0, phase: Math.random() * 9, t: Math.random() * 20, fly: 0, flyT: 0, look: v3(), gaze: { x: 0, y: 0 }, blink: rnd(1, 4), habit: rnd(3, 9), act_: null, down: 0, joy: 0, flap: 0, hop: 0, pose: {}, v: v3(), last: v3(), sway: v3(), open: 0, bite: 0, tense: 0 });
     this.air(0);
   }
@@ -72,13 +72,22 @@ export class Pet {
   face(p) { const x = p.x - this.pos.x, z = p.z - this.pos.z; if (x * x + z * z > 1e-4) this.yawT = Math.atan2(x, z); }
   // Travels to a place on foot or in the air. arc lifts the path.
   go(to, { speed = this.K.pace, arc = 0, turn = true, curve = u => u } = {}) {
-    if (turn) this.face(to); const a = this.pos.clone(), d = Math.max(.12, a.distanceTo(to) / speed); this.way?.res(); return new Promise(res => { this.way = { a, b: to.clone(), d, t: 0, arc, curve, res }; });
+    if (turn) this.face(to); const a = this.pos.clone(), d = Math.max(.12, a.distanceTo(to) / speed); this.way?.res(); return new Promise(res => { this.way = { a, b: to.clone(), d, t: 0, arc, curve, res, turn, bow: this.around(a, to) }; });
+  }
+  // Who stands in the way is passed at the side: where the path bends, which way and how far
+  around(a, b) {
+    const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz), out = []; if (L < .4) return out; const need = .40 + .30 * this.size;
+    for (const f of this.others?.() || []) {
+      if (!f.root.visible) continue; const x = f.pos.x - a.x, z = f.pos.z - a.z, u = (x * dx + z * dz) / (L * L); if (u < .04 || u > .97 || a.y + (b.y - a.y) * u > 1.7) continue; const side = (x * dz - z * dx) / L, far = Math.abs(side); if (far >= need || Math.hypot(b.x - f.pos.x, b.z - f.pos.z) < need * .9 && u > .8) continue;
+      const s = side >= 0 ? -1 : 1; out.push({ u, w0: Math.min(u, 1.5 / L), w1: Math.min(1 - u, 1.5 / L), x: s * dz / L * (need - far), z: -s * dx / L * (need - far) });
+    }
+    return out;
   }
   place(p, yaw) { this.pos.copy(p); this.last.copy(p); this.yaw = this.yawT = yaw; }
 
   update(dt, { see = null, still = false, down = false, joy = false } = {}) {
     if (dt <= 0) return; this.t += dt; const W = this.way, B = this.b, t = this.t;
-    if (W) { W.t += dt; const u = clamp(W.t / W.d, 0, 1), e = W.curve(u); this.pos.lerpVectors(W.a, W.b, e); this.pos.y += W.arc * 4 * u * (1 - u); if (u >= 1) { this.way = null; W.res(); } }
+    if (W) { W.t += dt; const u = clamp(W.t / W.d, 0, 1), e = W.curve(u); this.pos.lerpVectors(W.a, W.b, e); this.pos.y += W.arc * 4 * u * (1 - u); for (const q of W.bow) { const k = ease(clamp(1 - Math.abs(e - q.u) / (e < q.u ? q.w0 : q.w1), 0, 1)); this.pos.x += q.x * k; this.pos.z += q.z * k; } if (W.turn && W.bow.length && u < .95) { const x = this.pos.x - this.last.x, z = this.pos.z - this.last.z; if (x * x + z * z > 1e-6) this.yawT = Math.atan2(x, z); } if (u >= 1) { this.way = null; W.res(); } }
     this.v.subVectors(this.pos, this.last).divideScalar(dt); if (this.v.lengthSq() > 900) this.v.set(0, 0, 0); this.last.copy(this.pos); const fast = Math.hypot(this.v.x, this.v.z); this.speed += (fast - this.speed) * Math.min(1, dt * 14);
     let dy = this.yawT - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.yaw += dy * (1 - Math.exp(-dt * (this.speed > 1 ? 14 : 7))); this.turning = dy; this.root.rotation.y = this.yaw;
     this.fly += (this.flyT - this.fly) * Math.min(1, dt * 7); this.down += ((down ? 1 : 0) - this.down) * Math.min(1, dt * 3); this.joy += ((joy ? 1 : 0) - this.joy) * Math.min(1, dt * 4); this.tense += ((this.poised ? 1 : 0) - this.tense) * Math.min(1, dt * 12);
@@ -170,7 +179,7 @@ const beside = (p, d, gap) => { const v = T.a.set(p.pos.x - d.pos.x, 0, p.pos.z 
 export const ACTS = {
   async cat(S, { p, d, hit, home }) {
     p.poised = true; S.track(p, d); await S.wait(.10); p.poised = false; S.sfx("dash", .5); await p.go(beside(p, d, .95)); const at = d.chest(); S.fx.puff(v3(p.pos.x, .06, p.pos.z), 3, ["#a59c92"], .4);
-    p.go(v3(at.x * .82 + p.pos.x * .18, .55, at.z * .82 + p.pos.z * .18), { speed: 4, turn: false }); await S.wait(.13);
+    p.go(beside(p, d, p.reach + .14).setY(.55), { speed: 4, turn: false }); await S.wait(.13);
     for (let i = 0; i < 3; i++) { const q = i % 2 ? -1 : 1, c = d.chest(); p.open = .8; for (const o of [-.07, 0, .07]) S.fx.cut(c.clone().add(v3(-.30 * q + o, .28 + o, .12)), c.clone().add(v3(.24 * q + o, -.22 + o, .16)), "#f4f6ff", { w: .035, d: .2 }); S.sfx("whoosh", .5); hit({ kind: "hurt", soft: i < 2 }); p.body.rotation.y = q * .3; await S.wait(.15); }
     await p.go(v3((p.pos.x * .55 + home.x * .45), 0, (p.pos.z * .55 + home.z * .45)), { speed: 5, arc: .35, turn: false }); await p.go(home);
   },
@@ -180,7 +189,7 @@ export const ACTS = {
     S.fx.cut(d.chest().addScaledVector(dir, -.6).setY(.55), d.chest().addScaledVector(dir, .6).setY(.95), "#dff4ff", { w: .10, d: .28 }); S.fx.burst(d.chest(), "ice", .6); S.fx.spray(d.chest(), 16, { kind: 3, c: ["#ffffff", "#bfe6ff"], s0: 1, s1: 5, size: .06, life: .7, grav: 5, gain: 1.4 }); S.sfx("ice", .6); hit({ kind: "hurt" }); await run; on = false; await S.wait(.16); await p.go(home, { arc: .0 });
   },
   async wolf(S, { p, d, hit, home }) {
-    p.poised = true; p.open = 1; S.track(p, d); S.sfx("growl"); await S.wait(.22); p.poised = false; S.sfx("dash", .6); await p.go(beside(p, d, 1.25)); p.open = 1.2; const at = beside(p, d, .62); S.fx.puff(v3(p.pos.x, .08, p.pos.z), 5, ["#a59c92"], .6); await p.go(at.setY(.30), { speed: 5.5, arc: .22 });
+    p.poised = true; p.open = 1; S.track(p, d); S.sfx("growl"); await S.wait(.22); p.poised = false; S.sfx("dash", .6); await p.go(beside(p, d, p.reach + .75)); p.open = 1.2; const at = beside(p, d, p.reach + .13); S.fx.puff(v3(p.pos.x, .08, p.pos.z), 5, ["#a59c92"], .6); await p.go(at.setY(.30), { speed: 5.5, arc: .22 });
     p.open = 1; p.bite = 1; const c = d.chest(); S.fx.burst(c, "impact", .6); S.fx.spray(c, 16, { kind: 0, solid: true, c: "#8f0d12", s0: 1, s1: 4, size: .07, life: .6, grav: 9, floor: true, gain: 1 }); S.sfx("thump", .8); S.shake(.05); hit({ kind: "hurt" }); await S.wait(.42);
     await p.go(v3((at.x * .6 + home.x * .4), 0, (at.z * .6 + home.z * .4)), { speed: 5, arc: .3, turn: false }); await p.go(home);
   },

@@ -60,9 +60,9 @@ def lerp_pose(a, b, t):
 EASE = {
     "s": smooth,
     "in": lambda t: t * t * t,
-    "out": lambda t: 1 - (1 - t) ** 3,
+    "out": lambda t: 1 - (1 - t ** 1.3) ** 3,  # a body has weight: even a quick move needs a moment to get going
     "l": lambda t: t,
-    "snap": lambda t: 1 - (1 - min(1, t * 1.25)) ** 4,
+    "snap": lambda t: 1 - (1 - min(1, t * 1.12) ** 1.55) ** 3.4,
     "over": lambda t: 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2,
     "settle": lambda t: smooth(min(1, t / .78)) + .055 * math.sin(math.pi * max(0, (t - .55) / .45)),  # arrives a little early, sinks past and comes to rest
 }
@@ -176,8 +176,8 @@ SEAL = P(FIGHT, hip=(0, -.02, -.13), hipr=(2, -10, 0), sp=(4, 4, 0), hd=(6, 5, 0
 HURT = P(FIGHT, hip=(0, -.14, -.12), hipr=(-10, -20, 0), sp=(-22, 10, 6), hd=(-26, -8, 10), LH=(.40, .22, -.10), RH=(-.38, .12, .02), LE=(.6, -.6, -.3), RE=(-.6, -.7, 0), LC=20, RC=20, st=-20, stw=-50)
 AIR = P(air=1, hip=(0, 0, 0), LF=(.10, .10, .22), RF=(-.10, -.12, .10), LFp=40, RFp=40, LH=(.32, .16, -.10), RH=(-.32, .16, -.10), LC=60, RC=60)
 TUCK = P(AIR, sp=(38, 0, 0), hd=(24, 0, 0), LF=(.09, .26, .50), RF=(-.09, .26, .48), LH=(.17, .30, -.34), RH=(-.17, .30, -.34))
-SIT = P(air=1, hip=(0, 0, -.70), sp=(2, 0, 0), hd=(8, 0, 0), LF=(-.15, .24, .72), RF=(.15, .28, .70), LK=(1, .55, -.05), RK=(-1, .55, -.05), LFp=30, RFp=30, LFy=70, RFy=-70,
-        LH=(.24, .30, -.44), RH=(-.24, .30, -.44), LE=(.9, -.2, -.4), RE=(-.9, -.2, -.4), LC=20, RC=20)
+SIT = P(air=1, hip=(0, 0, -.735), sp=(0, 0, 0), hd=(7, 0, 0), LF=(-.12, .30, .715), RF=(.13, .36, .705), LK=(1, .62, .02), RK=(-1, .62, .02), LFp=62, RFp=62, LFy=62, RFy=-62,
+        LH=(.27, .29, -.43), RH=(-.27, .29, -.43), LE=(.9, -.4, -.3), RE=(-.9, -.4, -.3), LC=20, RC=20)
 LIE = P(air=1, hip=(0, -.34, -.80), hipr=(-88, 8, 0), sp=(-3, 4, 0), hd=(-6, 38, 6), LF=(.19, -.075, .05), RF=(-.16, -.085, .40), LFp=24, RFp=80, LFy=16, LK=(.6, 1, 0), RK=(-.35, 1, 0),
         LH=(.47, -.05, -.12), RH=(-.05, .19, -.33), LE=(.5, -.5, .2), RE=(-.9, .1, -.2), LC=25, RC=25, st=86, stw=0)
 PROUD = P(hip=(0, .01, -.012), hipr=(0, -16, 0), sp=(-7, 8, 0), hd=(2, 8, 0), LH=(.235, -.02, -.40), LE=(.9, -.55, .1), LC=95, RH=(-.27, .05, -.50), RE=(-.6, -.7, -.2), RC=60, LF=(.13, .08, 0), RF=(-.13, -.07, 0), LFy=10, RFy=-34, LK=(.1, 1, 0), RK=(-.3, 1, 0), st=-66, stw=-30)
@@ -186,26 +186,35 @@ PROUD = P(hip=(0, .01, -.012), hipr=(0, -16, 0), sp=(-7, 8, 0), hd=(2, 8, 0), LH
 def flip(n, height=.95, turns=-360):
     """Backflip; the game moves the fighter while it plays."""
     a, b = 6, n - 7
-    crouch = P(FIGHT, hip=(0, -.04, -.34), sp=(26, 8, 0), LH=(.28, -.24, -.30), RH=(-.28, -.24, -.30), LC=40, RC=40)
-    land = P(FIGHT, hip=(0, .02, -.36), sp=(28, 8, 0), hd=(-24, 10, 0), LH=(.34, .22, -.34), RH=(-.24, .30, -.52), LC=30, RC=20)
+    crouch = P(FIGHT, hip=(0, -.05, -.34), hipr=(10, -14, 0), sp=(30, 6, 0), hd=(-24, 8, 0), LH=(.32, -.16, -.34), RH=(-.32, -.18, -.34), LC=40, RC=40, LF=(.11, .04, 0), RF=(-.12, -.06, 0), RFy=-20)
+    push = P(FIGHT, air=0, hip=(0, -.10, .05), hipr=(-12, -6, 0), sp=(-14, 0, 0), hd=(-14, 0, 0), LH=(.24, .20, .34), RH=(-.24, .20, .34), LE=(.9, .2, 0), RE=(-.9, .2, 0), LC=30, RC=30, LF=(.11, .04, .07), RF=(-.12, -.06, .06), LFp=42, RFp=42, RFy=-14)
+    wide = P(AIR, hip=(0, 0, 0), sp=(-8, 0, 0), hd=(-6, 0, 0), LF=(.11, -.06, .10), RF=(-.11, -.14, .14), LFp=48, RFp=48, LH=(.28, .22, .22), RH=(-.28, .22, .20), LE=(.9, .1, -.2), RE=(-.9, .1, -.2))
+    reach = P(AIR, hip=(0, 0, 0), hipr=(14, -10, 0), sp=(16, 4, 0), hd=(-18, 4, 0), LF=(.11, .14, .16), RF=(-.13, .02, .16), LFp=10, RFp=14, LH=(.42, .14, -.12), RH=(-.42, .12, -.14), LE=(.7, -.6, -.2), RE=(-.7, -.6, -.2), LC=25, RC=25)
+    land = P(FIGHT, hip=(0, -.02, -.40), hipr=(12, -18, 0), sp=(30, 8, 0), hd=(-28, 8, 0), LH=(.38, .20, -.30), RH=(-.34, .20, -.40), LC=30, RC=20, LF=(.12, .16, 0), RF=(-.16, -.16, 0), RFy=-34)
+    up = lambda t: height * 4 * t * (1 - t)
 
     def fn(fr):
-        if fr < a:
-            return lerp_pose(FIGHT, crouch, EASE["out"](fr / a))
+        if fr <= 4:
+            return lerp_pose(FIGHT, crouch, smooth(fr / 4))
+        if fr <= a + .5:
+            return lerp_pose(crouch, push, smooth((fr - 4) / (a - 3.5)) ** 1.2)
         if fr <= b:
-            t = (fr - a) / (b - a)
-            k = math.sin(math.pi * t)
-            p = lerp_pose(P(AIR, LF=(.10, .05, .02), RF=(-.10, -.05, .02)), TUCK, smooth(k * 1.5))
-            p["hip"] = (0, 0, -.12 + height * 4 * t * (1 - t) - .16 * t)
-            p["spin"] = turns * smooth(t)
+            t = (fr - a - .5) / (b - a - .5)
+            p = lerp_pose(lerp_pose(push, wide, smooth(min(1, t / .16))), TUCK, smooth(max(0, min(1, (t - .10) / .24)))); p = lerp_pose(p, reach, smooth(max(0, min(1, (t - .60) / .26))))
+            p["air"] = min(1, t / .10); p["hip"] = (0, -.10 * (1 - smooth(min(1, t / .3))), .05 + up(t) - .17 * smooth(t)); p["spin"] = turns * smooth(t * .97 + .03 * t * t)
+            if t > .86:
+                p = lerp_pose(p, dict(land, hip=(0, 0, -.12 + up(t)), spin=p["spin"]), smooth((t - .86) / .14) * .5)
             return p
-        return lerp_pose(land, FIGHT, smooth((fr - b) / (n - b)))
+        k = (fr - b) / (n - b); p = lerp_pose(reach, land, smooth(min(1, k / .34)) if k < .34 else 1); p["air"] = 0
+        if k < .34:
+            q = k / .34; p["LF"], p["RF"] = land["LF"], land["RF"]; p["hip"] = (0, -.02 * q, -.12 - .28 * EASE["out"](q)); return p
+        return lerp_pose(land, FIGHT, smooth((k - .34) / .66))
     return n, fn
 
 
 def meditate(fr):
     a = math.tau * fr / 90
-    return add(SIT, hip=(0, 0, .16 + .035 * math.sin(a)), sp=(1.5 * math.sin(a - .6), 0, 0), LH=(0, 0, .01 * math.sin(a)), RH=(0, 0, .01 * math.sin(a)))
+    return add(SIT, hip=(0, 0, .004 * math.sin(a)), sp=(1.8 * math.sin(a - .6), 0, 0), hd=(-1.2 * math.sin(a - .9), 0, 0), LH=(0, 0, .01 * math.sin(a)), RH=(0, 0, .01 * math.sin(a)))
 
 
 def dizzy(fr):
@@ -365,6 +374,16 @@ CLIPS = {
 }
 
 
+def clear_of_body(at, low, top, C):
+    """How far a point has to move to be outside the trunk, an oval column from the waist to the neck."""
+    up = (top - low).normalized(); side = (C @ V(1, 0, 0) - up * up.dot(C @ V(1, 0, 0))).normalized(); front = up.cross(side); d = at - low; z = d.dot(up); n = (top - low).length
+    k = max(0, min(1, (z + .10) / .08)) * max(0, min(1, (n + .05 - z) / .08)); x, y = d.dot(side) / .20, d.dot(front) / .158; r = math.hypot(x, y)
+    if not k or r >= 1:
+        return V(0, 0, 0)
+    a, b = x, y + (.55 if y > -.35 else -.35) * (1 - r); g = k / max(1e-4, math.hypot(a, b)) if k == 1 else (1 + (1 / max(1e-4, math.hypot(a, b)) - 1) * k)
+    return side * ((a * g - x) * .20) + front * ((b * g - y) * .158)
+
+
 def solve(rig, p):
     """Pose the rig: returns bone -> world rotation applied to the rest bone, and the pelvis position."""
     d2 = math.radians
@@ -426,7 +445,15 @@ def solve(rig, p):
         d = ARMDIR if q > 0 else mirror(ARMDIR)
         rest_pole = V(0, -1, 0)
         rn = d.cross(rest_pole).normalized()
-        e = two_bone("arm" + s, "fore" + s, start, tgt, pole, rn, rn)
+        for _ in range(4):  # a hand goes around the body, never through it: wrist and knuckles both stay outside
+            e = two_bone("arm" + s, "fore" + s, start, tgt, pole, rn, rn); far = V(0, 0, 0)
+            for at in (e, e + R["fore" + s] @ (BONES["hand" + s][2] - BONES["hand" + s][1])):
+                w = clear_of_body(at, pos["spine"], pos["chest"] + C @ (BONES["neck"][1] - BONES["chest"][1]), C)
+                if w.length > far.length:
+                    far = w
+            if far.length < .002:
+                break
+            tgt = e + far
         R["hand" + s] = R["fore" + s]
         # Curl the fingers toward the palm, which faces the body at rest
         axis = V(0, 1, 0)
@@ -440,7 +467,9 @@ def solve(rig, p):
         ground = V(f[0], f[1], ANKLE.z + f[2])
         air = pel + spin @ (rot(*p["hipr"]) if p["air"] else Matrix.Identity(3)) @ (V(f[0], f[1], ANKLE.z + f[2]) - PELVIS)
         k = p["air"]
-        tgt = ground.lerp(air, k)
+        tgt = ground.lerp(air, k); lying = max(0, min(1, (-p["hipr"][0] - 25) / 40)); floor = ANKLE.z + (.048 - ANKLE.z) * lying
+        if tgt.z < floor:
+            tgt.z = floor
         kn = V(*p[s + "K"]); y = p["hipr"][1]
         pole = (H @ kn) if k > .5 else (Matrix.Rotation(d2(y * .5 if abs(y) <= 90 else y - math.copysign(45, y)), 3, "Z") @ kn)
         d = BONES["shin" + s][2] - BONES["thigh" + s][1]

@@ -80,16 +80,24 @@ func (s *Server) keep(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		return
 	}
 	c.Username = strings.TrimSpace(c.Username)
-	if err := validateCredentials(c.Username, c.Password); err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
+	var hash string // stays empty on the player's own computer, where nobody logs in
+	if s.cfg.Solo && c.Password == "" {
+		if !usernameRe.MatchString(c.Username) {
+			writeErr(w, http.StatusBadRequest, "a name is 3–20 letters, numbers or underscores")
+			return
+		}
+	} else {
+		if err := validateCredentials(c.Username, c.Password); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		var err error
+		if hash, err = hashPassword(c.Password); err != nil {
+			s.internal(w, err)
+			return
+		}
 	}
-	hash, err := hashPassword(c.Password)
-	if err != nil {
-		s.internal(w, err)
-		return
-	}
-	p, err = s.st.NameGuest(r.Context(), p.ID, c.Username, hash)
+	p, err := s.st.NameGuest(r.Context(), p.ID, c.Username, hash)
 	switch {
 	case errors.Is(err, store.ErrUsernameTaken):
 		writeErr(w, http.StatusConflict, err.Error())
@@ -144,17 +152,24 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	s.startSession(w, r, p)
 }
 
-func (s *Server) startSession(w http.ResponseWriter, r *http.Request, p *store.Player) {
+// openSession logs a player in on this browser.
+func (s *Server) openSession(w http.ResponseWriter, r *http.Request, p *store.Player) error {
 	token, hash, err := newToken()
 	if err != nil {
-		s.internal(w, err)
-		return
+		return err
 	}
 	if err := s.st.CreateSession(r.Context(), hash, p.ID, sessionTTL); err != nil {
+		return err
+	}
+	s.setSessionCookie(w, token, int(sessionTTL.Seconds()))
+	return nil
+}
+
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	if err := s.openSession(w, r, p); err != nil {
 		s.internal(w, err)
 		return
 	}
-	s.setSessionCookie(w, token, int(sessionTTL.Seconds()))
 	writeJSON(w, http.StatusOK, map[string]any{"player": p})
 }
 
@@ -321,7 +336,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"player": p, "techniques": techs, "missions": missions, "activeBattle": active, "inRoom": s.arena.has(p.ID),
+		"player": p, "techniques": techs, "missions": missions, "activeBattle": active, "inRoom": s.arena.has(p.ID), "solo": s.cfg.Solo,
 		"wardrobe": wardrobe, "goals": goals, "daily": daily,
 		"gift":  map[string]any{"taken": rec.Gift, "day": day, "ryo": giftRyo, "tokens": giftTokens},
 		"tower": map[string]any{"next": at.mission(game.TowerFloor(rec.Floor + 1)), "hp": rec.TowerHP, "best": rec.Paid},

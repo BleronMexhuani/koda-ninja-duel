@@ -1,5 +1,6 @@
 """Hair made of thin cards with painted strands, grown on the real skull.
-python art/hair.py <out dir> [style ...]   (plain Python: numpy, Pillow)"""
+python art/hair.py <out dir> [style ...]   (plain Python: numpy, Pillow)
+With "hd" among the styles the dense set for strong graphics cards is made instead, in <out dir>/hd."""
 import math
 import os
 import sys
@@ -49,6 +50,7 @@ def skull():
 
 
 SK = None
+HD = False
 
 
 def radius(d):
@@ -83,35 +85,35 @@ W, H = 1024, 1024
 COLS = {"dense": (8, 248), "medium": (264, 504), "wispy": (520, 760), "cap": (776, 936), "solid": (960, 1016)}
 
 
-def strands():
-    k = 2; im = Image.new("L", (W * k, H * k), 0); sh = Image.new("L", (W * k, H * k), 110); d, e = ImageDraw.Draw(im), ImageDraw.Draw(sh); r = np.random.default_rng(3)
+def strands(k=2, more=1, fine=1.):
+    im = Image.new("L", (W * k, H * k), 0); sh = Image.new("L", (W * k, H * k), 110); d, e = ImageDraw.Draw(im), ImageDraw.Draw(sh); r = np.random.default_rng(3)
     for name, n, wob in (("dense", 230, 7), ("medium", 105, 10), ("wispy", 46, 15)):
         x0, x1 = COLS[name]; w = x1 - x0
-        for i in range(n):
+        for i in range(int(n * more)):
             u = r.beta(1.25, 1.25); x = x0 + 8 + u * (w - 16); L = r.uniform(.60, 1.0) if name != "dense" else r.uniform(.74, 1.0); L *= 1 - .22 * abs(u - .5) * 2
             a, b, c = r.uniform(-wob, wob), r.uniform(2, 7), r.uniform(0, 6); cv = (x0 + w / 2 - x) * r.uniform(.10, .45)
             pts = [((min(x1 - 3, max(x0 + 3, x + cv * (t / 40) ** 1.6 + a * math.sin(b * t / 40 + c) * (t / 40)))) * k, t / 40 * L * H * k) for t in range(41)]
             s0 = 0 if name == "x" else r.beta(1.2, 2.2) * 5.0
-            v = int(r.uniform(95, 230)); th = r.uniform(2.6, 5.2)
+            v = int(r.uniform(95, 230)); th = r.uniform(2.6, 5.2) * fine
             for q in range(40):
                 if q < s0:
                     continue
                 f = th * k * (1 - (q / 40) ** 3 * .75)
                 d.line([pts[q], pts[q + 1]], fill=255, width=max(1, round(f))); e.line([pts[q], pts[q + 1]], fill=v, width=max(1, round(f)))
     x0, x1 = COLS["cap"]; r2 = np.random.default_rng(5)   # short roots fading out toward the hairline (top = crown)
-    d.rectangle([x0 * k, 0, x1 * k, int(H * k * .70)], fill=255); e.rectangle([x0 * k, 0, x1 * k, H * k], fill=80)
-    for i in range(2600):
-        x, y = r2.uniform(x0, x1), H * (.55 + .45 * r2.random() ** 1.25); L = r2.uniform(20, 60)
+    d.rectangle([(x0 - 8) * k, 0, (x1 + 8) * k, int(H * k * .70)], fill=255); e.rectangle([(x0 - 10) * k, 0, (x1 + 10) * k, H * k], fill=80)
+    for i in range(3000):
+        x, y = r2.uniform(x0 - 9, x1 + 9), H * (.55 + .45 * r2.random() ** 1.25); L = r2.uniform(20, 60)
         p = [x * k, (y - L) * k, (x + r2.uniform(-6, 6)) * k, y * k]; d.line(p, fill=255, width=3); e.line(p, fill=int(r2.uniform(50, 170)), width=3)
     x0, x1 = COLS["solid"]; d.rectangle([(x0 - 12) * k, 0, W * k, H * k], fill=255); e.rectangle([(x0 - 12) * k, 0, W * k, H * k], fill=166)
-    im = im.filter(ImageFilter.GaussianBlur(1.6)); a = im.resize((W, H), Image.LANCZOS); s = sh.resize((W, H), Image.LANCZOS)
+    im = im.filter(ImageFilter.GaussianBlur(1.6)); z = (W * k // 2, H * k // 2); a = im.resize(z, Image.LANCZOS); s = sh.resize(z, Image.LANCZOS)
     return Image.merge("RGBA", (s, s, s, a))
 
 
 class Hair:
     def __init__(self, seed=1):
         self.co, self.no, self.wt, self.out, self.uv, self.idx = [], [], [], [], [], []
-        self.r = np.random.default_rng(seed); self.n = 0
+        self.r = np.random.default_rng(seed); self.x = np.random.default_rng(seed + 50); self.n = 0
 
     def vert(self, p, n, uv, col, slot=2, w=None, tan=(0, 0, -1)):
         if slot == 2:  # shade in red, strand direction (octahedral) in green and blue
@@ -142,11 +144,23 @@ class Hair:
                 if l < rr:
                     p = HC + o / l * rr
             if p[2] < 1.50:   # shoulders and back, with room for clothes
-                k = S((1.50 - p[2]) / .09); ax, ay = lerp(.066, .118, k), lerp(.072, .122, k); q = math.hypot(p[0] / ax, (p[1] - .005) / ay)
+                k = S((1.50 - p[2]) / .09); ax, ay = lerp(.066, .118, k), lerp(.072, .129, k); q = math.hypot(p[0] / ax, (p[1] - .005) / ay)
                 if q < 1:
                     p[0] /= max(q, .3); p[1] = .005 + (p[1] - .005) / max(q, .3)
+                x = abs(p[0]); k = S((1.470 - .42 * max(0, x - .05) - p[2]) / .10) * S((x - .035) / .06)   # falls over the shoulder in front or behind, never into it
+                if k and x < .225:
+                    y = (.134 if p[1] > -.02 else .124) * math.sqrt(1 - (x / .235) ** 2) * k
+                    if abs(p[1]) < y:
+                        p[1] = y if p[1] > -.02 else -y
             d = unit(p - pts[-1]); pts.append(p.copy())
-        return pts
+        return self.finer(pts) if HD else pts
+
+    @staticmethod
+    def finer(pts, k=2):
+        q = [2 * pts[0] - pts[1], *pts, 2 * pts[-1] - pts[-2]]; out = []
+        for a, b, c, d in zip(q, q[1:], q[2:], q[3:]):
+            out += [.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f ** 2 + (3 * b - a - 3 * c + d) * f ** 3) for f in np.arange(k) / k]
+        return out + [pts[-1]]
 
     def card(self, pts, width, kind="dense", col=1.0, tip=.45, roll=0., bow=.18, root=.45, v0=0., soft=.85):
         """A ribbon of strands along pts, facing away from the head."""
@@ -170,16 +184,53 @@ class Hair:
         pts = self.path(p, d, length, **k)
         for q in ([0] if not fan else [(i - (fan - 1) / 2) * 1.05 for i in range(fan)]):
             self.card(pts, width, kind, col * self.r.uniform(.80, 1.0), tip, roll=q + roll + self.r.uniform(-.12, .12), root=root, bow=bow if not q else 0, v0=v0)
+        if HD:  # a thinner strand on top that goes its own way a little
+            u = self.x.uniform; a, b, n = u(-.45, .45), u(-.9, .9), len(pts); out = []
+            for i, q in enumerate(pts):
+                t = i / (n - 1); o = unit(q - HC) if q[2] > 1.50 else unit(np.array([q[0], q[1], 0])); s = np.cross(pts[min(n - 1, i + 1)] - pts[max(0, i - 1)], o); s = unit(s) if np.linalg.norm(s) > 1e-6 else s; out.append(q + s * width * (a + (b - a) * t * .5) + o * (.0016 + .0030 * math.sin(t * PI) * u(.8, 1.2)))
+            self.card(out, width * .46, "medium" if kind != "wispy" else kind, col * u(.92, 1.14), min(tip, .3), roll=u(-.35, .35), root=root, bow=.12, v0=v0)
+        return pts
+
+    def spike(self, p, d, length, width, thick=.50, kind="dense", segs=7, col=1.0, root=.45, point=1.35, belly=.28, vmax=.80, soft=.35, roll=0., fray=0, **k):
+        """A full strand of hair: round, widest near the root, running out into a point."""
+        pts = self.path(p, d, length, segs=segs, **k); x0, x1 = COLS[kind]; m = self.r.uniform(.0, .45) * (x1 - x0); a0, a1 = x0 + 8 + m, x0 + 8 + m + (x1 - x0 - 16) * .52; n = len(pts); rows = []
+        if self.r.random() < .5:
+            a0, a1 = a1, a0
+        ring = ((-1, 0, 0), (-.62, .66, .19), (0, 1, .5), (.62, .66, .81), (1, 0, 1), (0, -.62, .5))
+        if HD:  # grooves between the bundles, so it reads as hair and not as a leaf
+            ring = ((-1, 0, 0), (-.80, .46, .10), (-.58, .54, .20), (-.36, .90, .32), (-.10, .84, .45), (.14, 1.0, .57), (.40, .74, .69), (.62, .72, .81), (.84, .36, .92), (1, 0, 1), (0, -.62, .5))
+        for i, q in enumerate(pts):
+            t = i / (n - 1); T = unit(pts[min(n - 1, i + 1)] - pts[max(0, i - 1)]); o = unit(q - HC) if q[2] > 1.50 else unit(np.array([q[0], q[1], 0]))
+            side = np.cross(T, o); side = unit(side) if np.linalg.norm(side) > .05 else unit(np.cross(T, V(1, 0, .1))); up = unit(np.cross(side, T)); up = up if up @ o > 0 else -up
+            if roll:
+                side, up = unit(side * math.cos(roll) + up * math.sin(roll)), unit(up * math.cos(roll) - side * math.sin(roll))
+            w = width / 2 * lerp(.66, 1, math.sin(min(1, t / belly) * PI / 2)) * max(.025, 1 - max(0, (t - belly) / (1 - belly)) ** point); y = vmax * t * (H - 4); base = col * lerp(root, 1, min(1, t * 1.6) ** .8); row = []
+            for x, z, u in ring:
+                nn = unit(side * x * (.55 if z else 1) + up * (z if z else .25)); row.append(self.vert(q + side * x * w + up * z * w * thick, unit(nn * (1 - soft) + o * soft), (lerp(a0, a1, u), y), base * (.62 if z < 0 else .90 if not z else 1.), tan=T))
+            rows.append(row)
+        for a, b in zip(rows, rows[1:]):
+            for i in range(len(ring)):
+                self.quad(a[i], a[(i + 1) % len(ring)], b[(i + 1) % len(ring)], b[i])
+        if HD:  # loose hairs along it, and a second, thinner point
+            u = self.x.uniform
+            for j in range(3):
+                z, y, lift = u(-1, 1), u(-1, 1), u(.2, 1.1); out = []
+                for i, q in enumerate(pts):
+                    t = i / (n - 1); T = pts[min(n - 1, i + 1)] - pts[max(0, i - 1)]; o = unit(q - HC) if q[2] > 1.50 else unit(np.array([q[0], q[1], 0])); s = np.cross(T, o); s = unit(s) if np.linalg.norm(s) > 1e-6 else s
+                    k = width * math.sin(min(1, t * 1.25 + .1) * PI * .72); out.append(q + s * z * k * .46 + o * lift * k * .34 * thick * 2 + (pts[-1] - pts[-2]) * t * u(.2, .5) + s * y * t * t * width * .30)
+                self.card(out, width * (.62 if j else .85), "wispy" if j else "medium", col * u(.95, 1.18), .22, roll=u(-.6, .6), root=root, bow=.06)
+        for i in range(fray):  # single hairs beside it
+            z = self.r.uniform(-.4, .4); self.card([q + np.array([self.r.uniform(-1, 1), self.r.uniform(-1, 1), 0]) * .002 + (pts[-1] - pts[0]) * z * .12 * j / n for j, q in enumerate(pts)], width * .75, "wispy", col, .30, roll=self.r.uniform(-.7, .7), root=root, bow=.05)
         return pts
 
     def cap(self, col=.55, lift=.0022, line=0.0, fade=.16):
         """The roots: a thin skin of short hair that fades out at the hairline."""
-        x0, x1 = COLS["cap"]; n, m = 96, 22; rows = []
+        x0, x1 = COLS["cap"]; n, m = (96, 22) if not HD else (192, 40); rows = []
         for j in range(m + 1):
             row = []
             for i in range(n + 1):
                 a = TAU * i / n; L = hairline(a) + line; p = L * j / m; q, nn = scalp(a, p); ear = 0
-                row.append(self.vert(q + nn * lift, nn, (lerp(x0, x1, abs((i * 5 / n) % 2 - 1)), lerp(0, H * .995, S(max(0, (j / m - .45) / .55)) if j else 0)), col, tan=unit(np.array([nn[0], nn[1], -.6]))) )
+                row.append(self.vert(q + nn * lift, nn, (lerp(x0 + 14, x1 - 14, abs((i * 6 / n) % 2 - 1)), lerp(0, H * .995, S(max(0, (j / m - .45) / .55)) if j else 0)), col, tan=unit(np.array([nn[0], nn[1], -.6]))) )
             rows.append(row)
         for a, b in zip(rows, rows[1:]):
             for i in range(n):
@@ -201,7 +252,7 @@ class Hair:
             c = lerp(math.cos(p0 * L), math.cos(p1 * L), (i + .5) / n); p = math.acos(max(-1, min(1, c))) + self.r.uniform(-.02, .02)
             q, nn = scalp(a, max(0.01, p)); kw = fn(a, p / L, nn)
             if kw:
-                kw.setdefault("clear", .004 + .016 * (1 - p / L) + self.r.uniform(0, .004)); self.lock(q - nn * .001, **kw)
+                kw.setdefault("clear", .004 + .016 * (1 - p / L) + self.r.uniform(0, .004)); (self.spike if kw.pop("full", False) else self.lock)(q - nn * .001, **kw)
 
     def save(self, out, name):
         i = np.array(self.idx).reshape(-1, 3)
@@ -215,34 +266,45 @@ def tan(n, v):
 
 
 def comb(a, nn, part=0., back=-.30, down=-.65, side=.8):
-    s = 1 if math.sin(a) > part else -1
-    return tan(nn, V(s * side, back, down))
+    """Away from the parting in front; behind the crown straight down, so the neck stays covered."""
+    s = 1 if math.sin(a) > part else -1; k = S((math.cos(a) + .55) / .85)
+    return tan(nn, V(lerp(.55 * nn[0], s * side, k), back, down))
 
 
 # ---------- styles ----------
 def spiky(h):
+    """Big strands that stand up from the crown and fall into the forehead."""
     h.cap(); R = h.r.uniform
-    # an underlayer hugs the head, tufts stand up from it
-    h.grow(110, -PI, PI, .1, .97, lambda a, p, n: dict(d=tan(n, V(.1, -.5 if math.cos(a) < .3 else .7, -.4)) + n * .35, length=R(.045, .065), width=.030, segs=4, col=.6, tip=.5))
+    h.grow(120, -PI, PI, .1, .97, lambda a, p, n: dict(d=tan(n, V(.2 * math.sin(a), -.5 if math.cos(a) < .3 else .7, -.4)) + n * .22, length=R(.045, .065), width=.030, segs=4, col=.55, tip=.5, clear=.004))
     def f(a, p, n):
-        fr = max(0, math.cos(a)); up = 1 - p
-        d = n * .85 + V(.25 * math.sin(a), -.35 + fr * .55 * p, .55 - .35 * p * fr)
-        return dict(d=d, length=R(.070, .115) * (1 - .12 * p), width=R(.034, .046), tip=.10, fan=3, segs=6, grav=.55 + .5 * p * fr, kind="dense" if R(0, 1) < .7 else "medium", root=.40)
-    h.grow(105, -PI, PI, 0, .86, f)
-    h.grow(46, 1.0, TAU - 1.0, .70, .98, lambda a, p, n: dict(d=tan(n, V(.1 * math.sin(a), -.9, -.55)) + n * .45, length=R(.050, .075), width=.030, tip=.12, fan=2, segs=5, grav=.3), )
-    h.grow(20, -.75, .75, .80, .97, lambda a, p, n: dict(d=n * .7 + V(.5 * math.sin(a) + R(-.2, .2), .4, .05), length=R(.055, .085), width=.026, tip=.08, fan=2, segs=6, grav=1.5, kind="medium"))
+        c = math.cos(a); fr = max(0, c); x = math.sin(a)
+        d = n * .62 + V(.42 * x + R(-.14, .14), -.42 + .62 * fr * p, .62 - .52 * p)
+        return dict(full=1, d=d, length=R(.095, .140) * lerp(1.12, .80, p), width=R(.040, .054), grav=lerp(.30, 1.0, p), stiff=.42, clear=.010, thick=.55, fray=1 if R(0, 1) < .4 else 0)
+    h.grow(62, -PI, PI, 0, .74, f)
+    h.grow(30, 1.15, TAU - 1.15, .68, .97, lambda a, p, n: dict(full=1, d=tan(n, V(.35 * math.sin(a), -.75, -.45)) + n * .42, length=R(.060, .090), width=R(.030, .040), grav=.5, stiff=.4, clear=.006, col=.85))
+    for q in (1, -1):  # in front of the ears
+        h.grow(4, q * .95, q * 1.22, .72, .94, lambda a, p, n: dict(full=1, d=tan(n, V(q * .25, .45, -1)) + n * .30, length=R(.075, .105), width=.026, grav=1.2, stiff=.45, clear=.006))
+    for i, a in enumerate((-.86, -.60, -.36, -.12, .10, .34, .60, .86)):  # forehead
+        b, n = scalp(a, (.72 + .10 * (i % 2)) * hairline(a)); h.spike(b, n * .85 + V(.55 * a + R(-.12, .12), .55, .10), R(.100, .128), R(.028, .036), grav=2.3, stiff=.46, clear=.010, segs=8, thick=.40, fray=1)
 
 
 def crop(h):
-    h.cap(.60); R = h.r.uniform
-    h.grow(330, -PI, PI, 0, .97, lambda a, p, n: dict(d=tan(n, V(.25 + R(-.35, .35), .85 if math.cos(a) > -.2 else -.4, -.1 - .5 * p)) + n * lerp(.75, .22, p), length=R(.028, .042) * lerp(1.1, .75, p), width=R(.018, .026), tip=.55, segs=3, col=lerp(1, .8, p), kind="medium" if R(0, 1) < .5 else "dense", clear=.002))
+    """Short and textured: pushed forward on top, close at the sides."""
+    h.cap(.62); R = h.r.uniform
+    h.grow(190, .95, TAU - .95, .42, .98, lambda a, p, n: dict(d=tan(n, V(0, -.35, -1)) + n * lerp(.34, .12, p), length=lerp(.036, .022, p), width=.022, tip=.6, segs=3, col=lerp(.95, .75, p), clear=.0015))
+    h.grow(120, -PI, PI, 0, .62, lambda a, p, n: dict(full=1, d=tan(n, V(.30 + R(-.25, .25), .95 if math.cos(a) > -.5 else .2, 0)) + n * lerp(.85, .60, p), length=R(.034, .048), width=R(.017, .023), segs=4, grav=.5, stiff=.4, clear=.003, thick=.6, col=R(.85, 1)))
+    h.grow(34, -.95, .95, .58, .93, lambda a, p, n: dict(full=1, d=tan(n, V(.35 + .3 * a, .9, 0)) + n * .62, length=R(.034, .046), width=R(.016, .021), segs=5, grav=1.1, stiff=.45, clear=.004))
 
 
 def swept(h):
+    """Combed back off the forehead in long smooth strands, loose in the neck."""
     h.cap(line=-.02); R = h.r.uniform
-    h.grow(210, -PI, PI, 0, .96, lambda a, p, n: dict(d=n * .42 + V(.55 + R(-.15, .15), -.70, .30 * (1 - p)), length=R(.095, .150) * (1 if math.cos(a) > -.4 else .6), width=R(.026, .036), tip=.30, segs=8, grav=.85, stiff=.45, flow=V(.25, -.45, 0), clear=.010 + .016 * (1 - p) + R(0, .008)))
-    h.grow(80, 1.05, TAU - 1.05, .62, .98, lambda a, p, n: dict(d=tan(n, V(0, -.9, -.5)) + n * .10, length=.050, width=.026, segs=4, col=.75, clear=.002))
-    h.grow(12, -.75, .15, .84, .97, lambda a, p, n: dict(d=n * .8 + V(.75, .25, .30), length=R(.10, .14), width=.018, tip=.15, segs=9, grav=1.25, stiff=.4, flow=V(.4, .15, 0), kind="wispy"))
+    for lay in range(3):
+        h.grow((84, 70, 56)[lay], -1.9, 1.9, (.40, .20, .02)[lay], (.98, .80, .60)[lay], lambda a, p, n: dict(d=tan(n, V(.16 * math.sin(a), -1, .10)) + n * (.30 if p > .55 and math.cos(a) > .2 else .06), length=lerp(.10, .225, p) * R(.92, 1.05), width=R(.028, .036), tip=.40, segs=12, grav=2.0, stiff=.40, col=(.68, .86, 1)[lay], clear=.005 + .006 * lay + R(0, .003), root=.64))
+    h.grow(80, 1.5, TAU - 1.5, .34, .98, lambda a, p, n: dict(d=tan(n, V(.12 * math.sin(a), -.4, -.9)) + n * .05, length=R(.075, .105), width=R(.028, .036), tip=.30, segs=7, grav=1.8, stiff=.45, col=.9, clear=.006 + R(0, .006)))
+    h.grow(22, 1.75, TAU - 1.75, .58, .94, lambda a, p, n: dict(full=1, d=tan(n, V(.25 * math.sin(a), -.5, -.8)) + n * .16, length=R(.075, .110), width=.027, grav=.35, stiff=.4, clear=.010, thick=.36, soft=.6))
+    for a, l in ((.20, .150), (-.26, .115), (.40, .125)):  # a few that would not stay
+        b, n = scalp(a, .84 * hairline(a)); h.spike(b, n * .8 + V(.7 * (1 if a > 0 else -1), .45, .20), l, .016, grav=2.4, stiff=.46, segs=10, clear=.009, thick=.35, fray=1)
 
 
 def under(h, n, length, part=0., **k):
@@ -297,28 +359,35 @@ def topknot(h):
 
 def bob(h):
     h.cap(); R = h.r.uniform
+    def f(a, p, n, lay):
+        b, _ = scalp(a, p * hairline(a)); L = (b[2] - 1.468) * 1.06 + .055 * (1 - p)   # everything ends on one line above the collar
+        return dict(d=comb(a, n, 0, side=.6) + n * (.05 + .015 * lay), length=max(.045, L) * R(.97, 1.03), width=R(.034, .044), tip=.88, segs=9, grav=2.4, stiff=.58, col=(.62, .85, 1)[lay], clear=.006 + .009 * lay + R(0, .005))
     for lay in range(3):
-        h.grow(62, .78, TAU - .78, (.45, .22, .02)[lay], (.98, .80, .55)[lay], lambda a, p, n: dict(d=comb(a, n, 0) + n * (.04 + .04 * lay), length=(.235 - p * .075) * R(.96, 1.04), width=R(.034, .044), tip=.85, segs=9, grav=2.4, stiff=.58, col=(.62, .85, 1)[lay], clear=.006 + .008 * lay + R(0, .005)))
+        h.grow((62, 66, 70)[lay], .78, TAU - .78, (.45, .22, .02)[lay], (.96, .80, .55)[lay], lambda a, p, n: f(a, p, n, lay))
     fringe(h, 44, .100, drop=2.1); sidelocks(h, .150, 9)
 
 
 def twintails(h):
-    h.cap()
+    h.cap(line=-.02)
     for q in (1, -1):
-        at = HC + V(q * .078, -.062, .066); R = h.r.uniform
+        at = HC + V(q * .082, -.050, .046); R = h.r.uniform
         def f(a, p, nn, at=at):
             b, _ = scalp(a, p * hairline(a)); L = np.linalg.norm(at - b)
-            return dict(d=unit(at - b) + nn * .12, length=L * 1.12, width=.030, tip=.5, segs=7, to=at, clear=.0035 + R(0, .003), root=.6)
-        h.grow(92, *((.04, PI) if q > 0 else (-PI, -.04)), .06, .98, f)
-        h.tie(at + V(q * .005, -.004, .002), V(q, -.5, .3), .014, .008); tail(h, at + V(q * .010, -.007, .004), V(q, -.55, .45), 30, .40, .032, .010, 1.7)
-    fringe(h, 34, .098, drop=2.1); sidelocks(h, .19, 4)
+            return dict(d=unit(at - b) + nn * .30, length=L * 1.12, width=.030, tip=.5, segs=8, to=at, clear=.006 + .010 * (1 - p) + R(0, .003), root=.6)
+        h.grow(104, *((.04, PI) if q > 0 else (-PI, -.04)), .04, .98, f)
+        h.tie(at + V(q * .006, -.004, .001), V(q, -.4, .15), .0145, .008); tail(h, at + V(q * .012, -.007, .002), V(q, -.42, .30), 34, .46, .034, .010, 2.0)
+    R = h.r.uniform; h.grow(46, -.95, .95, .14, .72, lambda a, p, n: dict(d=tan(n, V(a * .30, .85, .0)) + n * .20, length=.098 * lerp(1.62, .98, p) * R(.94, 1.05), width=R(.026, .032), tip=.55, segs=10, grav=2.0, stiff=.5, clear=.013 + .006 * (1 - p) + R(0, .004))); sidelocks(h, .20, 5)
 
 
 def mane(h):
+    """A wild mane: heavy strands swept back from the face and down to the shoulder blades."""
     h.cap(); R = h.r.uniform
-    for lay in range(3):
-        h.grow(62, .70, TAU - .70, (.40, .20, 0)[lay], (.98, .85, .60)[lay], lambda a, p, n: dict(d=comb(a, n, 0, -.6, -.2) + n * (.35 + .2 * lay), length=R(.20, .33), width=R(.034, .048), tip=.22, segs=9, grav=1.4, stiff=.5, curl=R(-.12, .12), wave=.10, fan=2 if lay == 2 else 0, col=(.6, .85, 1)[lay], clear=.008 + .010 * lay))
-    h.grow(38, -1.0, 1.0, .35, .95, lambda a, p, n: dict(d=tan(n, V(1.1 if a > 0 else -1.1, .2, .3)) + n * .8, length=R(.13, .19), width=.032, tip=.2, segs=8, grav=1.5, stiff=.5, wave=.09, clear=.012))
+    under(h, 90, .27, 0.)
+    h.grow(52, .95, TAU - .95, .30, .97, lambda a, p, n: dict(full=1, d=comb(a, n, 0, -.75, -.25) + n * .42 + V(.25 * math.sin(a), 0, 0), length=R(.20, .32) * lerp(1.1, .72, p), width=R(.044, .060), grav=1.5, stiff=.42, wave=.05, segs=9, clear=.012, thick=.42, col=.9))
+    h.grow(44, -PI, PI, 0, .45, lambda a, p, n: dict(full=1, d=n * .60 + V(.55 * math.sin(a) + R(-.15, .15), -.72, .42), length=R(.17, .27), width=R(.046, .062), grav=1.35, stiff=.42, segs=9, clear=.016, thick=.45, fray=1 if R(0, 1) < .4 else 0))
+    h.grow(20, -1.15, 1.15, .42, .93, lambda a, p, n: dict(full=1, d=n * .80 + V(.75 * (1 if a > .1 else -1), -.10 * p, .40), length=R(.13, .19), width=R(.030, .042), grav=2.0, stiff=.45, segs=9, clear=.012, thick=.42))
+    for q in (1, -1):
+        h.grow(6, q * .72, q * 1.15, .74, .95, lambda a, p, n: dict(full=1, d=tan(n, V(q * .45, .30, -.8)) + n * .35, length=R(.16, .24), width=.030, grav=2.0, stiff=.5, segs=9, wave=.04, clear=.010, thick=.4))
 
 
 def braid(h):
@@ -340,34 +409,42 @@ def shaved(h):
 def raven(h):
     """Spikes swept up and back behind the crown, two long bangs that frame the face."""
     h.cap(); R = h.r.uniform
-    h.grow(120, -PI, PI, .1, .97, lambda a, p, n: dict(d=tan(n, V(.1 * math.sin(a), -.7 if math.cos(a) < .5 else .3, -.35)) + n * .20, length=R(.050, .070), width=.030, segs=5, col=.62, tip=.45))
-    h.grow(74, 1.15, TAU - 1.15, .05, .80, lambda a, p, n: dict(d=n * .55 + V(.18 * math.sin(a) + R(-.12, .12), -.85, .62 - .55 * p), length=R(.095, .150) * (1 - .25 * p), width=R(.032, .044), tip=.07, fan=3, segs=7, grav=-.25 + .5 * p, stiff=.4, root=.42))
-    h.grow(34, -1.3, 1.3, .10, .52, lambda a, p, n: dict(d=tan(n, V(.9 * math.sin(a), -.65, .1)) + n * .38, length=R(.080, .115), width=.034, tip=.14, fan=2, segs=7, grav=.7, clear=.012))
+    h.grow(130, -PI, PI, .1, .97, lambda a, p, n: dict(d=tan(n, V(.1 * math.sin(a), -.7 if math.cos(a) < .5 else .3, -.35)) + n * .16, length=R(.050, .070), width=.030, segs=5, col=.60, tip=.45, clear=.004))
+    h.grow(46, 1.25, TAU - 1.25, .02, .72, lambda a, p, n: dict(full=1, d=n * .58 + V(.30 * math.sin(a) + R(-.10, .10), -.80, .62 - .62 * p), length=R(.115, .170) * (1 - .30 * p), width=R(.042, .056), grav=-.20 + .6 * p, stiff=.38, clear=.010, thick=.50, fray=1 if R(0, 1) < .4 else 0))
+    h.grow(20, 1.35, TAU - 1.35, .70, .97, lambda a, p, n: dict(full=1, d=tan(n, V(.3 * math.sin(a), -.85, -.3)) + n * .35, length=R(.060, .085), width=.030, grav=.2, stiff=.4, col=.85, clear=.006))
+    h.grow(24, -1.35, 1.35, .04, .50, lambda a, p, n: dict(full=1, d=tan(n, V(.85 * (1 if a > 0 else -1), -.35, 0)) + n * .30, length=R(.085, .120), width=R(.036, .046), grav=1.1, stiff=.42, clear=.012, thick=.38, soft=.6))
     for q in (1, -1):
-        h.grow(17, q * .16, q * .92, .60, .96, lambda a, p, n: dict(d=tan(n, V(q * .75, .75, .05)) + n * .42, length=R(.150, .195), width=R(.024, .032), tip=.12, fan=2, segs=11, grav=2.1, stiff=.52, flow=V(-q * .10, .10, 0), clear=.012, kind="medium" if R(0, 1) < .5 else "dense"))
+        for i in range(7):
+            a = q * (.16 + .125 * i); b, n = scalp(a, (.50 + .06 * (i % 3)) * hairline(a)); h.spike(b, tan(n, V(q * .62, .75, .05)) + n * .40, R(.17, .20) + .012 * i, R(.032, .040), grav=2.1, stiff=.50, flow=V(-q * .12, .10, 0), segs=11, clear=.012, thick=.34, point=1.7, fray=1 if i % 2 else 0, soft=.6)
 
 
 def undercut(h):
     """Shaved sides, a thick top combed over."""
     h.cap(.42, .0014, .01); R = h.r.uniform
-    h.grow(150, -1.35, 1.35, .02, .78, lambda a, p, n: dict(d=n * .55 + V(.75 + R(-.12, .12), -.25 + .35 * p, .25), length=R(.085, .125), width=R(.026, .034), tip=.28, segs=9, grav=1.15, stiff=.46, flow=V(.35, -.20, 0), clear=.012 + .020 * (1 - p) + R(0, .008)))
-    h.grow(60, 1.35, TAU - 1.35, .02, .46, lambda a, p, n: dict(d=tan(n, V(.35, -.8, 0)) + n * .28, length=R(.070, .095), width=.028, tip=.30, segs=7, grav=1.1, stiff=.45, clear=.010 + R(0, .006)))
-    h.grow(9, -.10, .75, .80, .95, lambda a, p, n: dict(d=n * .8 + V(.8, .35, .30), length=R(.090, .125), width=.016, tip=.15, segs=9, grav=1.7, stiff=.45, kind="wispy"))
+    h.grow(90, -1.25, 1.25, .04, .74, lambda a, p, n: dict(d=tan(n, V(.95, -.25, 0)) + n * .30, length=R(.080, .110), width=R(.028, .036), tip=.35, segs=8, grav=1.7, stiff=.46, col=.72, clear=.008 + R(0, .006)))
+    h.grow(54, -1.25, 1.05, .02, .74, lambda a, p, n: dict(full=1, d=n * .62 + V(.85 + R(-.10, .10), -.22 + .40 * p, .22), length=R(.105, .145), width=R(.034, .044), grav=1.75, stiff=.44, flow=V(.30, -.12, 0), segs=9, clear=.014 + .014 * (1 - p), thick=.40, soft=.55, fray=1 if R(0, 1) < .4 else 0))
+    h.grow(46, 1.3, TAU - 1.3, .02, .44, lambda a, p, n: dict(d=tan(n, V(.30, -.8, 0)) + n * .20, length=R(.065, .090), width=.028, tip=.30, segs=7, grav=1.5, stiff=.45, clear=.010 + R(0, .006)))
 
 
 def flame(h):
     """Everything rises like a fire."""
     h.cap(); R = h.r.uniform
-    h.grow(120, -PI, PI, .1, .97, lambda a, p, n: dict(d=tan(n, V(.05, -.2, 1)) + n * .18, length=R(.050, .075), width=.030, segs=5, col=.62, tip=.4, clear=.004))
-    h.grow(88, -PI, PI, .05, .90, lambda a, p, n: dict(d=n * (.75 - .25 * (1 - p)) + V(-.25 * math.sin(a), -.18, 1.05), length=R(.120, .185) * (1 - .30 * p), width=R(.034, .048), tip=.06, fan=3, segs=8, grav=-.55, stiff=.5, flow=V(-.55 * math.sin(a), .25 * math.cos(a) - .15, 0), wave=.09, root=.38, clear=.010))
-    h.grow(14, -.8, .8, .82, .97, lambda a, p, n: dict(d=n * .8 + V(.6 * math.sin(a), .4, .35), length=R(.060, .090), width=.022, tip=.08, fan=2, segs=6, grav=1.0, kind="medium"))
+    h.grow(130, -PI, PI, .1, .97, lambda a, p, n: dict(d=tan(n, V(.05, -.2, 1)) + n * .16, length=R(.050, .075), width=.030, segs=5, col=.58, tip=.4, clear=.004))
+    def f(a, p, n):
+        x = math.sin(a); return dict(full=1, d=n * (.95 if p > .4 else .55) + V(.10 * x, -.22, .55), length=R(.120, .180) * lerp(1.15, .72, p), width=R(.040, .056), grav=-1.25, stiff=.44, flow=V(R(-.22, .22) - .10 * x, -.16, 0), segs=8, clear=.010, thick=.48, wave=.05, point=1.15, fray=1 if R(0, 1) < .3 else 0)
+    h.grow(66, -PI, PI, .02, .86, f)
+    h.grow(20, 1.3, TAU - 1.3, .80, .98, lambda a, p, n: dict(full=1, d=n * .55 + V(.2 * math.sin(a), -.5, -.1), length=R(.050, .075), width=.028, grav=-.8, stiff=.4, col=.85, clear=.005))
+    for a, l in ((-.55, .085), (-.20, .105), (.16, .095), (.50, .080)):
+        b, n = scalp(a, .88 * hairline(a)); h.spike(b, n * .9 + V(.6 * a, .30, .35), l, .024, grav=1.7, stiff=.44, segs=8, clear=.010, thick=.38)
 
 
 def curls(h):
+    """Ringlets, each one turning its own way."""
     h.cap(.62); R = h.r.uniform
-    for lay in range(3):
-        h.grow((90, 90, 80)[lay], -PI, PI, (.30, .12, 0)[lay], (.98, .88, .70)[lay], lambda a, p, n: dict(d=n * lerp(.35, .9, p) + V(R(-.9, .9), R(-.9, .7), R(-.4, .1)), length=R(.075, .110) * lerp(.62, 1.05, p), width=R(.022, .030), tip=.45, segs=12, grav=.75, stiff=.45, curl=R(.75, 1.05) * (1 if R(0, 1) < .5 else -1), clear=.008 + .013 * lay + R(0, .010), col=(.55, .80, 1.0)[lay], fan=2 if lay == 2 else 0, bow=.25))
-    h.grow(20, -.85, .85, .74, .95, lambda a, p, n: dict(d=n * .8 + V(.8 * math.sin(a), .5, .1), length=R(.070, .100), width=.022, tip=.4, segs=12, grav=1.6, stiff=.5, curl=R(.6, .9) * (1 if a > 0 else -1), clear=.010))
+    h.grow(120, -PI, PI, .05, .98, lambda a, p, n: dict(d=n * .5 + V(R(-.9, .9), R(-.9, .7), R(-.4, .1)), length=R(.050, .075), width=.026, tip=.5, segs=7, grav=.7, stiff=.45, curl=R(.6, .9) * (1 if R(0, 1) < .5 else -1), clear=.005, col=.55))
+    for lay in range(2):
+        h.grow((84, 78)[lay], -PI, PI, (.20, 0)[lay], (.97, .74)[lay], lambda a, p, n: dict(full=1, d=n * lerp(.55, 1.0, p) + V(R(-.8, .8), R(-.8, .6), R(-.2, .3)), length=R(.085, .120) * lerp(.70, 1.05, p), width=R(.019, .026), segs=11, grav=.85, stiff=.42, curl=R(.72, 1.0) * (1 if R(0, 1) < .5 else -1), clear=.010 + .012 * lay + R(0, .010), col=(.78, 1.0)[lay], thick=.62, point=2.4, soft=.45, vmax=.6))
+    h.grow(14, -.85, .85, .76, .94, lambda a, p, n: dict(full=1, d=n * .8 + V(.7 * math.sin(a), .5, .1), length=R(.075, .100), width=.019, segs=11, grav=1.6, stiff=.48, curl=R(.6, .9) * (1 if a > 0 else -1), clear=.010, thick=.6, point=2.2, vmax=.6))
 
 
 def halfup(h):
@@ -378,7 +455,7 @@ def halfup(h):
         return dict(d=unit(at - b) + nn * .16, length=L * 1.12, width=R(.026, .036), tip=.5, segs=8, to=at, clear=.012 + R(0, .004), col=R(.85, 1), root=.6)
     for lay in range(2):
         h.grow(56, 1.0, TAU - 1.0, (.55, .40)[lay], (.98, .78)[lay], lambda a, p, nn: dict(d=comb(a, nn, 0) + nn * .03, length=.46 * R(.86, 1.05), width=R(.034, .046), tip=.6, segs=12, grav=3.4, stiff=.7, clear=.004 + .005 * lay, col=(.65, .9)[lay]))
-    h.grow(120, -PI, PI, .04, .60, f); h.grow(40, -1.05, 1.05, .55, .97, f)
+    h.grow(120, -PI, PI, .04, .60, f); h.grow(64, -1.15, 1.15, .50, .98, lambda a, p, nn: {**f(a, p, nn), 'clear': .005 + R(0, .003), 'width': .028})
     h.tie(at + V(0, -.006, .003), V(0, -1, .4), .0165); tail(h, at + V(0, -.012, .000), V(0, -.55, -.25), 30, .36, .032, .008, 3.0)
     sidelocks(h, .26, 6); h.grow(8, -.7, .5, .72, .94, lambda a, p, n: dict(d=n * .7 + V(.9 * (1 if a > -.1 else -1), .5, .1), length=R(.13, .17), width=.018, tip=.2, segs=10, grav=2.0, stiff=.5, kind="wispy"))
 
@@ -394,10 +471,13 @@ def princess(h):
 def wolfcut(h):
     """Shaggy layers, short on top and long in the neck."""
     h.cap(); R = h.r.uniform
-    h.grow(86, 1.25, TAU - 1.25, .45, .99, lambda a, p, n: dict(d=comb(a, n, 0, -.5, -.6) + n * .10, length=R(.16, .24), width=R(.028, .040), tip=.16, segs=9, grav=2.1, stiff=.5, flow=V(.35 * math.sin(a), -.15, 0), col=.72, clear=.005))
-    h.grow(90, -PI, PI, .06, .70, lambda a, p, n: dict(d=n * lerp(.18, .70, p) + V(.75 * math.sin(a) + R(-.25, .25), -.25 if math.cos(a) < .4 else .45, .25 * (1 - p)), length=R(.095, .145), width=R(.030, .040), tip=.12, fan=2, segs=8, grav=1.7, stiff=.46, wave=.07, clear=.014))
-    h.grow(26, -.95, .95, .52, .92, lambda a, p, n: dict(d=tan(n, V(.7 * (1 if a > .05 else -1), .8, 0)) + n * .30, length=R(.095, .140), width=.024, tip=.14, segs=8, grav=1.9, stiff=.5, kind="medium", clear=.011))
-    sidelocks(h, .17, 7)
+    for lay in range(2):
+        h.grow(56, 1.15, TAU - 1.15, (.60, .42)[lay], (.99, .85)[lay], lambda a, p, n: dict(d=comb(a, n, 0, -.45, -.7) + n * .08, length=R(.19, .26), width=R(.030, .040), tip=.18, segs=9, grav=2.3, stiff=.52, flow=V(.22 * math.sin(a), -.10, 0), col=(.66, .82)[lay], clear=.004 + .005 * lay))
+    h.grow(20, 1.2, TAU - 1.2, .55, .85, lambda a, p, n: dict(full=1, d=comb(a, n, 0, -.45, -.6) + n * .30, length=R(.15, .20), width=R(.034, .044), grav=1.5, stiff=.46, flow=V(.35 * math.sin(a), -.22, 0), segs=9, clear=.012, thick=.38))
+    h.grow(38, -PI, PI, .02, .52, lambda a, p, n: dict(full=1, d=tan(n, V(.95 * math.sin(a) + R(-.2, .2), -.45 if math.cos(a) < .2 else .55, -.1)) + n * .55, length=R(.110, .155), width=R(.040, .052), grav=1.9, stiff=.46, segs=8, clear=.014, thick=.40, soft=.5, fray=1 if R(0, 1) < .4 else 0))
+    for i, a in enumerate((-.92, -.68, -.44, -.20, .02, .24, .48, .72, .95)):  # a curtain that opens in the middle
+        b, n = scalp(a, (.52 + .08 * (i % 2)) * hairline(a)); h.spike(b, tan(n, V(.9 * (1 if a > 0 else -1) * min(1, abs(a) + .35), .8, 0)) + n * .42, R(.115, .140) + .035 * abs(a), R(.028, .035), grav=2.1, stiff=.48, segs=9, clear=.011, thick=.34, fray=1, soft=.55)
+    sidelocks(h, .19, 6)
 
 
 def dreads(h):
@@ -439,23 +519,28 @@ def spikytail(h):
     """Pulled up tight into a high tail that fans out like a brush."""
     h.cap(line=-.03); at = HC + V(0, -.078, .100); pulled(h, at, 180); ax = unit(V(0, -.75, 1)); h.tie(at + V(0, -.003, .004), ax, .0165, .010); R = h.r.uniform
     for i in range(34):
-        o = V(R(-1, 1), R(-1, 1), R(-1, 1)); h.lock(at + ax * .012 + o * .006, ax + o * .75, R(.085, .140), R(.028, .038), tip=.06, fan=3, segs=6, grav=.55, stiff=.4, clear=.018, root=.55)
+        o = V(R(-1, 1), R(-1, 1), R(-1, 1)); h.spike(at + ax * .010 + o * .005, ax + o * .72, R(.095, .150), R(.030, .042), segs=7, grav=.70, stiff=.4, clear=.018, thick=.5, belly=.4, fray=1 if i % 3 == 0 else 0)
     h.grow(7, -.7, .7, .82, .95, lambda a, p, n: dict(d=n * .8 + V(1.0 * math.sin(a), .4, .2), length=R(.08, .12), width=.016, tip=.15, segs=8, grav=1.6, kind="wispy"))
 
 
 def gust(h):
     """Thick hair that stands up and leans to one side, as if the wind never stopped."""
     h.cap(); R = h.r.uniform
-    h.grow(130, -PI, PI, .1, .98, lambda a, p, n: dict(d=tan(n, V(.7, -.35, .35)) + n * .20, length=R(.050, .072), width=.030, segs=5, col=.62, tip=.45, clear=.004))
-    h.grow(98, -PI, PI, .0, .86, lambda a, p, n: dict(d=n * .60 + V(.85 + R(-.12, .12), -.35, .85 - .35 * p), length=R(.110, .165) * (1 - .22 * p), width=R(.034, .046), tip=.08, fan=3, segs=7, grav=.15, stiff=.45, flow=V(.35, -.1, 0), root=.40, clear=.010))
-    h.grow(12, -.85, .35, .78, .96, lambda a, p, n: dict(d=n * .7 + V(.9, .35, .25), length=R(.080, .120), width=.022, tip=.1, fan=2, segs=7, grav=1.2, kind="medium"))
+    h.grow(130, -PI, PI, .1, .98, lambda a, p, n: dict(d=tan(n, V(.7, -.35, .35)) + n * .20, length=R(.050, .072), width=.030, segs=5, col=.60, tip=.45, clear=.004))
+    h.grow(70, -PI, PI, .0, .84, lambda a, p, n: dict(full=1, d=n * .55 + V(.80 + R(-.12, .12), -.30, .75 - .45 * p), length=R(.110, .160) * (1 - .26 * p), width=R(.040, .054), grav=.25, stiff=.42, flow=V(.35, -.1, 0), clear=.010, thick=.50, fray=1 if R(0, 1) < .35 else 0))
+    h.grow(20, 1.3, TAU - 1.3, .78, .98, lambda a, p, n: dict(full=1, d=tan(n, V(.5, -.6, -.4)) + n * .34, length=R(.050, .075), width=.028, grav=.3, stiff=.4, col=.85, clear=.005))
+    for a, l in ((-.72, .090), (-.45, .110), (-.18, .115), (.08, .105), (.34, .095)):
+        b, n = scalp(a, .84 * hairline(a)); h.spike(b, n * .75 + V(.95, .40, .18), l, R(.026, .032), grav=1.5, stiff=.44, segs=8, clear=.010, thick=.38, fray=1)
 
 
 def mohawk(h):
+    """A tall crest from the forehead to the neck, shaved at the sides."""
     h.cap(.42, .0014, .01); R = h.r.uniform
-    for i in range(74):
-        t = (i + .5) / 74; a, p = (0, lerp(.80, 0, t * 2.4)) if t < .4167 else (PI, lerp(0, 1.55, (t - .4167) / .5833)); b, n = scalp(a, p); x = R(-.014, .014); b = b + V(x, 0, 0)
-        h.lock(b, n + V(x * 9, -.25, .15), R(.085, .125) * (1 - .35 * abs(t - .42)), R(.032, .042), tip=.12, fan=3, segs=6, grav=.10, stiff=.4, root=.40, clear=.004)
+    for lay in range(2):
+        N = (40, 34)[lay]
+        for i in range(N):
+            t = (i + .5) / N; a, p = (0, lerp(.88, 0, t * 2.4)) if t < .4167 else (PI, lerp(0, 1.72, (t - .4167) / .5833)); b, n = scalp(a, p); x = R(-.020, .020); b = b + V(x, 0, 0); mid = 1 - abs(t - .36) * 1.15
+            h.spike(b, n + V(x * 11, -.30, .10), R(.095, .125) * max(.42, mid) * (1, .80)[lay], R(.036, .046) * max(.6, mid), grav=.05, stiff=.4, segs=7, clear=.004, thick=.42, col=(1, .8)[lay], point=1.2, fray=1 if i % 4 == 0 else 0)
 
 
 STYLES = {f.__name__: f for f in (spiky, crop, swept, long, ponytail, topknot, bob, twintails, mane, braid, shaved,
@@ -465,5 +550,7 @@ if __name__ == "__main__":
     out = os.path.abspath(sys.argv[1]); os.makedirs(os.path.join(out, "lite"), exist_ok=True); todo = sys.argv[2:] or list(STYLES)
     if "strands" in todo:
         im = strands(); im.save(os.path.join(out, "strands.webp"), quality=80, alpha_quality=90, method=6); im.resize((512, 512), Image.LANCZOS).save(os.path.join(out, "lite", "strands.webp"), quality=80, alpha_quality=90, method=6); todo.remove("strands")
+    if "hd" in todo:
+        HD = True; todo.remove("hd"); out = os.path.join(out, "hd"); os.makedirs(out, exist_ok=True); strands(4, 1.7, .62).save(os.path.join(out, "strands.webp"), quality=84, alpha_quality=92, method=6); todo = todo or list(STYLES)
     for n in todo:
         h = Hair(3); STYLES[n](h); print("HAIR", n, h.save(out, n), flush=True)

@@ -54,6 +54,9 @@ func Open(ctx context.Context, url string) (*Store, error) {
 	return nil, fmt.Errorf("database not reachable: %w", lastErr)
 }
 
+// Ping reports whether the database can be reached.
+func (s *Store) Ping(ctx context.Context) error { return s.DB.PingContext(ctx) }
+
 // Migrate applies any embedded migration files that have not run yet.
 func (s *Store) Migrate(ctx context.Context) error {
 	if _, err := s.DB.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`); err != nil {

@@ -85,7 +85,7 @@ def sash(k, col="B", cord="T", lo=1.000, hi=1.058, a=.62):
 
 
 def cuffed(cut, main="A", rim="T"):
-    return lambda c: rim if arm_d(c)[1] > cut and c[2] < 1.40 else main
+    return lambda c: rim if arm_d(c)[1] > cut and c[2] < 1.40 and abs(c[0]) > .27 else main
 
 
 def wanderer(k):
@@ -136,7 +136,7 @@ def rogue(k):
     m, t, b = k.m, k.t, k.b
     k.skin += ["arm", "fore", "chest", "vee"]
     boots(m, t, b, top=.33, col="L#2f2219"); k.sew(trousers(b, t, wide=.034), "B")
-    D, F, W, R = vest(b, t, ease=.011, low=.99, neck=.072, arm_r=.078, relax=5)
+    D, F, W, R = vest(b, t, ease=.011, low=.99, neck=.072, arm_r=.078, relax=5, room=.010)
     lay(m, D, F, W, R, "L#4b3424", thick=.005)
     k.sew(skirt(b, t, length=.20, gaps=[(0, .20), (PI / 2, .16), (PI * 1.5, .16)], full=1.1, bend=8), lambda c: "L#6b4c33" if c[2] < .860 else "L#4b3424", lining="L#2f2017", thick=.004)
     pts = []
@@ -177,13 +177,23 @@ def kimono(k):
     m, t, b = k.m, k.t, k.b
     k.skin.append("vee")
     boots(m, t, b, top=.22, col="C#e8e2d6", sole="D#5a3d2a", straps=())
-    D, F = k.sew(top(b, t, sleeve=.43, wide=.050, droop=.20, vee=1.27, grow=.06), cuffed(.414, "A", "B"), lining="B"); collar(m, t, D, F, col="B", vee=1.27)
-    k.sew(skirt(b, t, length=.92, gaps=[(.32, .025)], full=1.2, flare=.045, legs=.9), lambda c: "B" if c[2] < .155 else "A", lining="B")
-    belt(m, t, [(.992, 0), (.994, .008), (1.03, .011), (1.09, .011), (1.128, .008), (1.130, 0)], "B"); belt(m, t, [(1.050, .010), (1.052, .0155), (1.066, .0155), (1.068, .010)], "T")
+    D, F = k.sew(top(b, t, sleeve=.43, wide=.050, droop=.20, vee=1.27, grow=.06, hem=1.03), cuffed(.414, "A", "B"), lining="A:.55"); collar(m, t, D, F, col="B", vee=1.27)
+    S = skirt(b, t, length=.92, gaps=[(.32, .025)], full=1.2, flare=.045, legs=.9); k.sew(S, lambda c: "B" if c[2] < .155 else "A", lining="A:.55")
+    base = belt(m, t, [(.974, .002), (.976, .013), (1.00, .017), (1.03, .015), (1.09, .013), (1.128, .008), (1.130, 0)], "B"); belt(m, t, [(1.050, .012), (1.052, .0185), (1.066, .0185), (1.068, .012)], "T", base=base)
     p, n = on(t, PI, 1.085); W = {"spine": .7, "hips": .3}
     for q in (1, -1):
         m.ball(p + n * .018 + V(q * .058, 0, .010), (.060, .026, .046), W, "B", n=30, m=20, shape=lambda x, y, z: (x, y * (.5 + .5 * abs(x)), z * (.42 + .58 * abs(x)) * (1 + .06 * math.sin(x * 14))))
-        m.strip([(p + n * (.020 + .006 * math.sin(i)) + V(q * (.024 + .003 * i), 0, -.010 - i * .036), n, .050, "hips") for i in range(9)], .05, "hips", "B:.85", thick=.004)
+        tail = []
+        for i in range(12):  # the ends of the bow lie on the skirt and move with it
+            u, x = p.z - .012 - i * .030, q * (.020 + .0035 * i)
+            h = t.tree("trunk").ray_cast(V(x, 0, u) + n * .6, -n, .6)[0] or p
+            far = max((h - p).dot(n), 0) + lerp(.022, .009, smooth(i / 4)); j = int(((S[0] - np.array(h)) ** 2).sum(1).argmin())
+            tail.append([V(x, 0, u) + n * (p.dot(n) + far), n, .044 + .001 * i, "hips" if u > .97 else pack(S[2][j])])
+        for _ in range(4):
+            for i in range(1, 11):
+                tail[i][0] = (tail[i - 1][0] + tail[i][0] * 2 + tail[i + 1][0]) / 4
+        m.strip(tail, .05, "hips", "B:.85", thick=.004)
+    k.sew(trousers(b, t, wide=.0, ease=.006, to=.74), "B:.26")  # seen when a leg kicks out of the skirt
     m.ball(p + n * .024, (.019, .020, .027), W, "T", n=18, m=12)
 
 
