@@ -2,6 +2,7 @@
 import random
 
 from tailor import *
+from trim import *
 
 PI = math.pi
 BOOT, SOLE, STRAP = "L#1d1916", "L#0f0c0a", "L#3b2a1e"
@@ -13,10 +14,13 @@ class Kit:
         self.t, self.sex = Tape(self.b), sex
         self.skin = ["head", "neck", "hand"]
 
-    def sew(self, piece, col, **k):
+    def sew(self, piece, col, hang=0, **k):
         D, F, W, R = piece
-        lay(self.m, D, F, W, R, col, **k)
+        self.m.hang = hang; lay(self.m, D, F, W, R, col, **k); self.m.hang = 0
         return D, F
+
+    def at(self, a, u, lift=.0, key="trunk"):
+        p, n = on(self.t, a, u, key); return p + n * lift, n
 
 
 def on(tape, a, u, key="trunk"):
@@ -93,9 +97,19 @@ def wanderer(k):
     k.skin.append("vee")
     boots(m, t, b, top=.27); k.sew(trousers(b, t), "C#2b2a2e")
     D, F = k.sew(top(b, t, sleeve=.335, wide=.013), cuffed(.319), lining="A:.5"); collar(m, t, D, F)
-    k.sew(skirt(b, t, length=.27, gaps=[(0, .11), (PI / 2, .09), (PI * 1.5, .09)], follow=True), lambda c: "T" if c[2] < .795 else "A", lining="A:.5")
-    sash(k); wraps(m, t, "leg", .60, .70, "C#b9ab90", "C#a39478"); bracers(m, t)
+    k.sew(skirt(b, t, length=.27, gaps=[(0, .11), (PI / 2, .09), (PI * 1.5, .09)], follow=True), lambda c: "T" if c[2] < .795 else "A", lining="A:.5", hang=1)
+    sash(k, cord=None, a=PI * .75); wraps(m, t, "leg", .60, .70, "C#b9ab90", "C#a39478"); bracers(m, t)
+    for u in (1.022, 1.034):
+        rope(m, around(t, u, .0125), .0062, "T", closed=True)
+    H = {"hips": 1}; m.hang = 1; p, n = k.at(.34, 1.028, .018); bow(m, p, n, H, "T", s=.78, r=.0062, tail=.19)
+    p, n = k.at(-1.15, .985, .040); gourd(m, p, H, .95); rope(m, [(p, H), (p + V(0, 0, .045) - n * .018, H)], .003, "T"); m.hang = 0
     pouch(m, t, 2.2); pouch(m, t, 2.8, s=.85, col="L#33261c")
+    pauldron(m, "L", lambda j: "L#3d2a1c" if j % 2 else "L#4a3324", "M#9a8250", plates=4, r=.074, wide=1.30, up=.0035)
+    for q in (-1, 0, 1):
+        a, d = AXIS["armL"]; o = V(1, 0, .60).normalized(); x = q * .85; v = o * math.cos(x) + V(0, 1, 0) * math.sin(x); stud(m, a - d * .022 + o * .012 + v * .0885, v, {"armL": .62, "chest": .38}, .0062)
+    for s in "LR":
+        guard(m, t, "leg", s, .515, .690, .82, "M#5c6068", "M#9a8250", mid=0, key="trunk", lift=.013, up=.0028, shape=lambda v: .72 + .28 * math.sin(PI * (v * .7 + .25)), pattern=lambda u, v: .0035 * max(0, 1 - abs(u) * 5))
+        guard(m, t, "arm", s, .515, .584, .86, "M#5c6068", "M#9a8250", lift=.0030, up=.0018, nv=6, thick=.004)
 
 
 def shinobi(k):
@@ -114,9 +128,22 @@ def shinobi(k):
                 c = o + V(math.cos(.56 * q), -math.sin(.56 * q), 0) * x
                 m.loft([(c - up * .040, .010, .009, w), (c - up * .038, .0145, .0135, w), (c + up * .030, .0145, .0135, w), (c + up * .031, .0165, .0155, w), (c + up * .044, .0165, .0155, w), (c + up * .047, .012, .011, w)], ["B:.8", "B:.8", "T", "B:.6", "B:.6"], n=18)
     wraps(m, t, "leg", .60, .67, "C#8d8472", "C#7a725f")
+    k.sew(skirt(b, t, length=.40, waist=1.02, gaps=[(PI / 2, 1.13), (PI * 1.5, 1.13)], full=1.1, flare=.03, follow=True), lambda c: "T" if c[2] < .642 else "B:.8", lining="B:.4", hang=1)
+    p, n = k.at(0, 1.005, .010); buckle(m, p, n, "hips", (.027, .021), STEEL, r=.0032)
+    for s in "LR":
+        pauldron(m, s, lambda j: "B:.62" if j % 2 else "B:.75", "M#8a9099", plates=3, r=.070, wide=1.25, step=.036, up=.0035, size=.050)
+        guard(m, t, "arm", s, .345, .488, 1.0, DARK, "M#8a9099", lift=.011, up=.0026, pattern=lambda u, v: .0022 * (1 if int(v * 9) % 2 else 0)); guard(m, t, "arm", s, .515, .584, .86, STEEL, "M#aab0b8", lift=.0030, up=.0018, nv=6, thick=.004, pattern=lambda u, v: .0014 * math.exp(-((math.hypot(u, (v - .5) * 1.2) - .42) / .09) ** 2))
+        guard(m, t, "leg", s, .358, .462, .98, "B:.55", "M#8a9099", mid=0, key="trunk", lift=.012, bulge=.012, up=.003, wt={"thigh" + s: .45, "shin" + s: .55}, shape=lambda v: .74 + .26 * math.sin(PI * v))
+        for d in (.372, .444):
+            cuff(m, t, "leg", s, [(d, .001), (d + .001, .0085), (d + .013, .0085), (d + .014, .001)], "L#1d1712", n=36, key="trunk")
+    H = {"hips": 1}; m.hang = 0; p, n = k.at(PI, 1.045, .034)  # the big scroll across the small of the back
+    m.loft([(p + V(x, 0, 0), r, r, {"hips": .7, "spine": .3}) for x, r in ((-.150, .010), (-.149, .016), (-.136, .017), (-.134, .011), (-.118, .011), (-.117, .0285), (-.108, .0300), (.108, .0300), (.117, .0285), (.118, .011), (.134, .011), (.136, .017), (.149, .016), (.150, .010))], ["D#5a3420"] * 4 + ["T"] * 2 + ["C#d8c8a0"] + ["T"] * 2 + ["D#5a3420"] * 4, n=26, hint=V(0, 1, 0))
+    for x in (-.058, .058):
+        rope(m, [(p + V(x, math.cos(q) * .0325, math.sin(q) * .0325), {"hips": .7, "spine": .3}) for q in [math.tau * i / 14 for i in range(14)]], .0042, "B", closed=True)
+    m.hang = 1; cord_end(m, p + V(.058, -.030, -.020), H, "B", L=.10, r=.0036, s=.8); m.hang = 0
     p, n = on(t, -1.5, .80)
     m.loft([(p + V(0, 0, -.060), .013, .032, "thighR", .5), (p + V(0, 0, -.056), .016, .036, "thighR", .5), (p + V(0, 0, .035), .019, .040, "thighR", .5), (p + V(0, 0, .036), .022, .043, "thighR", .5), (p + V(0, 0, .058), .022, .043, "thighR", .5), (p + V(0, 0, .061), .018, .038, "thighR", .5)], ["L#3b2a1e"] * 3 + ["L#523a28"] * 2, n=24)
-    pouch(m, t, PI + .5, .985); pouch(m, t, PI - .5, .985)
+    pouch(m, t, 1.75, .975); pouch(m, t, 2.25, .975, s=.85)
     bracers(m, t, .40, .492, col="L#1b1817", rim="M#6d727a", lace="L#0f0d0c")
 
 
@@ -138,7 +165,7 @@ def rogue(k):
     boots(m, t, b, top=.33, col="L#2f2219"); k.sew(trousers(b, t, wide=.034), "B")
     D, F, W, R = vest(b, t, ease=.011, low=.99, neck=.072, arm_r=.078, relax=5, room=.010)
     lay(m, D, F, W, R, "L#4b3424", thick=.005)
-    k.sew(skirt(b, t, length=.20, gaps=[(0, .20), (PI / 2, .16), (PI * 1.5, .16)], full=1.1, bend=8), lambda c: "L#6b4c33" if c[2] < .860 else "L#4b3424", lining="L#2f2017", thick=.004)
+    k.sew(skirt(b, t, length=.20, gaps=[(0, .20), (PI / 2, .16), (PI * 1.5, .16)], full=1.1, bend=8), lambda c: "L#6b4c33" if c[2] < .860 else "L#4b3424", lining="L#2f2017", thick=.004, hang=1)
     pts = []
     for i in range(18):  # baldric across the chest
         f = i / 17; u = lerp(1.405, 1.05, f); x = lerp(.105, -.125, f)
@@ -146,10 +173,23 @@ def rogue(k):
         if h[0]:
             n = h[1] if h[1].y < 0 else -h[1]; pts.append((h[0] + n * .004, n, .036, trunk_w(h[0])))
     m.strip(pts, .036, "chest", "L#2b1d14", thick=.005)
-    for i in (4, 8, 12):
-        m.ball(pts[i][0] + pts[i][1] * .007, (.008, .006, .008), pts[i][3], "M#a98a4c", n=12, m=8)
-    sash(k, "A", "M#a98a4c", .995, 1.050)
-    fur(m, t)
+    for i in range(1, len(pts) - 1, 2):
+        s_ = (pts[i + 1][0] - pts[i - 1][0]).cross(pts[i][1]).normalized()
+        for q in (1, -1):
+            stud(m, pts[i][0] + pts[i][1] * .005 + s_ * q * .0125, pts[i][1], pts[i][3], .0034)
+    i = 10; buckle(m, pts[i][0] + pts[i][1] * .008, pts[i][1], pts[i][3], (.026, .023), GOLD, side=(pts[i + 1][0] - pts[i - 1][0]).cross(pts[i][1]))
+    knives(m, [(pts[i][0] + pts[i][1] * .004, pts[i][1], (pts[i + 1][0] - pts[i - 1][0]).cross(pts[i][1]) * 1.0 + Vector((0, 0, .012))) for i in (3, 5, 7)], pts[5][3])
+    sash(k, "A", None, .995, 1.050, a=PI * .7)
+    for u, tl in ((1.024, .010), (.996, -.016)):  # two crossed belts
+        belt(m, t, [(u - .013, .009), (u - .012, .0145), (u + .012, .0145), (u + .013, .009)], "L#2b1d14", tilt=tl, taut=2, w={"hips": 1}); p, n = k.at(.10 if tl > 0 else -.55, u + tl, .017); buckle(m, p, n, {"hips": 1}, (.022, .018), GOLD)
+        for i in range(9):
+            q = .45 + i * .17; p, n = k.at(q, u + tl * math.cos(q), .0145); stud(m, p, n, trunk_w(p), .0034)
+    fur(m, t, n=1300, r0=.076, r1=.150)
+    pauldron(m, "R", lambda j: "L#4b3424" if j % 2 else "L#5c4029", "L#2b1d14", plates=3, r=.066, wide=1.2, up=.0030)
+    for s in "LR":
+        guard(m, t, "leg", s, .350, .470, 1.0, "L#4b3424", "M#a98a4c", mid=0, key="trunk", lift=.010, bulge=.010, up=.003, wt={"thigh" + s: .45, "shin" + s: .55}, shape=lambda v: .70 + .30 * math.sin(PI * v))
+        guard(m, t, "arm", s, .515, .584, .86, "L#4b3424", "M#a98a4c", lift=.0030, up=.0018, nv=6, thick=.004)
+        guard(m, t, "leg", s, .560, .720, .85, "M#5c6068", "M#a98a4c", mid=0, key="trunk", lift=.010, up=.0028, shape=lambda v: .72 + .28 * math.sin(PI * (v * .7 + .25)), pattern=lambda u, v: .004 * max(0, 1 - abs(u) * 5))
     for side in "L":  # one armoured shoulder
         a, d = AXIS["arm" + side]; out = V(1, 0, .62).normalized(); f = V(0, 1, 0)
         for j in range(5):
@@ -170,7 +210,13 @@ def duelist(k):
     boots(m, t, b, top=.22, col="C#d9d2c3", sole="D#5a3d2a", strap="C#b7ae9c", straps=())
     D, F = k.sew(top(b, t, sleeve=.40, wide=.050, droop=.05, vee=1.25), cuffed(.384), lining="A:.55"); collar(m, t, D, F, vee=1.25)
     k.sew(hakama(b, t), lambda c: "B:.7" if c[2] < .155 else "B", lining="B:.5")
-    sash(k, "C#1c1a1d", "T", .998, 1.060, a=0)
+    sash(k, "Q", "T", .998, 1.060, a=PI * .75)
+    W = {"chest": .8, "spine": .2}; A = [k.at(q * .42, 1.205, .010) for q in (1, -1)]  # the cord that holds the coat, tied on the chest
+    rope(m, [(A[0][0], W), (A[0][0].lerp(A[1][0], .28) + V(0, .012, -.018), W), (A[0][0].lerp(A[1][0], .5) + V(0, .016, -.026), W), (A[0][0].lerp(A[1][0], .72) + V(0, .012, -.018), W), (A[1][0], W)], .0052, "T")
+    p = A[0][0].lerp(A[1][0], .5) + V(0, .018, -.026); m.ball(p, (.012, .010, .012), W, "T", n=14, m=10)
+    for q in (1, -1):
+        cord_end(m, p + V(q * .008, .003, -.004), W, "T", L=.055, r=.0040, s=.95, swing=(q * .012, .004))
+    H = {"hips": 1}; m.hang = 1; p, n = k.at(-.95, 1.0, .022); rope(m, [(p + V(0, 0, .045), H), (p, H), (p + V(0, .004, -.060), H)], .0034, "T"); m.ball(p + V(0, .004, -.076), (.018, .009, .018), H, "W#d8c39a", n=20, m=12); tassel(m, p + V(0, .004, -.098), H, "T", .85); m.hang = 0
 
 
 def kimono(k):
@@ -178,8 +224,12 @@ def kimono(k):
     k.skin.append("vee")
     boots(m, t, b, top=.22, col="C#e8e2d6", sole="D#5a3d2a", straps=())
     D, F = k.sew(top(b, t, sleeve=.43, wide=.050, droop=.20, vee=1.27, grow=.06, hem=1.03), cuffed(.414, "A", "B"), lining="A:.55"); collar(m, t, D, F, col="B", vee=1.27)
-    S = skirt(b, t, length=.92, gaps=[(.32, .025)], full=1.2, flare=.045, legs=.9); k.sew(S, lambda c: "B" if c[2] < .155 else "A", lining="A:.55")
-    base = belt(m, t, [(.974, .002), (.976, .013), (1.00, .017), (1.03, .015), (1.09, .013), (1.128, .008), (1.130, 0)], "B"); belt(m, t, [(1.050, .012), (1.052, .0185), (1.066, .0185), (1.068, .012)], "T", base=base)
+    S = skirt(b, t, length=.92, gaps=[(.32, .025)], full=1.2, flare=.045, legs=.9); k.sew(S, lambda c: "B" if c[2] < .148 else "T" if c[2] < .160 else "A", lining="B:.8", hang=1)
+    base = belt(m, t, [(.974, .002), (.976, .013), (1.00, .017), (1.03, .015), (1.09, .013), (1.128, .008), (1.130, 0)], ["T"] + ["Q"] * 4 + ["T"]); belt(m, t, [(1.040, .012), (1.042, .0185), (1.074, .0185), (1.076, .012)], "A:.7", base=base)
+    ring = [(V(math.sin(a) * r, math.cos(a) * r - .005, 1.058), trunk_w(V(0, 0, 1.058))) for i in range(64) for a in [math.tau * i / 64] for r in [base[i] + .0225]]; rope(m, ring, .0062, "T", closed=True)
+    p, n = ring[0][0], V(0, 1, 0); m.ball(p + n * .005, (.017, .010, .013), trunk_w(p), "T", n=18, m=12); m.ball(p + n * .014, (.0075, .005, .0075), trunk_w(p), "M#d9d2c0", n=14, m=10)
+    for q in (1, -1):
+        cord_end(m, p + n * .008 + V(q * .010, 0, -.004), {"hips": .8, "spine": .2}, "T", L=.085, r=.0042, s=1.0, swing=(q * .020, .006))
     p, n = on(t, PI, 1.085); W = {"spine": .7, "hips": .3}
     for q in (1, -1):
         m.ball(p + n * .018 + V(q * .058, 0, .010), (.060, .026, .046), W, "B", n=30, m=20, shape=lambda x, y, z: (x, y * (.5 + .5 * abs(x)), z * (.42 + .58 * abs(x)) * (1 + .06 * math.sin(x * 14))))
@@ -202,7 +252,7 @@ def monk(k):
     k.skin.append("vee")
     boots(m, t, b, top=.34, col="L#241d18"); k.sew(trousers(b, t, wide=.004, ease=.009), "A:.4")
     D, F = k.sew(top(b, t, sleeve=.42, wide=.055, droop=.13, vee=1.26, grow=.07), cuffed(.404), lining="A:.5"); collar(m, t, D, F, vee=1.26)
-    k.sew(skirt(b, t, length=.66, gaps=[(0, .13)], full=1.5, flare=.06, follow=True), lambda c: "T" if c[2] < .405 else "A", lining="A:.5")
+    k.sew(skirt(b, t, length=.66, gaps=[(0, .13)], full=1.5, flare=.06, follow=True), lambda c: "T" if c[2] < .405 else "A", lining="A:.5", hang=1)
     # the kesa: a wide cloth from the left shoulder to the right hip
     tr, rows = t.tree("trunk"), []
     for i in range(61):
@@ -219,7 +269,13 @@ def monk(k):
     for i in range(60):
         for j in range(12):
             m.face((ids[i][j], ids[i + 1][j], ids[i + 1][j + 1], ids[i][j + 1]), "T" if j in (0, 11) else "B")
-    sash(k, "B:.7", "T", .998, 1.050)
+    sash(k, "Q", None, .998, 1.050, a=PI * .75)
+    for u in (1.018, 1.032):
+        rope(m, around(t, u, .0135), .0070, "C#d9c9a2", closed=True, col2="T")
+    H = {"hips": 1}; m.hang = 1; p, n = k.at(.42, 1.025, .020); bow(m, p, n, H, "C#d9c9a2", s=.95, r=.0066, tail=.24)
+    for i, a in enumerate((-.62, -.98, 1.28, 1.62)):
+        p, n = k.at(a, .985, .034); charm(m, p, n, lambda f: {"hips": 1 - .45 * f, ("thighL" if a > 0 else "thighR"): .45 * f}, L=.20 + .03 * (i % 2), width=.040, seed=i + 2)
+    m.hang = 0
     prev = None
     for i in range(27):  # prayer beads
         a = math.tau * i / 27; c = max(0, math.cos(a)); d = V(math.sin(a), math.cos(a), 0)
@@ -227,8 +283,10 @@ def monk(k):
         h = t.tree("all").ray_cast(V(d.x * r, 0, u) + d * .5, -d, .5)
         p = V(math.sin(a) * r, math.cos(a) * r, u)
         if h[0] and (h[0] - V(0, 0, u)).length > r:
-            p = h[0] + d * .010
-        m.ball(p, (.0125,) * 3, "chest", "D#3a2113" if i % 9 else "T", n=16, m=10)
+            p = h[0] + d * .017
+        m.ball(p, (.0165,) * 3 if i % 9 else (.0195,) * 3, "chest", "D#4a2814" if i % 9 else "T", n=18, m=12)
+        if i == 0:
+            cord_end(m, p + d * .006 + V(0, 0, -.012), {"chest": .7, "spine": .3}, "T", L=.040, r=.0042, s=1.25)
 
 
 def crow(k):
@@ -236,7 +294,7 @@ def crow(k):
     m, t, b = k.m, k.t, k.b
     boots(m, t, b, top=.33, col="L#141110"); k.sew(trousers(b, t, wide=.004, ease=.009), "C#17161a")
     D, F = k.sew(top(b, t, sleeve=.475, wide=.030, droop=.03, vee=1.29, neck=.074, grow=.09), cuffed(.455, "A", "A:.55"), lining="B"); collar(m, t, D, F, col="A:.55", under="B", vee=1.29, neck=.074, stand=.004)
-    k.sew(skirt(b, t, length=.82, gaps=[(0, .10)], full=1.6, flare=.08, legs=1.0, follow=True), "A", lining="A:.45")
+    k.sew(skirt(b, t, length=.82, gaps=[(0, .10)], full=1.6, flare=.08, legs=1.0, follow=True), "A", lining="B:.8", hang=1)
     N, rows = 44, []
     for z, r, w in ((1.415, .092, "chest"), (1.440, .080, "chest"), (1.480, .084, {"chest": .7, "neck": .3}), (1.530, .098, {"chest": .7, "neck": .3}), (1.560, .110, {"chest": .7, "neck": .3})):
         rows.append([(V(math.sin(a) * r, math.cos(a) * r * 1.02 - .002, z - .035 * max(0, math.cos(a)) * (z > 1.45)), w, V(math.sin(a), math.cos(a), 0)) for a in [lerp(.62, math.tau - .62, i / N) for i in range(N + 1)]])
@@ -263,21 +321,41 @@ def crow(k):
             dn = (Vector((d.x, d.y, -.9)) - q * Vector((d.x, d.y, -.9)).dot(q)).normalized(); s = V(math.cos(a), -math.sin(a), 0)
             w = b.weights(h[0]); L = rnd.uniform(.066, .092)
             m.spike(h[0] + q * .004, h[0] + dn * L + q * .008, .0125, w, "V:%.2f" % rnd.uniform(.5, 1.25), bend=q * .010, thick=.16, n=6, segs=6, hint=s)
-    lo = D  # ragged hem
+    lo = D; m.hang = 1  # ragged hem
     P_, F_ = t.sets["trunk"][-1]; low = [l for l in borders(F_)]
     edge_ = [i for l in low for i in l if P_[i][2] < .30]
     for i in edge_[::2]:
         p = Vector(P_[i]); d = Vector((p.x, p.y, 0)).normalized(); left = .5 + .5 * p.x / max(.01, math.hypot(p.x, p.y)); l = smooth(left * 1.5 - .25)
         w = {"hips": .15, "thighL": .5 * l, "thighR": .5 * (1 - l), "shinL": .35 * l, "shinR": .35 * (1 - l)}
         m.spike(p + Vector((0, 0, .02)), p + d * rnd.uniform(-.004, .012) + Vector((rnd.uniform(-.01, .01), 0, -rnd.uniform(.03, .11))), .014, w, "A:.8", thick=.10, n=5, segs=4, hint=Vector((-d.y, d.x, 0)))
-    sash(k, "L#17130f", "M#8f8a80", 1.004, 1.052)
+    m.hang = 0; sash(k, "L#17130f", None, 1.004, 1.052, a=PI * .75); p, n = k.at(0, 1.028, .013); buckle(m, p, n, {"hips": 1}, (.032, .024), SILVER, r=.0036)
+    for i in range(7):
+        for q in (1, -1):
+            p, n = k.at(q * (.36 + i * .17), 1.028, .0095); stud(m, p, n, trunk_w(p), .0040, SILVER)
+    m.hang = 1; H = {"hips": 1}
+    for u0, sag, a0 in ((1.010, .055, .50), (1.006, .100, .42)):  # chains on the hip
+        q = around(t, u0, .020, 26, a0=a0, a1=a0 + 1.45, sag=sag); chain(m, [(p, H) for p, _ in q], .0062, SILVER)
+    m.hang = 0; W = "chest"  # a clasp with chains across the chest
+    A = [k.at(q * .60, 1.345, .016, "all") for q in (1, -1)]
+    for q, (p, n) in zip((1, -1), A):
+        m.loft([(p - n * .004, .021, .021, W), (p + n * .003, .021, .021, W), (p + n * .006, .015, .015, W), (p + n * .005, .012, .012, W), (p + n * .010, .006, .006, W)], [SILVER, SILVER, DARK, DARK], n=24, hint=V(1, 0, 0))
+        for i in range(8):
+            a = math.tau * i / 8; s_ = n.orthogonal().normalized(); d_ = s_ * math.cos(a) + n.cross(s_) * math.sin(a); m.spike(p + d_ * .018, p + d_ * .031, .0042, W, SILVER, thick=.5, n=6, segs=3)
+    for sag in (.030, .062):
+        q = []
+        for i in range(15):
+            f = i / 14; x = lerp(A[0][0].x, A[1][0].x, f); z = A[0][0].z - sag * math.sin(PI * f); h = t.tree("trunk").ray_cast(Vector((x, -.5, z)), Vector((0, 1, 0)), .8); y = min((h[0].y if h[0] else 0) - .010, lerp(A[0][0].y, A[1][0].y, f)); q.append((Vector((x, y, z)), W))
+        chain(m, q, .0058, SILVER)
+    for s in "LR":
+        guard(m, t, "arm", s, .515, .586, .90, DARK, SILVER, lift=.0030, up=.0020, nv=6, thick=.004, pattern=lambda u, v: .003 * max(0, 1 - abs(u) * 4))
+        guard(m, t, "leg", s, .520, .740, .88, DARK, SILVER, mid=0, key="trunk", lift=.011, up=.0028, shape=lambda v: .66 + .34 * math.sin(PI * (v * .7 + .25)), pattern=lambda u, v: .005 * max(0, 1 - abs(u) * 4))
     k.skin.append("vee")
 
 
 def samurai(k):
     m, t, b = k.m, k.t, k.b
     k.skin.append("vee")
-    boots(m, t, b, top=.34); k.sew(trousers(b, t, wide=.040), "B:.6")
+    boots(m, t, b, top=.34); k.sew(trousers(b, t, wide=.012), "B:.6")
     D, F = k.sew(top(b, t, sleeve=.40, wide=.004, vee=1.32), "B", lining="B:.5"); collar(m, t, D, F, col="B:.6", vee=1.32)
     def plates(u0, h, lift, n=72, a0=0, a1=math.tau, w=None, col="A", rim="M#a98a4c", flare=.0, rows=1):
         c, r = t.ring(u0 + h / 2, 72, taut=6)
@@ -304,7 +382,22 @@ def samurai(k):
             if h[0]:
                 ps.append((h[0] + Vector((0, 0, .008)), Vector((0, (y) * 6, 1)), .046, "chest"))
         m.strip(ps, .046, "chest", "A", thick=.008)
-    sash(k, "T", "M#a98a4c", 1.010, 1.058)
+    sash(k, "Q", None, 1.010, 1.058, a=PI * .75)
+    for u in (1.026, 1.040):
+        rope(m, around(t, u, .0135), .0066, "T", closed=True)
+    p, n = k.at(0, 1.245, .024); W = {"chest": .75, "spine": .25}  # a crest on the breast plate
+    m.loft([(p - n * .004, .030, .030, W), (p + n * .002, .030, .030, W), (p + n * .005, .024, .024, W), (p + n * .0035, .022, .022, W)], GOLD, n=32, caps=(False, True), hint=V(1, 0, 0))
+    for i in range(3):
+        a = math.tau * i / 3; m.ball(p + n * .0055 + V(math.sin(a) * .0105, 0, math.cos(a) * .0105), (.0072, .0036, .0072), W, "M#d8b468", n=14, m=8)
+    p, n = k.at(PI, 1.300, .030); bow(m, p, n, W, "T", s=1.25, r=.0066, tail=.17)
+    for q in (1, -1):
+        p, n = k.at(q * .52, 1.318, .022); m.ball(p, (.010, .008, .010), W, GOLD, n=14, m=9); cord_end(m, p + n * .006, W, "T", L=.050, r=.0036, s=.85)
+    m.hang = 1; p, n = k.at(.40, 1.033, .020); bow(m, p, n, {"hips": 1}, "T", s=.9, r=.0066, tail=.20); m.hang = 0
+    for s in "LR":
+        guard(m, t, "leg", s, .200, .345, .95, lambda u, v: "T" if int(v * 5.0 + .02) != int(v * 5.0 - .10) else "A", GOLD, mid=(-.35 if s == "L" else .35), key="trunk", lift=.027, up=.003, nv=20, wt={"thigh" + s: 1}, pattern=lambda u, v: .0022 * (int(u * 9 + 20) % 2))
+        guard(m, t, "leg", s, .362, .466, 1.0, "X#1c1a1e", GOLD, mid=0, key="trunk", lift=.011, bulge=.014, up=.0032, wt={"thigh" + s: .45, "shin" + s: .55}, shape=lambda v: .72 + .28 * math.sin(PI * v))
+        guard(m, t, "arm", s, .515, .586, .90, "X#1c1a1e", GOLD, lift=.0030, up=.0022, nv=6, thick=.004)
+        guard(m, t, "arm", s, .195, .275, .95, "X#1c1a1e", GOLD, lift=.010, up=.0026, bulge=.006, wt={"arm" + s: .5, "fore" + s: .5})
     def hipw(p, a):
         l = smooth((.5 + .5 * math.sin(a)) * 1.6 - .3); k_ = .62 * smooth((.99 - p[2]) / .18)
         return {"hips": 1 - k_, "thighL": k_ * l, "thighR": k_ * (1 - l)}

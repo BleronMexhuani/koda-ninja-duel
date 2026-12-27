@@ -13,9 +13,11 @@ import bpy
 import numpy as np
 from mathutils import Vector, noise
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 from pack import write
 from rig import Mesh, V, bake, lerp, paint, smooth
 from tailor import remesh
+from trim import charm, gourd, rope, shield, stud, tassel, tube
 
 
 def N(p, k, seed=0):
@@ -124,6 +126,10 @@ class Beast:
             for i in range(a, z):
                 self.hard.v[i] = self.hard.v[i] + (to - p)
             q, o, t = self.bones[b]; self.bones[b] = (q, o + to - p, t + to - p)
+        first = len(self.hard.v); self.kk = SIZE[self.name]; GEAR[self.name](Kit(self, skin, lite), self); worn = KDTree(max(1, len(self.hard.v) - first))
+        for i in range(first, len(self.hard.v)):
+            worn.insert(self.hard.v[i], i)
+        worn.balance()
         if self.bump:
             for v in me.vertices:
                 v.co += v.normal * self.bump(v.co, v.normal)
@@ -167,6 +173,8 @@ class Beast:
                 c = mixc((.012, .010, .009), c, smooth((g - .95) / .5))
                 if sunk is not None:
                     bare = min(bare, smooth((g - 1.25) / 1.5))
+            if len(self.hard.v) > first:  # hair lies flat under what they wear
+                bare = min(bare, .10 + .90 * smooth((worn.find(Vector(p))[2] - .016 * self.kk) / (.045 * self.kk)))
             shade = lerp(.42, 1, 1 - hit / max(tot, 1e-6))
             out.append((i, {"S": 1, "V": 17, "K": 11, "X": 13, "E": 8, "F": 14, "C": 0}[slot], np.array(c) * shade))
             uv.append((max(0., min(1., self.fur(q, nn) * bare)), 0))
@@ -235,11 +243,11 @@ def quad(name, k=1., body=1., legs=1., girth=1., head=1., muzzle=1., snout=1., e
 
 
 def fox():
-    k, legs, body, neck, hs = 1.20, .76, .92, .64, 1.10  # low on its legs, short in the neck, long in the tail
+    k, legs, body, neck, hs = 1.20, .76, .92, .66, 1.24  # low on its legs, short in the neck, long in the tail
     b = quad("fox", k, body=body, legs=legs, girth=.90, head=hs, muzzle=.80, snout=.92, neck=neck, ears=(.044, .368, .682, .064, .352, .815, .038),
              tail=[((0, -.33, .42), .028), ((0, -.43, .425), .054), ((0, -.54, .405), .078), ((0, -.65, .385), .085), ((0, -.75, .40), .062), ((0, -.83, .435), .013)])
     H = b.H; dl = .37 * (legs - 1); hx, hu = .20 * body + .16 * neck, .42 + dl + .20 * neck
-    b.eye(H(.036, .452, .635), .0162 * k, (.60, .78, .16), "#4db4d6", squash=.52, big=.6, sunk=.55, lid="S#c9d3de", frown=.38, cover=58)
+    b.eye(H(.036, .452, .635), .0205 * k, (.60, .78, .16), "#4db4d6", squash=.52, big=.6, sunk=.55, lid="S#c9d3de", frown=.38, cover=58)
     white, tip, inner = C("#eef2f7"), C("#8fb0cc"), C("#d79a9a")
 
     def places(p):
@@ -275,12 +283,12 @@ def fox():
 
 def cat():
     k = .86
-    b = quad("cat", k, body=.90, legs=.86, girth=.98, head=1.10, muzzle=.28, snout=1.05, neck=.86, ears=(.047, .385, .682, .066, .388, .765, .036),
+    b = quad("cat", k, body=.82, legs=.82, girth=.98, head=1.26, muzzle=.28, snout=1.05, neck=.86, ears=(.047, .385, .682, .066, .388, .765, .036),
              tail=[((0, -.33, .42), .022), ((0, -.43, .43), .024), ((0, -.53, .46), .024), ((0, -.60, .52), .024), ((0, -.63, .60), .023), ((0, -.60, .67), .010)])
     H = b.H
     b.blob(H(.018, .497, .594), [.021 * k, .020 * k, .018 * k])  # whisker pads
     b.blob(H(0, .490, .578), [.020 * k, .022 * k, .014 * k])
-    b.eye(H(.036, .447, .630), .0205 * k, (.46, .88, .10), "#d8a52c", squash=.42, big=.6, sunk=.62, lid="S#3c3e45", frown=.30, cover=56)
+    b.eye(H(.036, .447, .630), .0250 * k, (.46, .88, .10), "#d8a52c", squash=.42, big=.6, sunk=.62, lid="S#3c3e45", frown=.30, cover=56)
     ash, dark, pale = C("#5c5e66"), C("#25262b"), C("#b9babf")
 
     def colour(p, n):
@@ -317,14 +325,19 @@ def cat():
 
 def wolf():
     k = 1.55
-    b = quad("wolf", k, body=1.02, legs=1.02, girth=1.05, head=1.0, muzzle=1.05, snout=1.32, neck=.86, ears=(.043, .372, .684, .055, .362, .765, .029),
+    b = quad("wolf", k, body=.90, legs=.90, girth=1.20, head=1.20, muzzle=.98, snout=1.32, neck=.86, ears=(.043, .372, .684, .055, .362, .765, .029),
              tail=[((0, -.33, .42), .028), ((0, -.40, .40), .042), ((0, -.46, .345), .052), ((0, -.505, .28), .052), ((0, -.53, .215), .036), ((0, -.54, .165), .010)])
     H = b.H
-    b.eye(H(.034, .455, .634), .0140 * k, (.56, .81, .16), "#e8b63c", squash=.85, big=.45, sunk=.52, lid="S#4a4d52", frown=.70, cover=64)
+    b.eye(H(.034, .455, .634), .0172 * k, (.56, .81, .16), "#e8b63c", squash=.85, big=.45, sunk=.46, lid="S#2f3238", frown=.80, cover=74)
+    legs, body, neck, hs = .90, .90, .86, 1.20; dl = .37 * (legs - 1); hx, hu = .20 * body + .16 * neck, .42 + dl + .20 * neck
+
+    def rest(p):  # the same spot on a wolf of plain proportions
+        q = [v / k for v in p]; h = (q[0] / hs, (q[1] - hx) / hs + .342, (q[2] - hu) / hs + .600)
+        return h if h[1] > .29 and h[2] > .50 else (q[0], q[1] / body if q[1] > -.33 * body else q[1] - .33 * (body - 1), q[2] / legs if q[2] < .3 else q[2] - dl)
     grey, dark, pale = C("#777b80"), C("#2f3238"), C("#d9d6cf")
 
     def colour(p, n):
-        q = [v / k for v in p]
+        q = rest(p)
         saddle = smooth((n[2] + .15) * 1.2) * (1 if q[2] < .60 else .5)
         c = mixc(grey, dark, saddle * (.65 + .5 * N(q, 8)))
         c = mixc(c, pale, smooth((-n[2] - .05) * 1.5) * .9)
@@ -340,8 +353,8 @@ def wolf():
         return mixc(c, C("#a4a5a4"), .15 + .3 * N(q, 26)), "V"
 
     def fur(p, n):
-        q = [v / k for v in p]
-        l = .34 + .42 * smooth((q[1] - .10) / .12) * smooth((q[2] - .33) / .08) + .30 * smooth((-q[1] - .36) / .06)
+        q = rest(p)
+        l = .34 + .62 * smooth((q[1] - .10) / .12) * smooth((q[2] - .28) / .08) + .30 * smooth((-q[1] - .36) / .06)
         if q[1] > .34 and q[2] > .52:
             l = .15 + .42 * smooth((abs(q[0]) - .042) / .03) * smooth((.66 - q[2]) / .05) * smooth((.44 - q[1]) / .05)
         if q[1] > .46:
@@ -603,6 +616,175 @@ def owl():
             feather(b.hard, H((.022 + j * .005) * q, .070 - j * .006, .372), H((.036 + j * .008) * q, .050 - j * .012, .412 - j * .008), .0065 * k, tan, dark, "head", n=(q * .4, 1, .2))
     plumes(b, k, C("#a5784a"), C("#5b3f28"), C("#c69c66"), 1.16, span=.92, broad=1.22, spots=.55)
     return b
+
+
+# ---------- what they wear ----------
+class Kit:
+    """Gear fitted to the finished skin. Everything is measured from inside the body outward, and moves with the nearest bones."""
+    def __init__(self, b, skin, lite):
+        self.b, self.m, self.skin, self.lite = b, b.hard, skin, lite; self.k = b.kk
+
+    def out(self, c, d, lift=0.):
+        h = self.skin.ray_cast(c, d)[0]; return (h if h else c + d * .05) + d * lift
+
+    def wt(self, p):
+        names, W = self.b.weights(np.array([tuple(p)])); top = sorted(zip(W[0], names), reverse=True)[:3]; s = sum(x for x, _ in top); return {n: float(x / s) for x, n in top}
+
+    def ring(self, c, up, lift, a0=0., a1=math.tau, n=None, shift=0., side=None, cap=9.):
+        """Points around a limb or the trunk. up: where angle 0 points; shift: along the axis."""
+        n = n or (22 if self.lite else 44); c, up = Vector(c), Vector(up).normalized(); s = Vector(side or (1, 0, 0)); ax = up.cross(s).normalized(); full = abs(a1 - a0 - math.tau) < 1e-6; L = []
+        for i in range(n if full else n + 1):
+            a = lerp(a0, a1, i / n); d = up * math.cos(a) + s * math.sin(a); o = c + ax * shift; L.append((o, d, min(cap, (self.out(o, d) - o).length)))
+        R = [r for *_, r in L]
+        for _ in range(3):  # cloth and rope span the hollows
+            R = [max(r, (R[i - 1] + R[(i + 1) % len(R)]) / 2) if full or 0 < i < len(R) - 1 else r for i, r in enumerate(R)]
+        return [(o + d * (r + lift), d) for (o, d, _), r in zip(L, R)]
+
+    def band(self, c, up, width, lift, col, rim=None, a0=0., a1=math.tau, puff=0., side=None, cap=9.):
+        """A strap: flat, with a raised border, or puffed up like rolled cloth."""
+        full = abs(a1 - a0 - math.tau) < 1e-6; prof = [(-.5, -.004, 0), (-.5, 0, 0), (-.36, .0014, 1), (-.30, 0, 1), (0, 0, 1), (.30, 0, 1), (.36, .0014, 1), (.5, 0, 0), (.5, -.004, 0)]; rows = []
+        for x, h, _ in prof:
+            w = puff * math.sqrt(max(0, 1 - (2 * x) ** 2)); rows.append([self.m.vert(p + d * w * (1 + .16 * math.sin(i * 1.9 + x * 5) if puff else 1), self.wt(p)) for i, (p, d) in enumerate(self.ring(c, up, lift + h * self.k, a0, a1, shift=x * width, side=side, cap=cap))])
+        n = len(rows[0])
+        for j in range(len(rows) - 1):
+            cc = (rim or col) if j in (0, 1, 6, 7) else col
+            for i in range(n if full else n - 1):
+                self.m.face((rows[j][i], rows[j][(i + 1) % n], rows[j + 1][(i + 1) % n], rows[j + 1][i]), cc)
+
+    def rope(self, c, up, lift, r, col, col2=None, **q):
+        P = [(p, self.wt(p)) for p, _ in self.ring(c, up, lift, n=16 if self.lite else 30, **q)]; full = "a1" not in q
+        tube(self.m, P, r, col, n=6, closed=full) if self.lite else rope(self.m, P, r, col, closed=full, col2=col2)
+
+    def plate(self, c, up, half, width, lift, col, rim, mid=0., bulge=0., nu=12, nv=6, pattern=None, taper=0., side=None):
+        """A bent plate on the ring around c: half its angle to each side of mid."""
+        c, up = Vector(c), Vector(up).normalized(); s = Vector(side or (1, 0, 0)); ax = up.cross(s).normalized()
+        def at(u, v):
+            a = mid + u * half * (1 - taper * v); d = up * math.cos(a) + s * math.sin(a); o = c + ax * (v - .5) * width; return self.out(o, d, lift + bulge * (1 - u * u) * math.sin(math.pi * v)), d
+        shield(self.m, at, lambda p, u, v: self.wt(p), col, rim, nu=max(4, nu // (2 if self.lite else 1)), nv=max(2, nv // (2 if self.lite else 1)), edge=.12, up=.0022 * self.k, thick=.005 * self.k, pattern=pattern)
+
+    def bell(self, p, r, col="M#d0a24a"):
+        w = self.wt(p); self.m.ball(p - V(0, 0, r), (r, r, r * .96), w, col, n=14, m=10); tube(self.m, [(p - V(0, 0, r * 1.12) + V(math.cos(a) * r * 1.02, math.sin(a) * r * 1.02, 0), w) for a in (math.tau * i / 16 for i in range(16))], r * .11, "M#8a6426", n=5, closed=True)
+        self.m.ball(p - V(0, 0, r * 1.80), (r * .16, r * .42, r * .18), w, "X#1a120a", n=8, m=5)
+
+    def charm(self, p, d, s=1., seed=1):
+        charm(self.m, p, d, self.wt(p), L=.105 * s, width=.034 * s, seed=seed, curl=.008 * s)
+
+    def scroll(self, c, half, r, w, col, end="M#b8924a", tie="C#8f2f26"):
+        """A rolled scroll lying across the back."""
+        x = Vector((1, 0, 0)); self.m.loft([(c + x * half * t, r * g, r * g, w) for t, g in ((-1, .97), (-.9, 1), (.9, 1), (1, .97))], col, n=16, caps=(True, True), hint=V(0, 0, 1))
+        for q in (1, -1):
+            self.m.loft([(c + x * q * half * t, r * g, r * g, w) for t, g in ((.98, .52), (1.10, .52), (1.12, .74), (1.24, .74), (1.27, .40))], end, n=14, caps=(True, True), hint=V(0, 0, 1))
+            tube(self.m, [(c + x * q * half * .42 + V(0, math.cos(a) * r * 1.05, math.sin(a) * r * 1.05), w) for a in (math.tau * i / 14 for i in range(14))], r * .11, tie, n=5, closed=True)
+
+
+def brow(K, H, cloth, metal, rim, f=.400, u=.648, studs=3, width=.030, half=.62, cap=.092):
+    """A headband tied around the skull: over the brow, under the ears, knotted at the back, with a metal plate in front."""
+    k = K.k; c, up = V(*H(0, f, u)), V(0, 1., .52)
+    K.band(c, up, width * .72 * k, .0050 * k, cloth, cap=cap * k); K.plate(c, up, half, width * k, .0085 * k, metal, rim, bulge=.0015 * k)
+    for i in range(studs):
+        a = (i - (studs - 1) / 2) * half * .62; d = up.normalized() * math.cos(a) + Vector((1, 0, 0)) * math.sin(a); p = K.out(c, d, .0125 * k); stud(K.m, p, d, K.wt(p), r=.0052 * k, col=rim)
+    p, d = K.ring(c, up, .012 * k, n=16, cap=cap * k)[8]; K.m.ball(p, (.013 * k, .011 * k, .012 * k), "head", cloth, n=10, m=7)
+    for q, L in ((1, .115), (-1, .090)):  # the knot's two ends
+        K.m.strip([(p, V(0, -1, .2)), (p + V(q * .014, -.022, -.012) * k, V(0, -1, .4)), (p + V(q * .026, -.030 - L * .35, -.030 - L * .25) * k, V(0, -.6, 1)), (p + V(q * .034, -.030 - L * .8, -.040 - L * .5) * k, V(0, -.4, 1))], .021 * k, "head", cloth, thick=.003)
+
+
+def cat_gear(K, b):
+    k = K.k; n0, n1 = b.bones["neck"][1:]; c = n0.lerp(n1, .52); up = V(0, .9, -.55)
+    K.band(c, up, .052 * k, .004 * k, "C#a8432c", puff=.017 * k); K.band(c + V(0, -.012, -.018) * k, up, .040 * k, .010 * k, "C#8c3422", puff=.013 * k)
+    p, d = K.ring(c, up, .024 * k, n=16)[0]; K.bell(p, .0175 * k)
+    for q, s in ((1, .10), (-1, .075)):  # the ends of the scarf fly behind the shoulders
+        a = K.ring(c, up, .014 * k, n=16)[8][0] + Vector((q * .012 * k, 0, 0)); K.m.strip([(a, V(0, -.3, 1)), (a + V(q * .012, -.055, .012) * k, V(0, -.2, 1)), (a + V(q * .030, -.055 - s * .6, .002) * k, V(0, 0, 1)), (a + V(q * .040, -.055 - s, -.022) * k, V(0, .2, 1))], .034 * k, {"chest": 1.}, "C#a8432c", thick=.004)
+    for bn in ("armB", "legC"):  # wrapped wrists
+        for sd in "LR":
+            a, t = b.bones[bn + sd][1:]; ax = (t - a).normalized(); s = Vector((1, 0, 0)); u = s.cross(ax).normalized()
+            for j in range(3):
+                K.band(a.lerp(t, .42 + .17 * j), u, .016 * k, .0030 * k, "C#d9cdb4" if j % 2 else "C#c9bb9e", side=(1, 0, 0))
+
+
+def fox_gear(K, b):
+    k = K.k; n0, n1 = b.bones["neck"][1:]; c = n0.lerp(n1, .30); up = V(0, .85, -.65)
+    K.rope(c, up, .012 * k, .0135 * k, "C#d8c69a", "C#b8322a"); R = K.ring(c, up, .020 * k, n=24)
+    for i, i2 in ((2, 1), (5, 2), (19, 3), (22, 4)):
+        p, d = R[i]; K.charm(p, (d + V(0, .3, 0)).normalized(), .92 * k, seed=i2)
+    p, d = R[0]; tassel(K.m, p + d * .004, K.wt(p), "C#b8322a", s=1.35 * k)
+    brow(K, b.H, "C#b8322a", "M#c9ced6", "M#b8924a", studs=1, half=.50)
+    a, t = b.bones["tail2"][1:]; ax = (t - a).normalized(); u = Vector((1, 0, 0)).cross(ax).normalized(); K.rope(a.lerp(t, .5), u, .006 * k, .0085 * k, "C#d8c69a", "C#b8322a")
+
+
+def wolf_gear(K, b):
+    k = K.k; up = V(0, 0, 1)
+    lace = lambda u, v: .0024 * k * (1 if int((u + 1) * 7) % 2 else -.4)
+    for j in range(5):  # rows of laced plates over the back, the front ones on top
+        K.plate(V(*b.B(0, -.155 + .070 * j, .40)), up, 1.18 - .03 * abs(j - 2), .088 * k, (.010 + .0036 * j) * k, "A#7a2b22" if j % 2 else "A#8c3527", "M#b8924a", nu=26, nv=4, pattern=lace)
+    for f in (-.10, .085):
+        K.band(V(*b.B(0, f, .39)), up, .026 * k, .009 * k, "L#33231a", "L#1f1510", a0=1.0, a1=math.tau - 1.0)
+    c = V(*b.B(0, .245, .415)); K.plate(c, V(0, 1, .10), .95, .095 * k, .016 * k, "M#4a4e57", "M#b8924a", bulge=.010 * k, nu=18, nv=8)  # breast plate
+    p, d = K.ring(c, V(0, 1, .10), .032 * k, n=16)[0]; stud(K.m, p, d, K.wt(p), r=.014 * k, col="M#b8924a")
+    brow(K, b.H, "C#2a3247", "M#7c828c", "M#b8924a", studs=3, half=.60)
+    for sd in "LR":  # greaves
+        a, t = b.bones["armB" + sd][1:]; ax = (t - a).normalized(); s = Vector((1, 0, 0)); K.plate(a.lerp(t, .42), s.cross(ax) * (1 if s.cross(ax).y < 0 else -1), 1.15, .085 * k, .005 * k, "M#4a4e57", "M#b8924a", nu=10, nv=6)
+
+
+def dragon_gear(K, b):
+    k = K.k; n0, n1 = b.bones["neck"][1:]; c = n0.lerp(n1, .32); up = V(0, .9, -.4)
+    K.band(c, up, .050 * k, .008 * k, "L#2b211c", "M#c99a45")
+    for i, (p, d) in enumerate(K.ring(c, up, .011 * k, n=14)):
+        if i % 14 in (2, 4, 10, 12, 1, 13):
+            stud(K.m, p, d, K.wt(p), r=.0075 * k, col="M#c99a45")
+    p, d = K.ring(c, up, .014 * k, n=14)[0]; K.bell(p, .024 * k)
+    for i, t0 in ((2, .3), (2, .8), (3, .3)):
+        a, t = b.bones["tail%d" % i][1:]; ax = (t - a).normalized(); u = Vector((1, 0, 0)).cross(ax).normalized(); K.band(a.lerp(t, t0), u, .018 * k, .005 * k, "M#c99a45", "M#8a6426")
+    for bn in ("armB", "legC"):
+        for sd in "LR":
+            a, t = b.bones[bn + sd][1:]; ax = (t - a).normalized(); u = Vector((1, 0, 0)).cross(ax).normalized(); K.band(a.lerp(t, .60), u, .022 * k, .005 * k, "M#c99a45", "M#8a6426")
+
+
+def toad_gear(K, b):
+    k = K.k; X = b.X; c = V(*X(0, -.035, .125)); up = V(0, 0, 1)
+    K.band(c, up, .050 * k, .006 * k, "C#33506b", "C#d8c69a"); K.rope(c + V(0, .030, 0) * k, up, .008 * k, .0075 * k, "C#d8c69a")
+    p = K.out(c, up, .030 * k); K.scroll(p + V(0, -.004, 0), .092 * k, .026 * k, {"chest": 1.}, "W#e6d6ab")
+    K.scroll(p + V(0, -.052, -.010) * k, .070 * k, .019 * k, {"hips": .5, "chest": .5}, "C#4c6b4a")
+    d = V(1, .10, .42).normalized(); q = K.out(c, d, .020 * k); gourd(K.m, q + V(.012, .0, .025) * k, K.wt(q), s=.86 * k, cord="C#b8322a")
+    d = V(-1, .10, .42).normalized(); q = K.out(c, d, .018 * k); K.charm(q, V(-1, .1, .3), .9 * k, seed=5)
+
+
+def turtle_gear(K, b):
+    k = K.k; X = b.X; w = {"chest": .5, "hips": .5}; m = K.m
+    c = V(*X(0, -.02, .128)); fw = V(0, 1, 0); R = K.ring(c, fw, .010 * k, n=36, side=(1, 0, 0)); P = [(p, w) for p, _ in R]  # a rope around the rim of the shell
+    tube(m, P, .0095 * k, "C#d8c69a", n=6, closed=True) if K.lite else rope(m, P, .0105 * k, "C#d8c69a", closed=True)
+    for i, s in ((4, 1), (9, 2), (14, 3), (22, 4), (27, 5), (32, 6)):
+        p, d = R[i]; charm(m, p + d * .008 * k, d, w, L=.066 * k, width=.026 * k, seed=s, curl=.004 * k)
+    top = K.out(V(*X(0, -.03, .12)), V(0, 0, 1)); s = k * .92  # a stone lantern stands on the shell, and it is lit
+    def slab(z0, z1, r0, r1, col, n=6):
+        m.loft([(top + V(0, 0, z0 * s), r0 * s, r0 * s, w), (top + V(0, 0, z1 * s), r1 * s, r1 * s, w)], col, n=n, caps=(True, True), hint=V(1, 0, 0))
+    st, dk = "X#8b8f88", "X#6d726c"
+    slab(-.012, .012, .052, .048, dk); slab(.012, .046, .020, .017, st, 10); slab(.046, .058, .040, .044, st); slab(.060, .100, .024, .024, "E#ffb84d")
+    for i in range(6):
+        a = math.tau * (i + .0) / 6; p = top + V(math.sin(a + math.pi / 2) * .030 * s, math.cos(a + math.pi / 2) * .030 * s, 0); m.loft([(p + V(0, 0, .058 * s), .0062 * s, .0062 * s, w), (p + V(0, 0, .102 * s), .0062 * s, .0062 * s, w)], st, n=5, hint=V(1, 0, 0))
+    m.loft([(top + V(0, 0, z * s), r * s, r * s, w) for z, r in ((.100, .046), (.106, .062), (.112, .060), (.128, .034), (.142, .014))], dk, n=6, caps=(True, True), hint=V(1, 0, 0)); m.ball(top + V(0, 0, .152 * s), (.012 * s, .012 * s, .014 * s), w, st, n=10, m=7)
+
+
+def crow_gear(K, b):
+    k = K.k; X = b.X; c = V(*X(0, .057, .285)); up = V(0, 1, -.28)
+    K.band(c, up, .030 * k, .009 * k, "C#6e1a2a", puff=.013 * k); K.band(c - V(0, .002, .020) * k, up, .024 * k, .013 * k, "C#551320", puff=.010 * k)
+    for i, (p, d) in enumerate(K.ring(c - V(0, 0, .030) * k, up, .016 * k, n=20)):
+        if i in (0, 1, 2, 18, 19):  # a string of old coins
+            w = K.wt(p); q = p - V(0, 0, .010 * k); m = K.m; s = V(0, 0, 1).cross(d).normalized(); m.loft([(q - d * .0012, .0095 * k, .0095 * k, w), (q + d * .0014, .0095 * k, .0095 * k, w)], "M#c99a45", n=14, caps=(True, True), hint=s); stud(m, q + d * .0014, d, w, r=.0034 * k, col="X#1a120a")
+    for sd, q in (("L", 1), ("R", -1)):
+        for j in range(3):
+            K.m.loft([(V(*X(.040 * q, .001, .046 + .011 * j)), .0074 * k, .0074 * k, "leg" + sd), (V(*X(.040 * q, .001, .055 + .011 * j)), .0074 * k, .0074 * k, "leg" + sd)], "C#d9cdb4" if j % 2 else "C#b9ab8e", n=8)
+
+
+def owl_gear(K, b):
+    k = K.k; X = b.X; c = V(*X(0, .052, .272)); up = V(0, 1, -.35); R = K.ring(c, up, .012 * k, n=26)
+    for i, (p, d) in enumerate(R):  # a scholar's beads
+        big = i in (0, 7, 19); K.m.ball(p, [(.0125 if big else .0090) * k] * 3, K.wt(p), "M#b8924a" if big else "D#5b2d1c", n=10, m=7)
+    p, d = R[0]; tassel(K.m, p + d * .003 - V(0, 0, .010 * k), K.wt(p), "C#2f5d62", s=1.15 * k)
+    p = K.out(V(*X(0, .0, .215)), V(0, -1, .35).normalized(), .024 * k); K.scroll(p, .050 * k, .017 * k, {"chest": 1.}, "W#e6d6ab", tie="C#2f5d62")
+
+
+GEAR = dict(cat=cat_gear, fox=fox_gear, wolf=wolf_gear, dragon=dragon_gear, toad=toad_gear, turtle=turtle_gear, crow=crow_gear, owl=owl_gear)
+SIZE = dict(cat=.86, fox=1.20, wolf=1.55, dragon=.92, toad=1.45, turtle=1.35, crow=1.35, owl=1.45)
 
 
 ALL = dict(cat=cat, fox=fox, wolf=wolf, dragon=dragon, toad=toad, turtle=turtle, crow=crow, owl=owl)

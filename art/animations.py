@@ -41,9 +41,9 @@ def P(base=None, **k):
 
 
 # Fighting stance: left foot leads, hands up.
-FIGHT = P(hip=(0, -.02, -.12), hipr=(4, -32, 0), sp=(8, 14, 0), hd=(-4, 18, 0),
+FIGHT = P(hip=(0, -.025, -.080), hipr=(3, -36, 0), sp=(6, 15, 0), hd=(-3, 21, 0),
           LH=(.13, .36, -.02), RH=(-.12, .24, -.12), LE=(.6, -.1, -.8), RE=(-.7, -.2, -.7),
-          LF=(.10, .24, 0), RF=(-.16, -.24, 0), LFy=-4, RFy=-48, LC=70, RC=78, LK=(.15, 1, 0), RK=(-.7, 1, 0), st=34, stw=14)
+          LF=(.085, .22, 0), RF=(-.115, -.22, 0), LFy=-6, RFy=-46, LC=70, RC=78, LK=(.02, 1, 0), RK=(-.50, 1, 0), st=34, stw=14)
 MONK = P(hip=(0, 0, -.05), hipr=(0, -24, 0), sp=(2, 10, 0), hd=(0, 14, 0),
          LH=(.06, .27, -.20), RH=(-.32, .16, -.30), LE=(.7, -.3, -.6), RE=(-.7, -.5, -.5),
          LF=(.10, .13, 0), RF=(-.13, -.14, 0), LFy=0, RFy=-38, LC=12, RC=95, RK=(-.5, 1, 0), st=62)
@@ -248,11 +248,11 @@ def turned(p, deg):
 
 
 # ---------- weapons: a stance and one flowing combination for each. Hand and blade are given in the world's frame (W, sw). ----------
-KATANA = P(FIGHT, hip=(0, -.02, -.12), hipr=(3, -30, 0), sp=(6, 16, 0), hd=(-2, 16, 0), W=1, sw=1, RH=(-.09, .34, -.30), RE=(-.8, -.3, -.6), LE=(.8, -.3, -.6), RC=95, LC=95, st=36, stw=8, G=(1, -.13))
-ODACHI = P(FIGHT, hip=(0, -.03, -.13), hipr=(2, -38, 0), sp=(2, 14, 0), hd=(0, 26, 0), W=1, sw=1, RH=(-.23, .10, -.17), RE=(-1, -.2, -.1), LE=(.5, .2, -.9), RC=95, LC=95, st=44, stw=-164, G=(1, -.21))
-DAGGERS = P(FIGHT, hip=(0, .0, -.21), hipr=(8, -30, 0), sp=(20, 12, 0), hd=(-22, 20, 0), RH=(-.17, .33, -.12), LH=(.14, .36, -.02), LE=(.9, -.1, -.3), RE=(-.9, -.2, -.4), RC=95, LC=95, st=44, stw=34)
+KATANA = P(FIGHT, hip=(0, -.025, -.085), hipr=(3, -34, 0), sp=(6, 16, 0), hd=(-2, 16, 0), W=1, sw=1, RH=(-.09, .34, -.30), RE=(-.8, -.3, -.6), LE=(.8, -.3, -.6), RC=95, LC=95, st=36, stw=8, G=(1, -.13))
+ODACHI = P(FIGHT, hip=(0, -.03, -.090), hipr=(2, -40, 0), sp=(2, 14, 0), hd=(0, 26, 0), W=1, sw=1, RH=(-.23, .10, -.17), RE=(-1, -.2, -.1), LE=(.5, .2, -.9), RC=95, LC=95, st=44, stw=-164, G=(1, -.21))
+DAGGERS = P(FIGHT, hip=(0, .0, -.165), hipr=(8, -30, 0), sp=(20, 12, 0), hd=(-22, 20, 0), RH=(-.17, .33, -.12), LH=(.14, .36, -.02), LE=(.9, -.1, -.3), RE=(-.9, -.2, -.4), RC=95, LC=95, st=44, stw=34)
 FAN = P(FIGHT, hip=(0, .0, -.055), hipr=(0, -26, 0), sp=(-2, 10, 0), hd=(0, 16, 0), RH=(-.12, .33, -.03), RE=(-.9, -.2, -.5), LH=(.12, -.19, -.38), LE=(.9, -.5, 0), LF=(.09, .18, 0), RF=(-.12, -.16, 0), RC=95, LC=30, st=64, stw=16)
-SCYTHE = P(FIGHT, hip=(0, -.02, -.12), hipr=(3, -40, 0), sp=(5, 14, 0), hd=(-2, 28, 0), W=1, sw=1, RH=(-.24, .12, -.27), RE=(-1, -.3, -.3), LH=(.16, .34, -.10), RC=95, st=40, stw=-168)
+SCYTHE = P(FIGHT, hip=(0, -.025, -.085), hipr=(3, -42, 0), sp=(5, 14, 0), hd=(-2, 28, 0), W=1, sw=1, RH=(-.24, .12, -.27), RE=(-1, -.3, -.3), LH=(.16, .34, -.10), RC=95, st=40, stw=-168)
 WGUARD = P(GUARDP, W=1, sw=1, RH=(-.20, .34, -.04), RE=(-.9, 0, -.5), LH=(.08, .32, .06), LE=(.9, .1, -.4), st=26, stw=66, LC=20, RC=95)
 
 KATANA_X = keys((0, KATANA),
@@ -316,9 +316,8 @@ CLIPS = {
     "throw": keys((0, FIGHT), (5, P(FIGHT, hip=(0, -.06, -.14), hipr=(0, -64, 0), sp=(-6, -30, 0), hd=(0, 78, 0), RH=(-.18, -.20, .22), RE=(-.9, -.2, .3), RC=60, LH=(.10, .42, .06), LC=10), "out"),
                   (9, P(FIGHT, hip=(0, .12, -.18), hipr=(12, 16, 0), sp=(20, 30, 0), hd=(-14, -26, 0), W=1, RH=(-.02, .70, .0), RC=5, LH=(.24, -.08, -.22), LF=(.10, .32, 0), RFp=30, RF=(-.15, -.24, .03)), "snap"),
                   (13, P(FIGHT, hip=(0, .12, -.18), hipr=(12, 20, 0), sp=(22, 36, 0), hd=(-14, -30, 0), W=1, RH=(.08, .58, -.26), RC=5, LH=(.24, -.08, -.22), LF=(.10, .32, 0), RFp=30, RF=(-.15, -.24, .03))), (20, FIGHT)),
-    "seal": loop(48, lambda fr: add(SEAL, LH=(.006 * math.sin(fr * math.tau / 6), 0, .008 * math.sin(fr * math.tau / 8)), RH=(-.006 * math.sin(fr * math.tau / 6), 0, -.008 * math.sin(fr * math.tau / 8)),
-                                    hip=(0, .006 * math.sin(fr * math.tau / 48), -.012 - .012 * math.sin(fr * math.tau / 24)), sp=(1.8 * math.sin(fr * math.tau / 24 - .8), 1.2 * math.sin(fr * math.tau / 48), 0), hd=(-1.6 * math.sin(fr * math.tau / 24 - 1.1), 0, 0),
-                                    LC=45 + 45 * math.sin(fr * math.tau / 12), RC=45 - 45 * math.sin(fr * math.tau / 12))),
+    # the hands belong to the signs, so the body only breathes under them
+    "seal": loop(60, lambda fr: add(SEAL, hip=(0, .005 * math.sin(fr * math.tau / 60), -.012 - .007 * math.sin(fr * math.tau / 30)), sp=(1.1 * math.sin(fr * math.tau / 30 - .8), .7 * math.sin(fr * math.tau / 60), 0), hd=(-1. * math.sin(fr * math.tau / 30 - 1.1), 0, 0))),
     "cast": keys((0, SEAL), (4, P(SEAL, hip=(0, -.10, -.20), sp=(-6, -14, 0), hd=(4, 14, 0), LH=(.02, .06, -.22), RH=(-.12, .04, -.22)), "out"),
                  (8, P(FIGHT, hip=(0, .14, -.24), hipr=(8, -6, 0), sp=(12, 4, 0), hd=(-10, 2, 0), LH=(.05, .56, -.01), RH=(-.05, .56, -.06), LE=(.9, 0, -.4), RE=(-.9, 0, -.4), LC=-15, RC=-15, LF=(.14, .36, 0), RF=(-.18, -.32, 0)), "snap"),
                  (20, P(FIGHT, hip=(0, .12, -.24), hipr=(8, -6, 0), sp=(10, 4, 0), hd=(-10, 2, 0), LH=(.05, .55, .00), RH=(-.05, .55, -.05), LE=(.9, 0, -.4), RE=(-.9, 0, -.4), LC=-15, RC=-15, LF=(.14, .36, 0), RF=(-.18, -.32, 0)), "l"), (28, FIGHT)),

@@ -23,7 +23,8 @@ def write(path, parts, extra=None):
         rgba[:, :3] = np.clip(np.sqrt(np.clip(col, 0, 1)) * 255 + .5, 0, 255)
         rgba[:, 3] = [o[1] for o in p["out"]]
         nor = np.zeros((len(vi), 4), np.int8)
-        nor[:, :3] = np.round(up(p["no"][vi]) * 127)
+        no = up(p["no"][vi]).astype(float); long = np.linalg.norm(no, axis=1, keepdims=True); no = np.where(long > .5, no / np.maximum(long, 1e-9), (0., 1., 0.))  # a point in a folded face has no direction of its own
+        nor[:, :3] = np.round(no * 127)
         e = {"name": p["name"], "n": len(vi), "pos": put(up(p["co"][vi]).astype(np.float32)), "nor": put(nor), "col": put(rgba)}
         if p.get("wt"):
             j, w = np.zeros((len(vi), 4), np.uint8), np.zeros((len(vi), 4))

@@ -406,3 +406,22 @@ func TestPetsActOnTheirOwn(t *testing.T) {
 		}
 	}
 }
+
+func TestLegendsWearRealPieces(t *testing.T) {
+	owned, seen := map[string]bool{}, map[string]bool{}
+	for _, it := range Wardrobe {
+		owned[it.ID] = true
+	}
+	for _, l := range Legends {
+		if err := l.Look.Check(owned); err != nil {
+			t.Errorf("%s wears something that does not exist: %+v", l.ID, l.Look)
+		}
+		if seen[l.ID] || l.Name == "" || l.Title == "" || l.Text == "" {
+			t.Errorf("%s is listed twice or incomplete", l.ID)
+		}
+		seen[l.ID] = true
+		if l.Look.Check(nil) == nil {
+			t.Errorf("%s has nothing to earn", l.ID)
+		}
+	}
+}

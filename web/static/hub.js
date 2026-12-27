@@ -168,7 +168,7 @@ async function preview(id) {
 }
 
 /* ---------- wardrobe ---------- */
-const KINDS = [["outfit", "Clothes"], ["hair", "Hair"], ["face", "Face"], ["mark", "Marks"], ["iris", "Eyes"], ["gear", "Head"], ["back", "Back"], ["weapon", "Weapon"], ["pet", "Pet"], ["colours", "Colours"]];
+const KINDS = [["legend", "Legends"], ["outfit", "Clothes"], ["hair", "Hair"], ["face", "Face"], ["mark", "Marks"], ["iris", "Eyes"], ["gear", "Head"], ["back", "Back"], ["weapon", "Weapon"], ["pet", "Pet"], ["colours", "Colours"]];
 const BARE = { gear: "Nothing", back: "Nothing", mark: "No mark", iris: "Plain eyes", pet: "No pet" }; // what may be left off
 const SKIN = { ivory: "#eec2a3", sand: "#e2ae86", honey: "#c98d60", bronze: "#9c6440", umber: "#6b4029", ash: "#c3b7b4" };
 const PAINT = { hairC: ["Hair", "#2a1c16", "#0f0f14", "#6a3a1c", "#a8451f", "#d9b56a", "#d8dde6", "#7d1c2c", "#2f4a86", "#3d6b57", "#7a4b9a"], eyes: ["Eyes", "#7a4a1e", "#3a2a1c", "#3f8f88", "#4d6b8c", "#6fb7dd", "#6d8a3a", "#c0161a", "#8a5fd0", "#ffd25e"],
@@ -176,8 +176,9 @@ const PAINT = { hairC: ["Hair", "#2a1c16", "#0f0f14", "#6a3a1c", "#a8451f", "#d9
 const zoomFor = () => ({ zoom: ["hair", "face", "gear", "mark", "iris"].includes(V.kind) ? .8 : V.kind === "pet" ? -1 : 0 });
 const flat = part => (part || "").replace(/_side$/, ""); // a mask worn on the side is the same mask
 const itemOf = (kind, part) => S.me.wardrobe.find(i => i.kind === kind && i.part === flat(part));
-const PARTS = KINDS.map(k => k[0]).filter(k => k !== "colours"), owns = look => PARTS.every(k => !look[k] || itemOf(k, look[k])?.owned);
+const PARTS = KINDS.map(k => k[0]).filter(k => k !== "colours" && k !== "legend"), owns = look => PARTS.every(k => !look[k] || itemOf(k, look[k])?.owned);
 const worn = look => PARTS.map(k => look[k] && itemOf(k, look[k])).filter(Boolean);
+const whole = l => ({ ...Object.fromEntries(Object.keys(BARE).map(k => [k, ""])), ...l.look }), isLegend = (l, look) => Object.entries(whole(l)).every(([k, v]) => (look[k] || "") === v); // a legend sets every piece and colour at once
 let saving = 0;
 function wear(change, o = {}) {
   const look = V.try = { ...S.me.player.look, ...V.try, ...change }; for (const k in BARE) if (!look[k]) delete look[k]; render(); stand(look, { ...zoomFor(), ...o });
@@ -190,22 +191,26 @@ function tile(i, look) {
   const on = flat(look[i.kind]) === i.part, b = btn("piece" + (on ? " on" : "") + (i.owned ? " owned" : ""), null, () => put(i)); b.setAttribute("aria-pressed", on);
   b.append(img(`img/w/${i.kind}-${i.part}.webp`), el("span", "t", el("span", "n", i.name), i.owned ? null : i.lockReason ? el("small", "", i.lockReason) : price(i))); b.firstChild.loading = "eager"; return b;
 }
+function legendTile(l, look) {
+  const on = isLegend(l, look), fresh = worn(l.look).filter(i => !i.owned), b = btn("piece" + (on ? " on" : "") + (fresh.length ? "" : " owned"), null, () => { Engine.sfx("click"); wear(whole(l), { clip: "slash" }); }), cost = el("span", "cost"), ryo = fresh.reduce((n, i) => n + (i.tokens ? 0 : i.price), 0), tokens = fresh.reduce((n, i) => n + (i.tokens || 0), 0);
+  if (ryo) cost.append(coin("ryo", ryo)); if (tokens) cost.append(coin("tokens", tokens)); b.setAttribute("aria-pressed", on); b.title = `${l.name}, ${l.title}`; b.append(img(`img/w/legend-${l.id}.webp`), el("span", "t", el("span", "n", l.name), fresh.length ? cost : null)); b.firstChild.loading = "eager"; return b;
+}
 function wardrobeTab() {
   const look = V.try || S.me.player.look, cats = el("div", "cats"); cats.setAttribute("role", "tablist");
-  for (const [id, name] of KINDS) { const b = btn("", name, () => { Engine.sfx("click"); V.kind = id; V.page = -1; render(); Engine.frameShow({ shift: 0, ...zoomFor() }); }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", V.kind === id); if (id !== "colours" && look[id] && !itemOf(id, look[id])?.owned) b.className = "trying"; cats.append(b); }
+  for (const [id, name] of KINDS) { const b = btn("", name, () => { Engine.sfx("click"); V.kind = id; V.page = -1; render(); Engine.frameShow({ shift: 0, ...zoomFor() }); }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", V.kind === id); if (PARTS.includes(id) && look[id] && !itemOf(id, look[id])?.owned) b.className = "trying"; cats.append(b); }
   const head = el("div", "stick", el("h2", "", "Wardrobe"), cats), out = [head]; if (V.kind === "colours") return [...out, colours(look)];
-  const cur = look[V.kind] && itemOf(V.kind, look[V.kind]), note = el("p", "dim worn", cur ? `${cur.name}. ${cur.text || ""}` : V.kind === "outfit" ? "" : BARE[V.kind] ? BARE[V.kind] + "." : "");
+  const cur = look[V.kind] && itemOf(V.kind, look[V.kind]), who = V.kind === "legend" && S.me.legends.find(l => isLegend(l, look)), note = el("p", "dim worn", V.kind === "legend" ? (who ? `${who.title}. ${who.text}` : "Complete looks of the people this world talks about.") : cur ? `${cur.name}. ${cur.text || ""}` : V.kind === "outfit" ? "" : BARE[V.kind] ? BARE[V.kind] + "." : "");
   if (V.kind === "gear" && cur?.side) { const side = look.gear.endsWith("_side"); note.append(segment([["", "On the face"], ["_side", "On the side"]], side ? "_side" : "", x => wear({ gear: cur.part + x }))); }
   out.push(el("div", "shelf", note, el("div", "pager")), el("div", "pieces")); return out;
 }
 // Fills the page: as many pieces as fit without scrolling, the rest on the next page
 function shelve() {
   const on = document.querySelector(".cats [aria-selected=true]"); if (on) { const c = on.parentNode, a = on.getBoundingClientRect(), b = c.getBoundingClientRect(); c.scrollLeft += a.left - b.left - (b.width - a.width) / 2; }
-  const box = document.querySelector(".pieces"), pager = document.querySelector(".pager"), P = $("panel"); if (!box) return; const look = V.try || S.me.player.look, all = S.me.wardrobe.filter(i => i.kind === V.kind), bare = BARE[V.kind], gap = 9, low = !phone() && innerHeight < 480, text = low ? 34 : phone() ? 40 : 50, least = low ? 66 : phone() ? 78 : 104;
+  const box = document.querySelector(".pieces"), pager = document.querySelector(".pager"), P = $("panel"); if (!box) return; const look = V.try || S.me.player.look, all = V.kind === "legend" ? S.me.legends : S.me.wardrobe.filter(i => i.kind === V.kind), bare = BARE[V.kind], gap = 9, low = !phone() && innerHeight < 480, text = low ? 34 : phone() ? 40 : 50, least = low ? 66 : phone() ? 78 : 104;
   const W = box.clientWidth, st = getComputedStyle(P), kids = [...P.children].filter(k => k !== box && k.offsetHeight), room = P.clientHeight - kids.reduce((n, k) => n + k.offsetHeight, 0) - parseFloat(st.rowGap) * kids.length - parseFloat(st.paddingBottom) - 2; let cols = 3, rows = 1;
   for (let c = 3; (W - gap * (c - 1)) / c >= least; c++) { const r = Math.max(1, Math.floor((room + gap) / ((W - gap * (c - 1)) / c + text + gap))); if (c * r > cols * rows) { cols = c; rows = r; } } // the size that shows most of them
-  const tileH = (W - gap * (cols - 1)) / cols + text, per = cols * rows, n = all.length + (bare ? 1 : 0), pages = Math.max(1, Math.ceil(n / per)); if (V.page < 0) V.page = Math.floor((Math.max(0, all.findIndex(i => i.part === flat(look[V.kind]))) + (bare ? 1 : 0)) / per); V.page = Math.min(V.page, pages - 1);
-  const tiles = all.map(i => () => tile(i, look)); if (bare) tiles.unshift(() => { const b = btn("piece owned" + (look[V.kind] ? "" : " on"), null, () => { Engine.sfx("click"); wear({ [V.kind]: "" }); }); b.append(el("span", "none", "None"), el("span", "t", bare)); return b; });
+  const tileH = (W - gap * (cols - 1)) / cols + text, per = cols * rows, n = all.length + (bare ? 1 : 0), pages = Math.max(1, Math.ceil(n / per)); if (V.page < 0) V.page = Math.floor((Math.max(0, all.findIndex(i => V.kind === "legend" ? isLegend(i, look) : i.part === flat(look[V.kind]))) + (bare ? 1 : 0)) / per); V.page = Math.min(V.page, pages - 1);
+  const tiles = all.map(i => () => (V.kind === "legend" ? legendTile : tile)(i, look)); if (bare) tiles.unshift(() => { const b = btn("piece owned" + (look[V.kind] ? "" : " on"), null, () => { Engine.sfx("click"); wear({ [V.kind]: "" }); }); b.append(el("span", "none", "None"), el("span", "t", bare)); return b; });
   box.style.gridTemplateColumns = `repeat(${cols},1fr)`; box.style.minHeight = rows * tileH + (rows - 1) * gap + "px"; box.replaceChildren(...tiles.slice(V.page * per, V.page * per + per).map(f => f()));
   const go = d => { const to = V.page + d; if (to < 0 || to >= pages) return; V.page = to; Engine.sfx("click"); shelve(); const nb = document.querySelector(".pieces"); nb.animate?.([{ transform: `translateX(${d * 36}px)`, opacity: .2 }, { transform: "none", opacity: 1 }], { duration: 190, easing: "cubic-bezier(.2,.8,.3,1)" }); };
   const a = btn("soft", "‹", () => go(-1)), b = btn("soft", "›", () => go(1)); a.setAttribute("aria-label", "Page before"); b.setAttribute("aria-label", "Next page"); a.disabled = !V.page; b.disabled = V.page >= pages - 1; pager.replaceChildren(a, el("b", "", `${V.page + 1} / ${pages}`), b); pager.hidden = pages < 2; V.turn = go;

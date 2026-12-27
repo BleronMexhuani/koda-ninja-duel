@@ -14,6 +14,7 @@ import { SLOT, fullLook, FEMALE, STAVES, dress, loadLook, part, quality as parts
 import { Pet, ACTS } from "./pets.js";
 import { Spirit, SPIRITS } from "./spirits.js";
 import { Blend, MOVED } from "./blend.js";
+import { makeMirror } from "./mirror.js";
 import * as World from "./world.js";
 import { MOVES } from "./moves.js";
 import { sfx, isMuted, setMuted } from "./sfx.js";
@@ -245,10 +246,16 @@ class Fighter {
     this.halo("expose", S.expose, () => this.mark("#ff4a3a", 3)); this.halo("seal", S.seal, () => this.glyph()); this.halo("mirror", S.mirror, () => this.pane()); this.halo("veil", S.veil, () => this.circle());
   }
   // The giant that stands around its owner for as long as the condition lasts
-  async summon(kind, { scale = 2.1, rise = .9, held = false } = {}) {
+  async summon(kind, { scale = 3.7, rise = .9, held = false } = {}) {
     const hold = this.giant = { held: true, leave() { this.gone = true; }, dispose() {}, play: async () => {}, root: { rotation: {} } }, ep = G.epoch, g = await Spirit.make(kind, { scene, fx, assets, clone: cloneSkinned }); if (ep !== G.epoch || this.giant !== hold) { g.dispose(); return null; }
-    this.giant = g; g.held = held; g.owner = this; g.size = g.sizeT = scale; g.reach = 0; g.back = g.backT = held ? .06 : .26; g.root.rotation.y = this.yaw; giants.push(g); const at = v3(), dir = v3();
-    g.follow = dt => { g.size += (g.sizeT - g.size) * Math.min(1, dt * 4); dir.set(Math.sin(g.root.rotation.y), 0, Math.cos(g.root.rotation.y)); const out = !g.held && this.pos.distanceTo(this.home) > .7; at.copy(out ? this.home : this.pos).addScaledVector(dir, -(g.back += (g.backT - g.back) * Math.min(1, dt * 2.5)) * g.size + g.reach); at.y = (out ? 0 : this.pos.y) - .68 * g.size + .05 * Math.sin(G.time * 1.7); g.pos.lerp(at, dt > 0 && g.set ? 1 - Math.exp(-dt * 7) : 1); g.set = true; g.root.scale.setScalar(g.size); let t = (out ? g.root.rotation.y : this.yaw) - g.root.rotation.y; t = ((t + Math.PI) % TAU + TAU) % TAU - Math.PI; g.root.rotation.y += t * Math.min(1, dt * 7); if (this.hp <= 0 && this.giant === g) { g.leave(.7); this.giant = null; } };
+    this.giant = g; g.held = held; g.owner = this; g.size = g.sizeT = scale; g.root.rotation.y = this.yaw; giants.push(g); const c = v3(), off = v3(), lag = v3();
+    g.follow = dt => {
+      g.size += (g.sizeT - g.size) * Math.min(1, dt * 4); let t = this.yaw - g.root.rotation.y; t = ((t + Math.PI) % TAU + TAU) % TAU - Math.PI; g.root.rotation.y += t * (g.set ? Math.min(1, dt * 12) : 1); g.root.scale.setScalar(g.size);
+      // where its spine stands above its own root, so its breast can be laid around the owner's
+      g.bone("spine", off).sub(g.pos).setY(0); if (g.set) lag.lerp(off, 1 - Math.exp(-dt * 5)); else lag.copy(off); g.set = true;
+      this.bone("spine", c); g.pos.set(c.x - lag.x, this.pos.y + .10 - g.K.hem * g.size + .05 * Math.sin(G.time * 1.7), c.z - lag.z); g.who.set(c.x, this.pos.y + 1.72 * this.scale, c.z, 1);
+      const busy = G.active === this && this.busy && !g.held && !g.striking, thin = this.gone > .4 ? 1 : busy ? .62 : 0; g.thin += (thin - g.thin) * Math.min(1, dt * 9); if (this.hp <= 0 && this.giant === g) { g.leave(.7); this.giant = null; }
+    };
     g.follow(0); if (rise) g.rise(rise); return g;
   }
   // Thorny shoots around the legs
@@ -271,7 +278,16 @@ class Fighter {
   halo(k, on, make) { this.halos ||= {}; if (on && !this.halos[k]) this.halos[k] = make(); else if (!on && this.halos[k]) { const h = this.halos[k]; if (h.soft && h.m.visible) h.bye = 1; else h.dead = true; this.halos[k] = null; } }
   mark(c, n) { const g = new THREE.Group(), mat = fx.basic(c, { gain: 1.3 }); for (let i = 0; i < n; i++) { const m = new THREE.Mesh(new THREE.RingGeometry(.52, .57, 24, 1, i * TAU / n, TAU / n * .62), mat); g.add(m); } g.rotation.x = -Math.PI / 2; return fx.mesh(g, 0, () => { g.position.set(this.pos.x, .04, this.pos.z); g.rotation.z = G.time * .8; mat.opacity = .5 + .3 * Math.sin(G.time * 5); }); }
   glyph() { const m = new THREE.Mesh(new THREE.PlaneGeometry(.62, .62), new THREE.MeshBasicMaterial({ map: fx.sigil_, color: "#050308", transparent: true, depthWrite: false, side: THREE.DoubleSide })), e = m.clone(); e.material = fx.basic("#8a3ad0", { gain: 1.1, mat: { map: fx.sigil_ } }); e.scale.setScalar(1.06); const g = new THREE.Group(); g.add(e, m); g.renderOrder = 9; return fx.mesh(g, 0, (it, dt) => { const p = this.bone("chest"), f = tmpV2.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); g.position.copy(p).addScaledVector(f, .24); g.position.y += .06; g.lookAt(p.addScaledVector(f, 3).setY(g.position.y)); g.children.forEach(x => { x.rotation.z += dt * .7; x.material.opacity = .85 * easeOut(it.t * 3); }); }); }
-  pane() { const m = new THREE.Mesh(new THREE.CircleGeometry(.95, 48), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uT: World.state.uT }, vertexShader: "varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "uniform float uT; varying vec2 vP; void main(){ float r = length(vP) / .95, s = smoothstep(.12, .0, abs(fract((vP.x + vP.y * .6) * .55 - uT * .25) - .5) - .06); gl_FragColor = vec4(mix(vec3(.55, .7, .9), vec3(1.5, .4, .4), smoothstep(.86, .97, r)), (s * .22 + smoothstep(.84, 1., r) * .9 + .06)); }" })); return fx.mesh(m, 0, it => { const f = tmpV2.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); m.position.copy(this.pos).addScaledVector(f, .75).setY(1.05); m.rotation.y = this.yaw; m.scale.setScalar(easeOut(it.t * 3)); }); }
+  // The mirror that waits above its owner until somebody attacks
+  mirrorSeat(g) { const f = this.dir; g.position.set(this.pos.x - f * .16, this.pos.y + (2.24 + .035 * Math.sin(G.time * 1.6)) * this.scale, this.pos.z - .16); g.rotation.set(0, f * .52 + .10 * Math.sin(G.time * .9), .03 * Math.sin(G.time * 1.2)); }
+  pane() { const g = ctx.mirror({ size: .30 }), pop = this.seated ? 0 : 1; this.seated = false; return fx.mesh(g, 0, it => { this.mirrorSeat(g); g.scale.setScalar(pop ? easeOut(clamp(it.t * 2.6, .01, 1)) : 1); const blink = Math.abs(((it.t + 1.3) % 3.4) - 1.7) < .09 && it.t > 1 ? .08 : 1; g.userData.eye(pop ? Math.min(blink, it.t * 2.2) : blink, 1); g.visible = this.hp > 0 && mode === "fight"; }); }
+  // Somebody struck it: the glass stands between the two, takes the blow, bursts and throws everything back
+  answer(a) {
+    const g = ctx.mirror({ size: .66, live: true }), dir = v3(a.pos.x - this.pos.x, 0, a.pos.z - this.pos.z), L = dir.length(); dir.normalize(); const at = v3(this.pos.x, 1.22 * this.scale, this.pos.z).addScaledVector(dir, clamp(L * .42, .45, .95)); g.position.copy(at); g.rotation.y = Math.atan2(dir.x, dir.z); this.seated = false;
+    fx.mesh(g, .50, it => { const t = it.t; g.scale.setScalar(easeOut(clamp(t * 14, .2, 1))); g.position.copy(at).addScaledVector(dir, t < .1 ? -t * 1.2 : 0); g.userData.eye(1, 1, clamp((t - .06) * 7, 0, 1)); }, () => {
+      sfx("ice"); fx.flare(at, "#ffe4dc", 1.5, .3); fx.ring(at, "#ff5a4a", 1.9, .4, { w: .07 }); for (let i = 0; i < 44; i++) { const q = rnd(0, TAU), r = Math.sqrt(Math.random()) * .6, s = rnd(3.5, 9); fx.emit({ kind: 4, x: at.x - dir.z * Math.cos(q) * r, y: at.y + Math.sin(q) * r, z: at.z + dir.x * Math.cos(q) * r, vx: dir.x * s + rnd(-1, 1), vy: Math.sin(q) * r * 3 + rnd(-.5, 1.6), vz: dir.z * s + rnd(-1.4, 1.4), life: rnd(.5, 1), size: rnd(.08, .24), grav: 9, spin: 12, gain: 1.3, c: pick(["#dfe9ff", "#f6fbff", "#ff8a7a", "#c98a3c"]) }); }
+      for (const o of [0, .12, -.12]) fx.bolt(at.clone().add(v3(0, o, 0)), a.chest(), { c: o ? "#ffd6cc" : "#ff4a3a", w: o ? .02 : .06, d: .32, amp: .10 }); });
+  }
   circle() { return fx.crows(7, 0, (i, t, p, v) => { const a = t * (1.6 + i * .09) + i * TAU / 7, r = .8 + .16 * Math.sin(t * 1.3 + i); p.set(this.pos.x + Math.cos(a) * r, .5 + (i % 4) * .38 + Math.sin(t * 2 + i) * .12, this.pos.z + Math.sin(a) * r); v.set(-Math.sin(a), .1, Math.cos(a)); }, { size: .20 }); }
   raiseWard() {
     const m = this.ward = new THREE.Mesh(new THREE.IcosahedronGeometry(1.12 * this.scale, 3), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uC: { value: col(this.look.glow).clone() }, uT: World.state.uT, uHit: this.wardHit = { value: 1 } },
@@ -329,21 +345,21 @@ const cam = { room: 1, keep: null, pos: v3(0, 2.4, 9), look: v3(0, 1.2, 0), fov:
 const lens = fov => { const w = clamp(1.25 / camera.aspect, 1, 1.9); return 2 * Math.atan(Math.tan(fov * Math.PI / 360) * w) * 180 / Math.PI; };
 // Close shots also have to fit between the panels
 const closeLens = fov => { const W = wrap?.clientWidth || 1, H = wrap?.clientHeight || 1, w = clamp(Math.max(1.25 / (camera.aspect * clamp(1 - (inset.left + inset.right) / W, .3, 1)), .86 / clamp(1 - (inset.top + inset.bottom) / H, .3, 1)), 1, 2.2); return 2 * Math.atan(Math.tan(fov * Math.PI / 360) * w) * 180 / Math.PI; };
-const spread = () => camera.aspect < 1 ? .60 : 1;
+const spread = () => camera.aspect < 1 ? .56 : 1;
 function wide(k = 3.2) {
   cam.follow = cam.keep = null; cam.k = k; cam.fovT = lens(34);
-  const duo = fighters.length > 2, solo = mode === "show", span = solo ? .95 : (duo ? 4.0 : fighters.some(f => f.wears.pet) ? 3.26 : 2.95) * (spread() < 1 ? .67 : 1), a = camera.aspect, W = wrap?.clientWidth || 1, H = wrap?.clientHeight || 1, tv = Math.tan(cam.fovT * Math.PI / 360), seeW = clamp(1 - (inset.left + inset.right) / W, .3, 1), seeH = clamp(1 - (inset.top + inset.bottom) / H, .3, 1), dist = clamp(Math.max(span / (tv * a * seeW), (solo ? 1.16 : 1.5) / (tv * seeH)), solo ? 3.9 : duo ? 6.9 : 5.6, 19);
+  const duo = fighters.length > 2, solo = mode === "show", span = solo ? .95 : (duo ? 4.7 : fighters.some(f => f.wears.pet) ? 3.84 : 3.55) * (spread() < 1 ? .62 : 1), a = camera.aspect, W = wrap?.clientWidth || 1, H = wrap?.clientHeight || 1, tv = Math.tan(cam.fovT * Math.PI / 360), seeW = clamp(1 - (inset.left + inset.right) / W, .3, 1), seeH = clamp(1 - (inset.top + inset.bottom) / H, .3, 1), dist = clamp(Math.max(span / (tv * a * seeW), (solo ? 1.16 : 1.5) / (tv * seeH)), solo ? 3.9 : duo ? 6.9 : 5.6, 19);
   const tall = !solo && fighters.some(f => f.giant && f.status.warlord);
   if (solo) { const f = fighters[0], z = cam.zoom || 0; if (!f) return; if (z < 0) { cam.posT.set(f.pos.x + .95, .78, dist * .74); cam.lookT.set(f.pos.x + .46, .60, 0); return; } // the companion comes first
     const x = f.pos.x + (cam.shift + (f.wears.pet ? .20 : 0)) * (1 - z); cam.posT.set(x + .25, 1.25 + z * .34, dist * (1 - z * .72) * (f.wears.pet && !z ? 1.07 : 1)); cam.lookT.set(x, .93 + z * .62, 0); return; }
-  cam.posT.set(0, duo ? 2.35 : 1.5, dist * (tall ? 1.18 : 1)); cam.lookT.set(0, (duo ? .95 : 1.08) + (tall ? .30 : 0), 0);
+  cam.posT.set(0, duo ? 2.35 : 1.45, dist * (tall ? 1.12 : 1)); cam.lookT.set(0, (duo ? .95 : 1.10) + (tall ? .42 : 0), 0);
 }
 function shot(pos, look, { k = 6, fov = 34, cut = false, keep = null } = {}) { cam.follow = null; cam.keep = keep; cam.posT.copy(pos); cam.lookT.copy(look); cam.fovT = fov = closeLens(fov); cam.k = k; if (cut && !REDUCED) { cam.pos.copy(pos); cam.look.copy(look); cam.fov = fov; cam.fresh = true; } }
 // Low hero shot of a caster, from the front and slightly to the side
 function closeup(f, { cut = true, side = 1, dist = 2.5, h = 1.05, fov = 36 } = {}) { const d = f.dir; shot(v3(f.pos.x + d * dist * .78, h, f.pos.z + dist * .74 * side), v3(f.pos.x - d * .05, 1.30 * f.scale, f.pos.z), { cut, fov, k: 2.2 }); }
 // The hands forming a sign, close enough to see the fingers
 function handshot(f, { side = 1 } = {}) { const x = Math.sin(f.yawT), z = Math.cos(f.yawT), p = f.pos.clone().add(v3(x * .24, 1.30 * f.scale, z * .24)); shot(p.clone().add(v3(x * 1.05 - z * .42 * side, .10, z * 1.05 + x * .42 * side)), p, { cut: true, fov: 26, k: 1.6 }); cam.posT.add(v3(x * -.22, .03, z * -.22)); }
-function over(a, d, { cut = false, k = 5 } = {}) { const far = Math.abs(d.pos.x - a.pos.x); shot(v3(a.pos.x - a.dir * 1.55, 1.55, a.pos.z + 2.9), v3(a.pos.x + a.dir * far * .52, 1.08, (a.pos.z + d.pos.z) / 2), { cut, k, fov: 38, keep: [a, d] }); }
+function over(a, d, { cut = false, k = 5 } = {}) { const far = Math.abs(d.pos.x - a.pos.x); shot(v3(a.pos.x - a.dir * 1.9, 1.6, a.pos.z + 3.7), v3(a.pos.x + a.dir * far * .44, 1.08, (a.pos.z + d.pos.z) / 2), { cut, k, fov: 38, keep: [a, d] }); }
 function on(d, { cut = false, k = 6, dist = 4.6, h = 1.7, fov = 36 } = {}) { shot(v3(d.pos.x - d.dir * -1 * dist * .45, h, d.pos.z + dist), v3(d.pos.x, 1.1, d.pos.z), { cut, k, fov, keep: G.active && G.active !== d && G.active.pos.distanceTo(d.pos) < 3 ? [d, G.active] : [d] }); }
 // Keeps a companion and the one it runs to in one picture, and moves in as they meet
 function track(p, d, { near = 2.5, h = 1.15, fov = 34 } = {}) { cam.k = 5; cam.follow = () => { if (p.gone) return; const L = Math.hypot(p.pos.x - d.pos.x, p.pos.z - d.pos.z), y = Math.max(p.pos.y, 0), x = p.pos.x * .45 + d.pos.x * .55, z = p.pos.z * .45 + d.pos.z * .55; cam.lookT.set(x, .82 + y * .32, z); cam.posT.set(x - (d.pos.x - p.pos.x) * .16, h + y * .2, z + near + Math.max(L * .85, y * 1.05)); cam.fovT = closeLens(fov); }; }
@@ -420,7 +436,7 @@ function applyHit(m, h, opt = {}) {
   if (h.drain) { d.energy = Math.max(0, d.energy - h.drain); floater(d, `−${h.drain} energy`, "note blue"); }
   const back = (n, text) => { a.hp = Math.max(0, a.hp - n); a.flash = .9; floater(a, n, "", text); fx.burst(a.chest(), "impact", .5); };
   if (h.counter) back(h.counter, "Counter"); if (h.shock) back(h.shock, "Shocked"); if (h.thorn) { const p = a.chest(); fx.spray(p.clone().lerp(d.chest(), .25), 9, { kind: 4, solid: true, c: ["#8c725c", "#5d4a3c", "#c0a585"], s0: 2, s1: 5, size: .12, life: .7, grav: 10, spin: 9, gain: 1, floor: true }); sfx("rock", .4); back(h.thorn, "Thorns"); }
-  if (h.reflect || h.back) { d.status.mirror = 0; const p = d.chest().lerp(a.chest(), .2); sfx("ice"); fx.spray(p, 26, { kind: 4, c: ["#dfe9ff", "#ff8a7a"], s0: 2, s1: 6, size: .2, life: .9, grav: 9, spin: 8, gain: 1.2 }); fx.bolt(d.chest(), a.chest(), { c: "#ff5a4a", w: .05, d: .3, amp: .12 }); if (h.reflect) back(h.reflect, "Reflected"); if (h.back) afflict(a, h.back); }
+  if (h.reflect || h.back) { d.status.mirror = 0; d.answer(a); m.late = wait(.52).then(() => { if (h.reflect) { back(h.reflect, "Reflected"); a.jolt = .3; } if (h.back) afflict(a, h.back); hooks.hud(); }); }
   if (h.amount > 0 && !h.guarded && (h.crit || !opt.soft && h.amount >= 13)) impact(d.chest(), h.crit ? 1 : .8);
   shake(clamp(h.amount * .0036, .0, .17)); if (!opt.soft && h.amount) hitstop(h.crit ? .13 : h.amount >= 14 ? .08 : .045);
   hooks.hud(); return h;
@@ -481,7 +497,7 @@ async function playEvent(ev) {
     if (ev.blood) { a.hp = Math.max(0, a.hp - ev.blood); } if (d !== a) a.face(d.pos); const was = World.state.name;
     try { await (MOVES[ev.move] || MOVES.focus)(ctx, m); }
     catch (e) { if (e === ABORT) throw e; console.error("move", ev.move, e); }
-    a.busy = false; a.gone = 0; a.shout = 0; m.rest({ soft: true }); m.heal(); m.buff(); a.rearm(); if (ghosts.length && a.giant?.play) await giantBlow(m, ghosts).catch(e => { if (e === ABORT) throw e; console.error("giant", e); }); for (const h of ghosts) if (!h.done) applyHit(m, h, { soft: true });
+    a.busy = false; a.gone = 0; a.shout = 0; m.rest({ soft: true }); await m.late; m.heal(); m.buff(); a.rearm(); if (ghosts.length && a.giant?.play) await giantBlow(m, ghosts).catch(e => { if (e === ABORT) throw e; console.error("giant", e); }); for (const h of ghosts) if (!h.done) applyHit(m, h, { soft: true });
     if (ev.kindled) { a.status.kindled = 1; floater(a, label("kindled").name, "note good"); fx.burst(a.chest(), "fire", .5); } if (ev.rewound) floater(a, "Cooldowns turned back", "note good");
     if (ev.bleed) { a.hp = Math.max(0, a.hp - ev.bleed); floater(a, ev.bleed, "blood", "Bleed"); a.flash = .7; fx.spray(a.chest(), 14, { kind: 0, solid: true, c: "#8f0d12", s0: 1, s1: 3, size: .08, life: .6, grav: 9, floor: true, gain: 1 }); hooks.hud(); }
     letterbox(false); G.dimT = 0; G.warp = 0; G.paper = 0; if (World.state.name !== was) World.setTheme(was); if (a.pos.distanceTo(a.home) > .05 && a.hp > 0) a.pos.copy(a.home); a.faceHome(); if (!a.once) a.idle(); wide();
@@ -503,10 +519,10 @@ async function playEvent(ev) {
 }
 // The giant around the attacker strikes after its owner
 async function giantBlow(m, hits) {
-  const { a } = m, g = a.giant, d = bySide(hits[0].target); if (!g.root.visible || !d) return; a.face(d.pos); const dir = v3(d.pos.x - a.pos.x, 0, d.pos.z - a.pos.z), L = dir.length(); dir.normalize(); G.dimT = .45; g.sizeT = 2.9; g.heat = 1.2;
-  shot(v3(a.pos.x + dir.x * L * .5 - dir.z * .2, .7, Math.max(a.pos.z, d.pos.z) + 5.4), v3(a.pos.x + dir.x * L * .46, 1.75, (a.pos.z + d.pos.z) / 2), { cut: true, fov: 52 }); cam.k = 1.6; cam.posT.x += dir.x * .7; sfx("charge"); const an = g.play("o_hit", { from: .62, rate: .95, fade: .16, hold: false }); await wait(.24); g.swing(.36); g.reach = Math.max(0, L - 2.9 * 1.35); sfx("whoosh"); await wait(.22);
+  const { a } = m, g = a.giant, d = bySide(hits[0].target); if (!g.root.visible || !d) return; a.face(d.pos); const dir = v3(d.pos.x - a.pos.x, 0, d.pos.z - a.pos.z), L = dir.length(); dir.normalize(); G.dimT = .45; g.striking = true; g.sizeT = 4.5; g.heat = 1.2;
+  shot(v3(a.pos.x + dir.x * L * .5 - dir.z * .2, .7, Math.max(a.pos.z, d.pos.z) + 6.6), v3(a.pos.x + dir.x * L * .42, 1.95, (a.pos.z + d.pos.z) / 2), { cut: true, fov: 52 }); cam.k = 1.6; cam.posT.x += dir.x * .7; sfx("charge"); const an = g.play("o_hit", { from: .62, rate: .95, fade: .16, hold: false }); await wait(.24); g.swing(.36); sfx("whoosh"); await wait(.22);
   const p = d.chest(); fx.cut(p.clone().add(v3(-dir.x * .7, 2.0, .1)), p.clone().add(v3(dir.x * .5, -1.1, .15)), "#e2b8ff", { w: .22, d: .42 }); fx.arc(p.clone().addScaledVector(dir, -.4), dir, "#8a3cff", { r: 2.0, w: .7, spin: 1.2, d: .4, gain: 1.6 }); fx.shock(ground(d), "#a45cff", 4); for (let i = 0; i < 26; i++) { const u = rnd(-1, 1), q = ground(d).addScaledVector(dir, u * 1.3); fx.emit({ kind: 7, x: q.x, y: .05, z: q.z + rnd(-.2, .2), vy: rnd(2, 5.5) * (1.1 - Math.abs(u)), life: rnd(.4, .8), size: rnd(.4, .9), size1: .2, fade: .7, gain: 1.2, c: pick(["#8a3cff", "#c98aff", "#ff8af0"]) }); }
-  fx.spray(ground(d).setY(.15), 22, { kind: 4, solid: true, c: ["#7d766c", "#a59c92"], s0: 2, s1: 7, up: 3, size: .13, life: 1, grav: 13, floor: true, spin: 9, gain: 1 }); sfx("boom", 1.1); sfx("rock", .6); shake(.24); flash("#d9b0ff", .35); for (const h of hits) applyHit(m, h, { kind: "stagger", flash: "#d9a8ff" }); await wait(.55); g.reach = 0; g.sizeT = 2.1; G.dimT = 0; await wait(.35);
+  fx.spray(ground(d).setY(.15), 22, { kind: 4, solid: true, c: ["#7d766c", "#a59c92"], s0: 2, s1: 7, up: 3, size: .13, life: 1, grav: 13, floor: true, spin: 9, gain: 1 }); sfx("boom", 1.1); sfx("rock", .6); shake(.24); flash("#d9b0ff", .35); for (const h of hits) applyHit(m, h, { kind: "stagger", flash: "#d9a8ff" }); await wait(.55); g.striking = false; g.sizeT = 3.7; G.dimT = 0; await wait(.35);
 }
 const ground = f => v3(f.pos.x, .04, f.pos.z);
 // One thorny shoot, wound upward around an upright line. turns: how often, h: how high
@@ -522,7 +538,7 @@ function thorny(curve, w, n = 90, side = 7) {
     if (i % 9 === 5 && w > .012) { const a = i * 1.3, m = F.normals[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(F.binormals[i], Math.sin(a)), T = F.tangents[i], X = v3().crossVectors(m, T).normalize(), s = w * 4.2; curve.getPointAt(i / n, P); const B = P.clone().addScaledVector(m, w * .6), g1 = [88, 118, 48, bark], g2 = [138, 160, 66, bark], N = v3().crossVectors(X, m).normalize(), q = [put(B, N, g1), put(B.clone().addScaledVector(m, s * .5).addScaledVector(X, s * .30), N, g2), put(B.clone().addScaledVector(m, s).addScaledVector(T, s * .3), N, g1), put(B.clone().addScaledVector(m, s * .5).addScaledVector(X, -s * .30), N, g2)]; idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); } }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(colr), 4, true)); g.setIndex(idx); const m = new THREE.Mesh(g, propMat); m.userData = { sharedMat: true, count: idx.length }; m.castShadow = true; m.frustumCulled = false; return m;
 }
-ctx.thorny = thorny; ctx.relic = async (n, file = "relics") => { const ep = G.epoch, g = (await part(file)).userData.all.find(x => x.name === n); if (ep !== G.epoch) throw ABORT; const m = new THREE.Mesh(g, propMat); m.userData.shared = true; m.castShadow = true; return m; }; ctx.spirit = async (kind, { scale = 2.8, at = v3(), yaw = 0, rise = .8 } = {}) => { const ep = G.epoch, g = await Spirit.make(kind, { scene, fx, assets, clone: cloneSkinned }); if (ep !== G.epoch) { g.dispose(); throw ABORT; } g.root.scale.setScalar(scale); g.pos.copy(at); g.root.rotation.y = yaw; giants.push(g); if (rise) g.rise(rise); return g; };
+ctx.thorny = thorny; ctx.mirror = o => makeMirror({ mat: propMat, ...o, live: o.live && quality > 1 }); ctx.relic = async (n, file = "relics") => { const ep = G.epoch, g = (await part(file)).userData.all.find(x => x.name === n); if (ep !== G.epoch) throw ABORT; const m = new THREE.Mesh(g, propMat); m.userData.shared = true; m.castShadow = true; return m; }; ctx.spirit = async (kind, { scale = 2.8, at = v3(), yaw = 0, rise = .8 } = {}) => { const ep = G.epoch, g = await Spirit.make(kind, { scene, fx, assets, clone: cloneSkinned }); if (ep !== G.epoch) { g.dispose(); throw ABORT; } g.root.scale.setScalar(scale); g.pos.copy(at); g.root.rotation.y = yaw; giants.push(g); if (rise) g.rise(rise); return g; };
 
 /* The caster's face slides across the picture before a great technique. It is the fighter itself, filmed by a second
    camera in the middle of the fight, with its own clothes, mask and expression. */
@@ -604,7 +620,7 @@ function reset() {
 function setup(list, { team = "p", theme: th = "dusk" } = {}) {
   reset(); mode = "fight"; myTeam = team; World.setTheme(th);
   const teams = { l: list.filter(f => (f.team || f.side) === team), r: list.filter(f => (f.team || f.side) !== team) };
-  for (const [k, dir] of [["l", 1], ["r", -1]]) teams[k].forEach((d, i, all) => { const pos = all.length > 1 ? (i ? v3(-dir * 3.15, 0, -1.25) : v3(-dir * 2.2, 0, .95)) : v3(-dir * 2.15, 0, 0); pos.x *= spread(); fighters.push(new Fighter(d, pos, dir)); });
+  for (const [k, dir] of [["l", 1], ["r", -1]]) teams[k].forEach((d, i, all) => { const pos = all.length > 1 ? (i ? v3(-dir * 3.85, 0, -1.30) : v3(-dir * 2.8, 0, 1.0)) : v3(-dir * 2.8, 0, 0); pos.x *= spread(); fighters.push(new Fighter(d, pos, dir)); });
   for (const f of fighters) { f.faceHome(); f.yaw = f.yawT; }
   wide(); cam.pos.copy(cam.posT).add(v3(0, 1.6, 3)); cam.look.copy(cam.lookT); hooks.hud(); const ep = G.epoch; return Promise.all(fighters.map(f => f.ready)).then(() => (warming = ep === G.epoch ? warm().catch(e => console.warn(e)) : Promise.resolve()));
 }
@@ -726,7 +742,7 @@ window.KodaEngine = {
   setTarget(s) { target = s; },
   setInset(i) { Object.assign(inset, { top: 0, bottom: 0, left: 0, right: 0, firm: false }, i); if (mode !== "none" && !G.active?.busy) wide(); },
   get quality() { return quality; }, setQuality(q) { quality = clamp(q, 0, 4); sharp = clock.roof = 1; clock.wait = 40; applyQuality(); },
-  banner, preload: (ids = []) => Promise.all([World.skyOf("crimson"), ...[["warlord", "warlord"], ["ashcolossus", "colossus"], ["dawnguardian", "dawn"], ["golem", "golem"]].filter(([id]) => ids.includes(id)).map(([, k]) => loadLook(SPIRITS[k].look)), ...(ids.includes("hourglass") ? [part("relics")] : []), ...[["tidewyrm", "wyrm"], ["thunderhawk", "hawk"], ["viperkiss", "viper"]].filter(([id]) => ids.includes(id)).map(([, f]) => part(f))]).catch(() => {}),
+  banner, preload: (ids = []) => Promise.all([World.skyOf("crimson"), ...[["warlord", "warlord"], ["ashcolossus", "colossus"], ["dawnguardian", "dawn"], ["golem", "golem"]].filter(([id]) => ids.includes(id)).map(([, k]) => loadLook(SPIRITS[k].look)), ...(ids.includes("hourglass") || ids.includes("mirroreye") ? [part("relics")] : []), ...[["tidewyrm", "wyrm"], ["thunderhawk", "hawk"], ["viperkiss", "viper"]].filter(([id]) => ids.includes(id)).map(([, f]) => part(f))]).catch(() => {}),
   flushed: () => chain,
   start() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } resize(); },
   stop() { running = false; },

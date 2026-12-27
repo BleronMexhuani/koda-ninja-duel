@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 from mathutils import Matrix, Vector
 from outfits import *
+from arms import *
 
 HC, HR = V(0, .020, 1.608), (.0745, .098, .110)   # skull centre and radii, as in hair.py
 SKULL = np.load(os.path.join(CACHE, "skull.npy"))
@@ -630,116 +631,6 @@ def back_drums():
 
 
 BACK = {"scarf": back_scarf, "cape": back_cape, "scroll": back_scroll, "wings": back_wings, "drums": back_drums}
-
-
-# ---------- weapons: "hold_*" sits in the hand along the grip bone, "worn_*" is how it is carried ----------
-GRIP = BONES["staff"][1]
-
-
-def blade(m, g, d, up, w, length, width=.016, curve=.05, thick=.0036, grip=.24, guard=.036, steel="M#c9d0d8", wrap="C#17151a"):
-    """A curved blade along d from grip point g; up is the direction of the cutting edge."""
-    d, up = Vector(d).normalized(), Vector(up).normalized()
-    side = d.cross(up).normalized()
-    m.loft([(g - d * grip * .62, .0125, .0100, w), (g - d * grip * .60, .0155, .0120, w), (g, .0145, .0112, w), (g + d * grip * .38, .0150, .0116, w)], wrap, n=12, hint=up)
-    for i in range(7):  # cord crossings
-        m.loft([(g + d * grip * (-.52 + i * .13), .0166, .0128, w), (g + d * grip * (-.49 + i * .13), .0166, .0128, w)], "T", n=12, hint=up, caps=(False, False))
-    m.loft([(g - d * grip * .66, .0140, .0115, w), (g - d * grip * .60, .0165, .0130, w)], "M#a98a4c", n=12, hint=up)
-    b = g + d * grip * .40
-    m.loft([(b, guard * .9, guard * .8, w), (b + d * .003, guard, guard * .9, w), (b + d * .007, guard, guard * .9, w), (b + d * .010, guard * .9, guard * .8, w)], "M#4b463e", n=28, hint=up)
-    N, prev = 16, None
-    for i in range(N + 1):
-        t = i / N
-        c = b + d * (.010 + length * t) - up * curve * (t * t) * length
-        wd = width * (1 - .22 * t) * (1 if t < .93 else max(.04, (1 - t) / .07))
-        q = [m.vert(c + up * wd, w), m.vert(c + side * thick * (1 - .4 * t) - up * wd * .35, w), m.vert(c - up * wd, w), m.vert(c - side * thick * (1 - .4 * t) - up * wd * .35, w)]
-        if prev:
-            for k in range(4):
-                m.face((prev[k], q[k], q[(k + 1) % 4], prev[(k + 1) % 4]), "M#eef3f8" if k in (0, 3) else steel)
-        prev = q
-    m.face(prev, steel)
-
-
-def sheath(m, a, d, up, w, length, r=.021, col="X#141217", curve=.05):
-    d, up = Vector(d).normalized(), Vector(up).normalized()
-    N = 12
-    m.loft([(a + d * length * i / N - up * curve * (i / N) ** 2 * length, r * (1 - .18 * i / N), r * .62 * (1 - .18 * i / N), w) for i in range(N + 1)], [("M#a98a4c" if i in (0, N - 1) else col) for i in range(N)], n=14, hint=up)
-    for t in (.16, .24):
-        m.loft([(a + d * length * t, r * 1.08, r * .72, w), (a + d * length * (t + .025), r * 1.08, r * .72, w)], "T", n=14, hint=up)
-
-
-FWD, UPV = V(0, 1, 0), V(0, 0, 1)
-
-
-def weapon(kind):
-    h, b = Mesh(), Mesh()
-    if kind == "katana":
-        blade(h, GRIP, FWD, V(0, 0, -1), "staff", .68)
-        a, d = V(.165, .085, 1.055), V(.10, -1, -.32); sheath(b, a, d, UPV, "hips", .66); blade(b, a - Vector(d).normalized() * .105, d, UPV, "hips", .02)
-    elif kind == "odachi":
-        blade(h, GRIP, FWD, V(0, 0, -1), "staff", 1.02, .022, .06, .0045, .34, .044)
-        a, d = V(-.215, -.150, 1.52), V(.62, -.02, -.95); sheath(b, a, d, V(.8, 0, .5), "chest", .98, .026); blade(b, a - Vector(d).normalized() * .15, d, V(.8, 0, .5), "chest", .02, .022, 0, .0045, .34, .044)
-    elif kind == "daggers":
-        blade(h, GRIP, FWD, V(0, 0, -1), "staff", .27, .015, .10, .0036, .15, .020)
-        g2 = SH + ARMDIR * (UP + FORE + HAND - .014) + Vector((-math.sin(ARM), 0, -math.cos(ARM))) * .021; blade(h, g2, -FWD, V(0, 0, -1), "handL", .27, .015, .10, .0036, .15, .020)
-        for q in (1, -1):
-            a, d = V(q * .075, -.150, 1.075), V(q * .9, 0, -.42); sheath(b, a, d, UPV, "hips", .24, .017); blade(b, a - Vector(d).normalized() * .065, d, UPV, "hips", .02, .015, 0, .0036, .15, .020)
-    elif kind == "scythe":
-        d = FWD
-        h.loft([(GRIP + d * t + V(0, 0, .03 * math.sin(t * 3)), r, r, "staff") for t, r in [(lerp(-.70, .80, i / 12), .0145) for i in range(13)]], "D#2f1f17", n=12)
-        for t in (-.3, .0, .25):
-            h.loft([(GRIP + d * t, .0175, .0175, "staff"), (GRIP + d * (t + .09), .0175, .0175, "staff")], "T", n=12)
-        top, prev, N = GRIP + d * .78 + V(0, 0, .02), None, 18
-        for i in range(N + 1):
-            t = i / N; ang = t * 1.55
-            c = top + d * (.10 * math.sin(ang) + .02) + V(0, 0, -1) * (.60 * math.sin(ang * .98) * .92) + d * (-.32 * t * t)
-            tan = V(0, -.4 * t, -1).normalized(); wd = .040 * (1 - t) ** .6 + .001; o = V(1, 0, 0).cross(tan).normalized()
-            q = [h.vert(c + o * wd, "staff"), h.vert(c + V(.0045 * (1 - t), 0, 0), "staff"), h.vert(c - o * wd * .5, "staff"), h.vert(c - V(.0045 * (1 - t), 0, 0), "staff")]
-            if prev:
-                for k in range(4):
-                    h.face((prev[k], q[k], q[(k + 1) % 4], prev[(k + 1) % 4]), "M#dfe5ec" if k in (0, 3) else "M#5a5f68")
-            prev = q
-        h.loft([(top - d * .05, .024, .024, "staff"), (top + d * .05, .026, .026, "staff")], "M#a98a4c", n=16)
-        R = Matrix.Rotation(math.radians(58), 3, "Y") @ Matrix.Rotation(math.radians(-90), 3, "X")
-        b.v = [V(0, -.175, 1.18) + R @ (v - GRIP) for v in h.v]; b.w = [{"chest": 1.0} for _ in h.w]; b.f, b.c = list(h.f), list(h.c)
-    elif kind == "fan":
-        N = 15
-        for i in range(N):
-            a0, a1 = lerp(-1.15, 1.15, i / N), lerp(-1.15, 1.15, (i + 1) / N)
-            p = lambda a, r, o: GRIP + FWD * (.10 + math.cos(a) * r) + V(0, 0, math.sin(a) * r) + V(o, 0, 0)
-            for r0, r1, col in ((.10, .27, "B"), (.27, .38, "A"), (.38, .405, "T")):
-                o0, o1 = (.006, -.006) if i % 2 else (-.006, .006)
-                q = [h.vert(p(a0, r0, o0), "staff"), h.vert(p(a0, r1, o0), "staff"), h.vert(p(a1, r1, o1), "staff"), h.vert(p(a1, r0, o1), "staff")]
-                h.face(q, col); q2 = [h.vert(h.v[x] + V(.0015, 0, 0), "staff") for x in q]; h.face(tuple(reversed(q2)), col)
-            h.loft([(GRIP + FWD * .02, .003, .003, "staff"), (p(a0, .40, 0), .0022, .0022, "staff")], "M#8d929a", n=6)
-        h.loft([(GRIP - FWD * .06, .013, .010, "staff"), (GRIP + FWD * .10, .016, .012, "staff")], "L#241a14", n=12)
-        b.loft([(V(-.155, -.03, 1.075), .022, .013, "hips"), (V(-.185, -.21, .93), .017, .011, "hips")], "B", n=12); b.loft([(V(-.150, .015, 1.11), .013, .010, "hips"), (V(-.155, -.03, 1.075), .016, .012, "hips")], "M#8d929a", n=12)
-    elif kind in ("staff", "ringstaff"):
-        d = FWD; W = "staff"
-        h.loft([(GRIP + d * t, r, r, W) for t, r in ((-.72, .010), (-.70, .017), (-.2, .0145), (.3, .0145), (.80, .016))], "D#3b271c", n=14)
-        for t in (-.66, .12, .72):
-            h.loft([(GRIP + d * t, .015, .015, W), (GRIP + d * (t + .004), .021, .021, W), (GRIP + d * (t + .034), .021, .021, W), (GRIP + d * (t + .038), .015, .015, W)], "M#b99b5a", n=16, caps=(False, False))
-        top = GRIP + d * .92
-        if kind == "staff":
-            h.ball(top - d * .02, (.046,) * 3, W, "G#8fc8ff", n=22, m=14)
-            for i in range(5):
-                a = math.tau * i / 5 + .4; ax = V(math.cos(a), 0, math.sin(a))
-                h.spike(top - d * .12 + ax * .012, top + d * .10 + ax * .022, .011, W, "M#b99b5a", bend=ax * .075, thick=1, segs=9, n=8)
-        else:
-            n, ids = 40, []
-            for i in range(n):
-                a = math.tau * i / n; ax = V(0, math.cos(a), math.sin(a))
-                ids.append([h.vert(top + ax * (.105 + .010 * math.cos(q)) + V(1, 0, 0) * .010 * math.sin(q), W) for q in [math.tau * k / 10 for k in range(10)]])
-            for i in range(n):
-                for k in range(10):
-                    h.face((ids[i][k], ids[(i + 1) % n][k], ids[(i + 1) % n][(k + 1) % 10], ids[i][(k + 1) % 10]), "M#b99b5a")
-            h.spike(top + d * .10, top + d * .20, .014, W, "M#b99b5a", thick=1, n=10)
-            for q in (1, -1):
-                for j in range(2):
-                    h.ball(top + V(0, -.02 + j * .05, q * .130), (.005, .024, .024), W, "M#d6ae58", n=16, m=8)
-    return h, b
-
-
-WEAPONS = ("katana", "daggers", "odachi", "scythe", "fan", "staff", "ringstaff")
 
 
 def parts():

@@ -79,7 +79,7 @@ def make_armature(name="Rig"):
 
 # Materials. A colour is "<slot letter>#rrggbb" for fixed paint or "<slot letter>:k" / ":r,g,b" for a
 # shade of whatever dye the player picked. A plain "#rrggbb" uses the mesh's current slot.
-SLOTS = {"C": 0, "S": 1, "H": 2, "A": 3, "B": 4, "T": 5, "L": 6, "M": 7, "E": 8, "W": 9, "G": 10, "K": 11, "D": 12, "X": 13, "F": 14, "N": 15, "P": 16, "V": 17}
+SLOTS = {"C": 0, "S": 1, "H": 2, "A": 3, "B": 4, "T": 5, "L": 6, "M": 7, "E": 8, "W": 9, "G": 10, "K": 11, "D": 12, "X": 13, "F": 14, "N": 15, "P": 16, "V": 17, "Q": 18, "R": 19}
 
 
 def srgb(h):
@@ -118,7 +118,7 @@ class Mesh:
     """Collects vertices with weights and faces with a flat colour."""
 
     def __init__(self):
-        self.v, self.w, self.f, self.c, self.slot, self.tint, self.nrm = [], [], [], [], "C", {}, {}  # tint: vertex -> colour factor
+        self.v, self.w, self.f, self.c, self.slot, self.tint, self.nrm, self.hang = [], [], [], [], "C", {}, {}, 0  # hang: pieces made while this is 1 hang freely, swing and give way to the legs; tint: vertex -> colour factor
 
     def vert(self, p, w):
         self.v.append(Vector(p))
@@ -126,8 +126,8 @@ class Mesh:
         return len(self.v) - 1
 
     def face(self, idx, col):
-        self.f.append(tuple(idx))
-        self.c.append(paint(col, self.slot))
+        self.f.append(tuple(idx)); k = paint(col, self.slot)
+        self.c.append((k[0], k[1] + 64 * self.hang))
 
     def loft(self, rings, col, n=14, caps=(True, True), hint=None, arc=None):
         """rings: list of (centre, rx, ry, weights[, exponent]). rx runs along the
@@ -316,7 +316,7 @@ def bake(m, name, subdiv=0, crease=0.0, occluders=(), rays=20, reach=.35, skinne
     if fold:  # gentle cloth folds, mostly running down the body
         soft = np.zeros(n, bool)
         for p in me.polygons:
-            if slot[p.index] in (0, 3, 4, 5):
+            if slot[p.index] % 64 in (0, 3, 4, 5):
                 soft[list(p.vertices)] = True
         for i in np.nonzero(soft)[0]:
             p = Vector(co[i])

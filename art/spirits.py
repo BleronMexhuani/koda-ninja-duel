@@ -144,6 +144,29 @@ def mantle(kind="titan"):
     return m
 
 
+def blade(m, g, d, up, w, length, width=.016, curve=.05, thick=.0036, grip=.24, guard=.036, steel="M#c9d0d8", wrap="C#17151a"):
+    """A curved blade along d from grip point g; up is the direction of the cutting edge."""
+    d, up = Vector(d).normalized(), Vector(up).normalized()
+    side = d.cross(up).normalized()
+    m.loft([(g - d * grip * .62, .0125, .0100, w), (g - d * grip * .60, .0155, .0120, w), (g, .0145, .0112, w), (g + d * grip * .38, .0150, .0116, w)], wrap, n=12, hint=up)
+    for i in range(7):  # cord crossings
+        m.loft([(g + d * grip * (-.52 + i * .13), .0166, .0128, w), (g + d * grip * (-.49 + i * .13), .0166, .0128, w)], "T", n=12, hint=up, caps=(False, False))
+    m.loft([(g - d * grip * .66, .0140, .0115, w), (g - d * grip * .60, .0165, .0130, w)], "M#a98a4c", n=12, hint=up)
+    b = g + d * grip * .40
+    m.loft([(b, guard * .9, guard * .8, w), (b + d * .003, guard, guard * .9, w), (b + d * .007, guard, guard * .9, w), (b + d * .010, guard * .9, guard * .8, w)], "M#4b463e", n=28, hint=up)
+    N, prev = 16, None
+    for i in range(N + 1):
+        t = i / N
+        c = b + d * (.010 + length * t) - up * curve * (t * t) * length
+        wd = width * (1 - .22 * t) * (1 if t < .93 else max(.04, (1 - t) / .07))
+        q = [m.vert(c + up * wd, w), m.vert(c + side * thick * (1 - .4 * t) - up * wd * .35, w), m.vert(c - up * wd, w), m.vert(c - side * thick * (1 - .4 * t) - up * wd * .35, w)]
+        if prev:
+            for k in range(4):
+                m.face((prev[k], q[k], q[(k + 1) % 4], prev[(k + 1) % 4]), "M#eef3f8" if k in (0, 3) else steel)
+        prev = q
+    m.face(prev, steel)
+
+
 def flameblade():
     m = Mesh(); blade(m, GRIP, FWD, V(0, 0, -1), "staff", 1.30, .052, .085, .010, .36, .085)
     b = GRIP + FWD * .36 * .40
@@ -275,6 +298,44 @@ def hourglass():
         m.loft([(c + V(0, 0, u), r, r, W) for u, r in prof], [G if abs(prof[j][0]) > .88 or abs(prof[j][0]) < .1 else D for j in range(len(prof) - 1)], n=16)
         m.loft([(c + V(math.cos(t * 5 * PI + i) * .044, math.sin(t * 5 * PI + i) * .044, t * .88), .0075, .0075, W) for t in [k / 40 * 2 - 1 for k in range(41)]], G, n=6)
     m.loft([(V(0, 0, u), r, r, W) for u, r in ((-.030, .085), (-.022, .105), (.022, .105), (.030, .085))], G, n=32)
+    return m
+
+
+# ---------- the mirror that is an eye ----------
+def mirror():
+    """An eight-lobed bronze mirror. The glass (radius .80) is left free for the game to fill. It looks along +f."""
+    m = Mesh(); W = "head"; G, D, B = "M#cf9a44", "D#231016", "M#7a4a26"
+    R = lambda a, r: r * (.93 + .07 * abs(math.cos(a * 4)) ** .55)
+    def ring(r, f, tr, tf, col, n=10, seg=160, lobed=1.):
+        rows = []
+        for i in range(seg + 1):
+            a = math.tau * i / seg; k = lerp(r * .965, R(a, r), lobed); rows.append((V(math.sin(a) * k, f, math.cos(a) * k), tr, tf, W))
+        m.loft(rows, col, n=n, caps=(False, False), hint=V(0, 1, 0))
+    ring(.985, 0, .052, .085, D); ring(1.045, .012, .020, .030, G, n=8); ring(.905, .050, .016, .022, G, n=8, lobed=.6); ring(.835, .030, .022, .040, B, n=8, lobed=0.)
+    for i in range(8):  # a bead in every notch, a petal in every lobe
+        a = math.tau * (i + .5) / 8; k = R(a, 1.05); m.ball(V(math.sin(a) * k, .02, math.cos(a) * k), (.040, .040, .040), W, G, n=14, m=10)
+        a = math.tau * i / 8; c = V(math.sin(a), 0, math.cos(a)); s = V(math.cos(a), 0, -math.sin(a))
+        for q in (1, -1):
+            m.loft([(c * .985 + s * q * t * .19 + V(0, .080 - .030 * t, 0) + c * (.034 * math.sin(t * PI) - .01), .016 * (1 - t) ** .6 + .002, .014 * (1 - t) ** .6 + .002, W) for t in [j / 12 for j in range(13)]], G, n=7)
+        m.ball(c * .985 + V(0, .086, 0), (.026, .020, .026), W, "M#e8c069", n=12, m=8)
+    m.loft([(V(0, f, 0), r, r, W) for f, r in ((.022, .02), (.018, .80), (.0, .86), (-.055, .95), (-.085, .90), (-.095, .55), (-.099, .02))], [D, B, D, D, B, D], n=96)  # back plate
+    for r in (.34, .62):
+        m.loft([(V(math.sin(a) * r, -.098, math.cos(a) * r), .013, .013, W) for a in [math.tau * i / 72 for i in range(73)]], G, n=6, caps=(False, False))
+    m.ball(V(0, -.105, 0), (.13, .075, .13), W, G, n=24, m=12)
+    for i in range(12):
+        a = math.tau * i / 12; m.ball(V(math.sin(a) * .48, -.098, math.cos(a) * .48), (.045, .022, .045), W, B, n=12, m=6)
+    for q in (1, -1):  # a crescent on top, like two horns around a small sun
+        m.loft([(V(q * (.02 + .27 * math.sin(t * 1.9)), .0, 1.075 + .30 * (1 - math.cos(t * 1.9)) * .62 + .02 * t), .046 * (1 - t) ** .55 + .003, .030 * (1 - t) ** .55 + .002, W) for t in [j / 18 for j in range(19)]], G, n=10)
+    m.ball(V(0, .0, 1.235), (.058, .046, .058), W, "M#e8c069", n=18, m=12)
+    for q in (1, -1):  # knotted cords with tassels
+        a = q * 2.02; o = V(math.sin(a) * 1.07, 0, math.cos(a) * 1.07); m.ball(o, (.036,) * 3, W, G, n=12, m=8)
+        path = [o + V(q * (.050 * math.sin(t * 2.6) + .02 * t), .012 * math.sin(t * 9), -.52 * t) for t in [j / 16 for j in range(17)]]
+        m.loft([(p, .0135, .0135, W) for p in path], "C#a3182a", n=8); e = path[-1]
+        for k, r in ((.42, .034), (.50, .026)):
+            m.ball(o + V(q * (.050 * math.sin(k * 2.6) + .02 * k), 0, -.52 * k), (r, r * .8, r), W, "C#c22436", n=12, m=8)
+        m.ball(e, (.030, .030, .026), W, G, n=12, m=8)
+        for j in range(14):
+            b = math.tau * j / 14; w = V(math.cos(b), math.sin(b), 0); m.loft([(e + V(0, 0, -.012) + w * (.014 + .022 * t) + V(0, 0, -.24 * t), .0070 * (1 - .4 * t), .0070 * (1 - .4 * t), W) for t in (0, .3, .65, 1)], "C#8c1322" if j % 2 else "C#c22436", n=5)
     return m
 
 
@@ -448,7 +509,7 @@ if __name__ == "__main__":
             bpy.data.objects.remove(o, do_unlink=True)
         for sub, lite in (("", 0.), ("lite", .4)):
             if name == "relics":
-                b = [bake(hourglass(), "Hourglass", skinned=False, rays=14, reach=.5, lite=lite)]
+                b = [bake(hourglass(), "Hourglass", skinned=False, rays=14, reach=.5, lite=lite), bake(mirror(), "Mirror", skinned=False, rays=14, reach=.4, lite=lite)]
             elif name in ("wyrm", "hawk", "viper"):
                 b = {"wyrm": wyrm, "hawk": hawk, "viper": viper}[name](bool(lite))
             else:

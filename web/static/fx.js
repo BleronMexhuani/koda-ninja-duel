@@ -16,7 +16,7 @@ export const col = c => { if (c.isColor) return c; let k = colCache.get(c); if (
 // One instanced quad per particle. kind: 0 glow, 1 streak along velocity, 2 smoke, 3 leaf, 4 shard, 5 black flame, 6 feather, 7 flame.
 const PVERT = `
 attribute vec3 iPos; attribute vec3 iVel; attribute vec4 iCol; attribute vec3 iDat;
-varying vec2 vUv; varying vec4 vCol; varying float vKind, vSeed;
+varying vec2 vUv; varying vec4 vCol; varying float vKind, vSeed, vLow;
 void main(){
   vUv = uv; vCol = iCol; vKind = iDat.y; vSeed = iDat.z;
   vec4 mv = viewMatrix * vec4(iPos, 1.0);
@@ -32,9 +32,11 @@ void main(){
   }
   q *= smoothstep(.45, 1.3, -mv.z); // nothing smears across the lens
   mv.xy += q; gl_Position = projectionMatrix * mv;
+  bool soft = iDat.y < .5 || iDat.y > 1.5 && iDat.y < 2.5 || iDat.y > 4.5; // glow, smoke and flames thin out where they touch the ground instead of being cut by it
+  vec3 w = (inverse(viewMatrix) * mv).xyz; vLow = soft ? smoothstep(.0, .10 + iDat.x * .22, w.y) : 1.;
 }`;
 const PFRAG = `
-varying vec2 vUv; varying vec4 vCol; varying float vKind, vSeed;
+varying vec2 vUv; varying vec4 vCol; varying float vKind, vSeed, vLow;
 float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
 float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
 void main(){
@@ -58,6 +60,7 @@ void main(){
   c *= .5; // adds up where particles overlap, so each one stays modest
   #endif
   gl_FragColor = vec4(c, a);
+  gl_FragColor.a *= vLow;
 }`;
 
 class Cloud {
@@ -175,10 +178,14 @@ export class Effects {
   wingMaterial() {
     return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uT: { value: 0 } },
       vertexShader: "varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-      fragmentShader: NOISE + `varying vec2 vU; uniform float uT; void main(){ float x = vU.x, n = sn(vec3(x * 4. - uT * 1.5, vU.y * 5. + uT * 4., uT)); 
-        float top = .42 + .50 * sin(pow(x, .7) * 2.35) + n * .015; float f = x * 8.5 + (top - vU.y) * 1.6, feather = .5 + .5 * cos((fract(f) - .5) * 3.1416 * 1.9); float len = (.20 + .62 * sin(pow(x, .8) * 2.9)) * mix(.55, 1., feather);
-        float d = (top - vU.y) / max(len, .02); float a = smoothstep(0., .035, d) * smoothstep(1.02, .62, d + n * .14) * smoothstep(1., .93, x); 
-        vec3 c = mix(vec3(1.25, .74, .20), vec3(1.05, .24, .02), smoothstep(.0, .55, d + n * .12)); c = mix(c, vec3(.75, .06, .01), smoothstep(.5, 1., d)); c *= .72 + .28 * feather + .45 * smoothstep(.12, 0., d); gl_FragColor = vec4(c * .62, a * .92); }` });
+      fragmentShader: NOISE + `varying vec2 vU; uniform float uT;
+        float rim(float x){ return .42 + .48 * sin(pow(max(x, 0.), .7) * 2.35); }
+        void main(){ vec2 p = vU; float n = sn(vec3(p.x * 4. - uT * 1.5, p.y * 5. + uT * 4., uT)), n2 = sn(vec3(p * 13., uT * 2.4)); p += vec2(.006, .010) * n; vec3 c = vec3(0.); float a = 0.;
+          for (int i = 0; i < 11; i++) { float t = float(i) / 10., g = mix(-1.72, -.30, pow(t, 1.45)) + .035 * sin(uT * 5. + t * 6.), L = .34 + .40 * sin(pow(t, .85) * 2.75) - .06 * t; vec2 r = vec2(.05 + .59 * t, rim(.05 + .59 * t) - .015), e = vec2(cos(g), sin(g)), q = p - r; float u = dot(q, e) / L, v = dot(q, vec2(-e.y, e.x)); if (u < 0. || u > 1.) continue;
+            float w = .058 * pow(u + .04, .35) * pow(1. - u, .55) * (1. + .22 * n2 * u), k = 1. - abs(v) / max(w, .0005); if (k <= 0.) continue; float al = smoothstep(0., .30, k) * smoothstep(1., .80, u + .10 * n), shaft = smoothstep(.10, .0, abs(v) / .058) * (1. - u);
+            vec3 f = mix(vec3(1.25, .62, .12), vec3(1.05, .22, .02), smoothstep(0., .38, u + n * .10)); f = mix(f, vec3(.72, .05, .01), smoothstep(.45, 1., u)) * (.62 + .38 * k) + vec3(.42, .20, .04) * shaft; c = mix(c, f, al); a = max(a, al); }
+          float d = rim(p.x) - p.y, th = .050 * (1. - .75 * p.x / .70), bone = smoothstep(-.012, .010, d) * smoothstep(th, th * .35, d) * smoothstep(.70, .60, p.x) * smoothstep(0., .03, p.x); c = mix(c, vec3(1.25, .60, .12) * (.80 + .30 * n2), bone); a = max(a, bone);
+          gl_FragColor = vec4(c * .66, a * .94); }` });
   }
   // Twisting streaks for one shell of a whirlwind
   windMaterial(speed = 1, alpha = .8) {
@@ -280,14 +287,19 @@ export class Effects {
   /* A flock of n crows. fly(i, t, p, v) moves bird i: change p (position) and v (heading); return false to fold it away. */
   crows(n, d, fly, { size = .34, c = "#0c0a12" } = {}) {
     if (this.low) n = Math.ceil(n * .6);
-    const g = new THREE.BufferGeometry(), B = [[0, 0, .62], [.085, .02, .1], [0, .07, .12], [-.085, .02, .1], [0, 0, -.55], [.16, 0, -.78], [-.16, 0, -.78], [.10, .03, .26], [.55, .05, .30], [.62, .04, -.12], [.12, .02, -.20], [1.15, .02, .04], [.95, .02, -.30], [1.0, .02, -.14]];
-    const F = [0, 1, 2, 0, 2, 3, 2, 1, 4, 3, 2, 4, 4, 5, 6, 7, 9, 8, 7, 10, 9, 8, 13, 11, 8, 9, 13, 13, 9, 12], P = B.flat(), ix = [...F]; // body, tail, right wing; the left wing mirrors it
-    const at = B.length; for (let i = 7; i < 14; i++) P.push(-B[i][0], B[i][1], B[i][2]); for (let i = 15; i < F.length; i += 3) ix.push(...[F[i], F[i + 2], F[i + 1]].map(k => k - 7 + at));
+    const g = new THREE.BufferGeometry(), P = [], ix = [], put = (x, y, z) => P.push(x, y, z) / 3 - 1; // a bird of about two metres across, scaled down by its size
+    { const R = [[-.42, 0, .018, .014], [-.24, .010, .075, .060], [0, .020, .105, .088], [.18, .032, .085, .078], [.30, .055, .056, .056], [.40, .060, .056, .052], [.47, .054, .028, .026], [.64, .030, .003, .003]], K = 8; // body, head and beak
+      R.forEach(([z, y, a, b], j) => { for (let k = 0; k < K; k++) { const q = k / K * TAU; put(Math.cos(q) * a, y + Math.sin(q) * b, z); if (j) { const o = j * K, m = (k + 1) % K; ix.push(o + k - K, o + m - K, o + m, o + k - K, o + m, o + k); } } });
+      const vane = (ax, az, bx, bz, w, y = .045) => { const L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L * w, nz = (bx - ax) / L * w, mx = ax + (bx - ax) * .62, mz = az + (bz - az) * .62, i = put(ax - nx * .7, y, az - nz * .7); put(ax + nx * .7, y, az + nz * .7); put(mx + nx, y - .006, mz + nz); put(bx, y - .014, bz); put(mx - nx, y - .006, mz - nz); ix.push(i, i + 1, i + 2, i, i + 2, i + 4, i + 4, i + 2, i + 3); };
+      for (let k = -2; k < 3; k++) vane(k * .012, -.34, k * .075, -.80 + Math.abs(k) * .030, .038, .004 + .004 * (k & 1)); // tail
+      for (const s of [1, -1]) { const A = [[.07, .24], [.44, .33], [.70, .22], [.62, .04], [.32, .0], [.08, -.05]].map(([x, z]) => put(s * x, .050, z)); for (let k = 1; k < 5; k++) ix.push(A[0], A[k], A[k + 1]);
+        for (let k = 0; k < 7; k++) { const t = k / 6; vane(s * (.12 + .50 * t), .02 + .06 * t, s * (.15 + .60 * t), -.34 - .03 * Math.sin(t * 3), .052, .044 + .003 * (k & 1)); }
+        for (let k = 0; k < 6; k++) { const q = -1.25 + k * .29; vane(s * .67, .13 + .012 * k, s * (.67 + Math.cos(q) * (.46 + .03 * k)), .13 + Math.sin(q) * (.46 + .03 * k), .034, .046 + .003 * k); } } }
     g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setIndex(ix);
     const beat = new Float32Array(n).map(() => rnd(0, TAU)); g.setAttribute("aBeat", new THREE.InstancedBufferAttribute(beat, 1));
     const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, uniforms: { uT: { value: 0 }, uC: { value: col(c).clone() }, uA: { value: 1 } },
       vertexShader: "attribute float aBeat; uniform float uT; varying vec3 vP; varying float vF; void main(){ vec3 p = position; float x = abs(p.x), f = sin(uT * 15. + aBeat), w = max(0., x - .10); p.y += w * (f * .95 + .15) - max(0., x - .55) * f * .55; p.x *= 1. - .22 * abs(f) * step(.11, x); vP = p; vF = f; vec4 mv = viewMatrix * modelMatrix * instanceMatrix * vec4(p, 1.); if (-(viewMatrix * modelMatrix * instanceMatrix[3]).z < 2.1) mv.xyz = vec3(0., 0., 9.); gl_Position = projectionMatrix * mv; }",
-      fragmentShader: "uniform vec3 uC; uniform float uA; varying vec3 vP; varying float vF; void main(){ vec3 n = normalize(cross(dFdx(vP), dFdy(vP))); float l = pow(abs(n.y), 2.), x = abs(vP.x), quill = smoothstep(.55, 1., abs(fract(vP.z * 9. + x * 2.) - .5) * 2.) * step(.14, x); vec3 c = uC + vec3(.030, .036, .062) * l * (1. - .18 * quill) + vec3(.09, .008, .012) * smoothstep(.55, 1.15, x); if (vP.z > .16 && vP.z < .30 && x < .075 && x > .035) c = vec3(1.6, .10, .06); gl_FragColor = vec4(c, uA); }" });
+      fragmentShader: "uniform vec3 uC; uniform float uA; varying vec3 vP; varying float vF; void main(){ vec3 n = normalize(cross(dFdx(vP), dFdy(vP))); float l = pow(abs(n.y), 2.), x = abs(vP.x), quill = smoothstep(.55, 1., abs(fract(vP.z * 9. + x * 2.) - .5) * 2.) * step(.14, x); vec3 c = uC + vec3(.030, .036, .062) * l * (1. - .18 * quill) + vec3(.09, .008, .012) * smoothstep(.55, 1.15, x); if (vP.z > .375 && vP.z < .425 && vP.y > .058 && vP.y < .088 && x > .034 && x < .09) c = vec3(1.7, .12, .06); gl_FragColor = vec4(c, uA); }" });
     const m = new THREE.InstancedMesh(g, mat, n), L = Array.from({ length: n }, () => ({ p: v3(), v: v3(0, 0, 1), s: size * rnd(.8, 1.25), on: true })), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = v3(0, 1, 0), S = v3(), O = v3(), z0 = v3(0, 0, 1), x = v3(), y = v3(); m.frustumCulled = false; m.renderOrder = 9;
     return this.mesh(m, d, (it, dt, u) => {
       mat.uniforms.uT.value = this.G.time; mat.uniforms.uA.value = Math.min(1, (1 - u) * 6);

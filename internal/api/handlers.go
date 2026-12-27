@@ -337,7 +337,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"player": p, "techniques": techs, "missions": missions, "activeBattle": active, "inRoom": s.arena.has(p.ID), "solo": s.cfg.Solo,
-		"wardrobe": wardrobe, "goals": goals, "daily": daily,
+		"wardrobe": wardrobe, "legends": game.Legends, "goals": goals, "daily": daily,
 		"gift":  map[string]any{"taken": rec.Gift, "day": day, "ryo": giftRyo, "tokens": giftTokens},
 		"tower": map[string]any{"next": at.mission(game.TowerFloor(rec.Floor + 1)), "hp": rec.TowerHP, "best": rec.Paid},
 		"hunts": map[string]any{"list": hunts, "left": game.HuntsPerDay - rec.Hunts},

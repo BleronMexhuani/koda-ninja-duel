@@ -1,10 +1,11 @@
 """Turns the people from people.py into face parts: mesh with skin zones, expressions, and one texture atlas each.
 Plain Python with numpy and Pillow: python art/faces.py <out dir> [face ...]"""
+import math
 import os
 import sys
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pack import write
@@ -89,12 +90,33 @@ def atlas(name, r, data):
         c = c * (1 - iris[..., None]) + g[..., None] * iris[..., None]
         y, x = at[1], at[0]
         A[y:y + 250, x:x + 250, :3] = c * .5; A[y:y + 250, x:x + 250, 3] = 1 - .5 * iris
-    b = rgba(str(r["brow"]), None, (410, 234)); A[1812:2046, 600:1010] = np.dstack([np.full((234, 410, 3), .5), np.clip(b[..., 3] * 1.7, 0, 1)])
+    A[1812:2046, 600:1010] = np.dstack([np.full((234, 410, 3), .5), brows(name)])
     ld = os.path.join(data, "eyelashes", "eyelashes02" if SEX[name] == "f" else "eyelashes01"); l = rgba(os.path.join(ld, next(f for f in os.listdir(ld) if f.endswith(".png"))), None, (250, 250))
     A[520:770, 764:1014] = np.dstack([np.full((250, 250, 3), .5), l[..., 3]])
     t = rgba(os.path.join(data, "teeth", "teeth_base", "teeth.png"), None, (250, 250)); A[780:1030, 764:1014, :3] = lin(t[..., :3]) * .5
     out = np.dstack([enc(A[..., :3]), A[..., 3]])
     return Image.fromarray((out * 255 + .5).astype(np.uint8), "RGBA")
+
+
+# Eyebrows, hair by hair: thickness, how high the arch goes, how far the inner end sits up, how long the tail is
+BROW = {"calm": (1.0, .30, .02, .88), "young": (.95, .34, .03, .84), "worn": (1.25, .22, .0, .90), "stern": (1.2, .28, .0, .90), "sharp": (.82, .42, .02, .93), "gentle": (.74, .40, .05, .88), "bold": (.86, .44, .03, .92), "refined": (.86, .36, .02, .95), "fierce": (1.25, .34, .0, .92),
+        "elder": (1.35, .24, .04, .94), "steady": (1.2, .26, .02, .88), "fair": (.78, .40, .04, .90), "soft": (.72, .34, .06, .86), "wise": (.78, .36, .04, .92), "fiery": (.92, .46, .02, .94)}
+
+
+def brows(name):
+    w0, arch, lift, end = BROW[name]; S = 4; im = Image.new("L", (410 * S, 234 * S), 0); d = ImageDraw.Draw(im); rnd = np.random.default_rng(sum(map(ord, name)))
+    for row, flip in ((0, False), (1, True)):
+        y0 = (98 if row == 0 else 163) * S; mid = lambda t: -arch * 62 * S * (math.sin(math.pi * min(1, t * .80 + .02)) ** 1.3) + 26 * S * t ** 3 - lift * 60 * S * (1 - t) + 6 * S
+        wid = lambda t: 15.5 * S * w0 * (min(1, .55 + t * 3.2) * (1 - max(0, (t - .30) / .70) ** 1.25) + .07)
+        for i in range(1050):
+            t = rnd.random() ** .92; v = rnd.uniform(-1, 1); x = (24 + 362 * end * t) * S; y = y0 + mid(t) + v * wid(t); a = (-1.15 + 1.25 * min(1, t * 2.6)) if v > -.2 else (-.75 + .95 * min(1, t * 2.4)); a += .30 * t + rnd.normal(0, .10) - .10 * v; L = S * rnd.uniform(16, 30) * (1 - .35 * t); q = []
+            for j in range(7):
+                f = j / 6; q.append((x + math.cos(a) * L * f, y + math.sin(a) * L * f)); a += .055
+            q = [((410 * S - px) if flip else px, py) for px, py in q]
+            for j in range(6):
+                d.line([q[j], q[j + 1]], fill=int(rnd.uniform(150, 255)), width=max(1, round(S * 1.5 * (1 - j / 7))))
+    a = np.asarray(im.resize((410, 234), Image.LANCZOS), float) / 255; soft = np.asarray(im.resize((410, 234), Image.LANCZOS).filter(ImageFilter.GaussianBlur(3)), float) / 255
+    return np.clip(np.maximum(a, soft * 1.15), 0, 1)
 
 
 def place(uv, size, src, dst):
