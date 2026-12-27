@@ -417,6 +417,18 @@ function banner(text, foe) { bannerEl.textContent = text; bannerEl.className = "
 const COMBO = { Shatter: "#bfefff", Conduct: "#9fc4ff", Blast: "#b8e04a", Wildfire: "#ff9a3c", Steam: "#dfe9f2" };
 const label = id => hooks.condition(id);
 function afflict(f, list = []) { for (const e of list) { f.status[e.id] = Math.max(f.status[e.id] || 0, e.turns); const c = label(e.id); floater(f, c.name, "note " + (c.good ? "good" : "bad")); hooks.log(`${f.name}: ${c.name}.`, "w"); if (e.id === "freeze") { sfx("ice"); fx.burst(f.chest(), "ice", .9); } } if (list.length && !f.busy && !f.once) f.idle(); }
+// How a body answers to what hit it: lightning shakes it, stone lifts it, wind carries it off,
+// fire leaves it smoking, water runs down, and an illusion holds the head and not the feet.
+const PUSH = { wind: [1.55, 0], earth: [1.05, .16], storm: [.55, 0], water: [1.25, 0], fire: [1, 0], illusion: [0, 0] };
+function react(d, el, amount) {
+  if ((d.reacted || -9) > G.time - .45) return; d.reacted = G.time; const n = fx.low ? .5 : 1, limb = () => d.bone(pick(["head", "chest", "handL", "handR", "shinL", "shinR", "hips"]), v3(0, 0, 0)), long = clamp(.4 + amount * .02, .5, 1.1);
+  if (el === "storm") { d.jolt = Math.max(d.jolt || 0, .22 + amount * .008); let next = 0; fx.item({ dur: long, step: it => { if (it.t < next) return; next = it.t + .07 / n; const p = limb(); fx.bolt(p, limb(), { c: "#bcd4ff", w: .018, d: .12, amp: .12, branches: 0, seg: 4 }); } }); }
+  else if (el === "fire") fx.item({ dur: long, step: () => { if (Math.random() > .5 * n) return; const p = limb(); fx.emit({ kind: 2, x: p.x, y: p.y, z: p.z + .06, vx: rnd(-.1, .1), vy: rnd(.5, 1.1), life: 1.1, size: .10, size1: .5, alpha: .3, gain: 1, c: "#2a2320" }); fx.emit({ x: p.x, y: p.y, z: p.z + .1, vx: rnd(-.3, .3), vy: rnd(.4, 1.2), life: .6, size: .05, c: "#ff9a4a", gain: 2 }); } });
+  else if (el === "water") fx.item({ dur: long, step: () => { if (Math.random() > .7 * n) return; const p = limb(); fx.emit({ x: p.x, y: p.y, z: p.z + .1, vx: rnd(-.4, .4), vy: rnd(-.2, .4), grav: 8, floor: true, life: .7, size: .06, c: "#a8e2fb", gain: 1.3 }); } });
+  else if (el === "wind") fx.item({ dur: .5, step: () => { if (Math.random() > .5 * n) return; const p = limb(); fx.emit({ kind: 3, x: p.x, y: p.y, z: p.z + .1, vx: -d.dir * rnd(1.5, 4), vy: rnd(0, 1), life: .8, size: .08, spin: 9, c: pick(["#cfeedd", "#8fbf6a"]), gain: 1 }); } });
+  else if (el === "earth") fx.spray(ground(d).setY(.08), Math.round(14 * n), { kind: 4, solid: true, c: ["#7d6a52", "#a59078"], s0: 1, s1: 4, up: 2, size: .10, life: .9, grav: 13, floor: true, spin: 9, gain: 1 });
+  else if (el === "illusion") { d.jolt = Math.max(d.jolt || 0, .16); fx.item({ dur: long, step: () => { if (Math.random() > .45 * n) return; const p = d.bone("head", v3(0, 0, 0)), q = rnd(0, TAU); fx.emit({ kind: 2, x: p.x + Math.cos(q) * .22, y: p.y + rnd(-.1, .2), z: p.z + Math.sin(q) * .22, vx: -Math.sin(q) * .4, vy: .15, vz: Math.cos(q) * .4, life: .8, size: .10, size1: .32, alpha: .5, gain: 1, c: pick(["#1a0a22", "#5a2a7c"]) }); } }); }
+}
 function applyHit(m, h, opt = {}) {
   if (!h || h.done) return; h.done = true;
   const a = m.a, d = bySide(h.target); if (!d) return;
@@ -448,9 +460,10 @@ function applyHit(m, h, opt = {}) {
   if (h.amount > 0) { if (h.guarded) { sfx("block"); if (d.wardHit) { const way = v3(a.pos.x - d.pos.x, 0, a.pos.z - d.pos.z).normalize(), p = v3(d.pos.x, d.pos.y + 1.05 * d.scale, d.pos.z).addScaledVector(way, 1.05 * d.scale); d.wardHit.value = 1.6; d.wardK.value = 1; d.wardAt.value.copy(way).setY(.12).normalize().applyAxisAngle(v3(0, 1, 0), -d.yaw); fx.flare(p, d.look.glow, 1.3, .22); fx.spray(p, 16, { kind: 1, c: [d.look.glow, "#ffffff"], s0: 2, s1: 7, size: .08, life: .4, grav: 5, gain: 2 }); for (const n of ["footL", "footR"]) { const f = d.bone(n); fx.puff(v3(f.x, .06, f.z), 3, ["#a59c92"], .4); } } } else sfx("hit", clamp(h.amount / 22, .45, 1.3)); }
   const kind = h.broke ? "stagger" : opt.kind || (h.amount > 17 ? "stagger" : pick(["hurt", "hurt2"]));
   if (h.broke) { d.status.charging = 0; G.dimT = 0; floater(d, "Storm broken", "note"); hooks.log(`${a.name} breaks the storm.`, "w"); fx.ring(d.chest(), "#a9cbff", 2.6); }
-  if (h.amount > 0) d.hit(kind, opt.flash || "#ffffff");
-  if (h.amount >= 12 && !opt.soft && !h.guarded && !d.status.freeze && d.hp > 0 && (!d.tween || d.tween.end <= G.time) && d.pos.distanceTo(d.home) < .1) { // slides back over the stone, then steps up again
-    const dir = v3(d.home.x - a.pos.x, 0, d.home.z - a.pos.z).normalize(), mine = d.move(d.home.clone().addScaledVector(dir, clamp(h.amount * .016, .2, .6)), .16, easeOut), t = d.tween; fx.item({ dur: .2, step: () => { for (const n of ["footL", "footR"]) { const p = d.bone(n); fx.emit({ kind: 2, x: p.x, y: .06, z: p.z, vx: dir.x * rnd(.3, 1.4), vy: rnd(.2, .7), vz: rnd(-.3, .3), life: rnd(.5, .9), size: .16, size1: .6, alpha: .42, gain: 1, c: "#a59c92" }); } } });
+  const el = m.ev?.move ? hooks.element?.(m.ev.move, m.ev.awake) || "" : "", [far, up] = PUSH[el] || [1, 0];
+  if (h.amount > 0) d.hit(kind, opt.flash || "#ffffff"); if (h.amount >= 5 && !h.guarded && !d.status.freeze && d.hp > 0) react(d, el, h.amount);
+  if (h.amount >= 12 && far > 0 && !opt.soft && !h.guarded && !d.status.freeze && d.hp > 0 && (!d.tween || d.tween.end <= G.time) && d.pos.distanceTo(d.home) < .1) { // slides back over the stone, then steps up again
+    const dir = v3(d.home.x - a.pos.x, 0, d.home.z - a.pos.z).normalize(), mine = d.move(d.home.clone().addScaledVector(dir, clamp(h.amount * .016 * far, .15, .85)), up ? .26 : .16 + .06 * Math.max(0, far - 1), easeOut, up), t = d.tween; fx.item({ dur: .2, step: () => { for (const n of ["footL", "footR"]) { const p = d.bone(n); fx.emit({ kind: 2, x: p.x, y: .06, z: p.z, vx: dir.x * rnd(.3, 1.4), vy: rnd(.2, .7), vz: rnd(-.3, .3), life: rnd(.5, .9), size: .16, size1: .6, alpha: .42, gain: 1, c: "#a59c92" }); } } });
     mine.then(() => wait(.34)).then(() => { if (d.tween === t && d.hp > 0) return d.stepTo(d.home); }).catch(() => {});
   }
   if (h.effects) afflict(d, h.effects);
@@ -652,7 +665,7 @@ function reset() {
 function setup(list, { team = "p", theme: th = "dusk" } = {}) {
   reset(); mode = "fight"; myTeam = team; const land = Promise.race([World.setTheme(th), new Promise(r => setTimeout(r, 5000))]); // the right mountains before the curtain opens
   const teams = { l: list.filter(f => (f.team || f.side) === team), r: list.filter(f => (f.team || f.side) !== team) };
-  for (const [k, dir] of [["l", 1], ["r", -1]]) teams[k].forEach((d, i, all) => { const pos = all.length > 1 ? (i ? v3(-dir * 3.85, 0, -1.30) : v3(-dir * 2.8, 0, 1.0)) : v3(-dir * 2.8, 0, 0); pos.x *= spread(); fighters.push(new Fighter(d, pos, dir)); });
+  for (const [k, dir] of [["l", 1], ["r", -1]]) teams[k].forEach((d, i, all) => { const pos = all.length > 1 ? (i ? v3(-dir * 3.85, 0, -1.30) : v3(-dir * 2.8, 0, 1.0)) : v3(-dir * 2.8, 0, 0); pos.x *= spread() < 1 && all.length > 1 ? (i ? .70 : .57) : spread(); fighters.push(new Fighter(d, pos, dir)); });
   for (const f of fighters) { f.faceHome(); f.yaw = f.yawT; }
   wide(); cam.pos.copy(cam.posT).add(v3(0, 1.6, 3)); cam.look.copy(cam.lookT); hooks.hud(); const ep = G.epoch; return Promise.all([land, ...fighters.map(f => f.ready)]).then(() => (warming = ep === G.epoch ? warm().catch(e => console.warn(e)) : Promise.resolve()));
 }

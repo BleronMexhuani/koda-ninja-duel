@@ -13,7 +13,7 @@ const inBattle = () => document.body.dataset.view === "battle";
 export function log(text, kind = "n") { const L = $("log"); L.append(el("div", kind, text)); while (L.childNodes.length > 300) L.firstChild.remove(); L.scrollTop = L.scrollHeight; }
 function say(text, kind = "") { $("prompt").className = "prompt " + kind; $("prompt").textContent = text; }
 Engine.setHooks({ hud: updateHud, log, moveName: (id, awake) => tech(id, "", awake).name, condition: cond, acting: (f, move, awake) => { if (inBattle()) say(`${f.name || "You"}: ${tech(move, "", awake).name}`); }, target: s => setTarget(s),
-  petLine: (id, name, big) => `${name}'s ${petOf(id).name} uses ${doing(id, big)}.`, petting: (f, id, big) => { if (inBattle()) say(`${petOf(id).name}: ${doing(id, big)}`); }, petMove: doing, note: text => { if (inBattle()) say(text, "warn"); } });
+  petLine: (id, name, big) => `${name}'s ${petOf(id).name} uses ${doing(id, big)}.`, petting: (f, id, big) => { if (inBattle()) say(`${petOf(id).name}: ${doing(id, big)}`); }, petMove: doing, element: (id, awake) => tech(id, "", awake).element, note: text => { if (inBattle()) say(text, "warn"); } });
 
 /* ---------- names, health and conditions ---------- */
 function buildHud() {

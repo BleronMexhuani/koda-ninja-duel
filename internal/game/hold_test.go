@@ -93,3 +93,97 @@ func TestSteadyStumbles(t *testing.T) {
 		t.Fatal("and keeps its turn")
 	}
 }
+
+// The same rules for the player: an opponent's hold costs the player a turn.
+func TestHoldsReachThePlayer(t *testing.T) {
+	held := 0
+	for seed := range uint64(200) {
+		b := ring(t, seed, "strike")
+		p, e := &b.S.P, &b.S.E
+		p.HP, p.MaxHP, e.HP, e.MaxHP, e.Energy = 900, 900, 900, 900, 100
+		e.Moves, e.Gauge = slots(1, "glaciertomb"), 999
+		b.Events = nil
+		if err := b.PlayerMove("strike"); err != nil {
+			t.Fatal(err)
+		}
+		hit := false
+		for _, ev := range b.Events {
+			if ev.Kind == "move" && ev.Actor == "e" && ev.Move == "glaciertomb" {
+				for _, h := range ev.Hits {
+					for _, x := range h.Effects {
+						hit = hit || x.ID == "freeze"
+					}
+				}
+			}
+			if hit && ev.Kind == "skip" && ev.Actor == "p" {
+				held++
+				hit = false
+			}
+		}
+		if hit {
+			t.Fatal("the player was frozen and got to act")
+		}
+	}
+	t.Logf("the player was held and lost a turn in %d of 200 fights", held)
+	if held < 50 {
+		t.Error("the opponent hardly ever held the player")
+	}
+}
+
+// And in live duels, one on one and two on two.
+func TestHoldsInDuels(t *testing.T) {
+	for _, mode := range []string{"1v1", "2v2"} {
+		n := 0
+		for seed := range uint64(200) {
+			d, _, err := NewDuel(mode, testEntries(len(DuelSides(mode)), "strike", "glaciertomb", "inkseal", "phoenix"), rnd(seed))
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := d.Fighter(d.Active)
+			foe := d.team(otherTeam(a.Team), true)[0]
+			a.Energy, foe.HP, foe.MaxHP = 100, 900, 900
+			ev, err := d.Move(a.Side, "glaciertomb", foe.Side)
+			if err != nil {
+				t.Fatal(err)
+			}
+			frozen, lost := false, false
+			look := func(ev []Event) {
+				for _, x := range ev {
+					if x.Kind == "move" && x.Move == "glaciertomb" {
+						for _, h := range x.Hits {
+							for _, q := range h.Effects {
+								frozen = frozen || q.ID == "freeze"
+							}
+						}
+					}
+					lost = lost || x.Actor == foe.Side && (x.Kind == "skip" || x.Washed == "freeze") // some builds shake it off, and the game says so
+				}
+			}
+			look(ev)
+			for i := 0; frozen && !lost && i < 8 && d.Phase == "play"; i++ {
+				if d.Active == foe.Side {
+					t.Fatalf("%s: frozen, and asked for a move", mode)
+				}
+				if ev, err = d.Move(d.Active, Wait, ""); err != nil {
+					t.Fatal(err)
+				}
+				look(ev)
+			}
+			if frozen {
+				n++
+				if !lost {
+					t.Fatalf("%s: frozen, and never lost the turn", mode)
+				}
+			}
+			foe.Energy, foe.Cooldowns = 100, map[string]int{}
+			foe.Status["seal"] = 1
+			if CanUse(foe, "phoenix") {
+				t.Fatal("sealed, and may use a big technique")
+			}
+		}
+		t.Logf("%s: %d frozen, all of them lost the turn", mode, n)
+		if n < 100 {
+			t.Errorf("%s: only %d were frozen", mode, n)
+		}
+	}
+}

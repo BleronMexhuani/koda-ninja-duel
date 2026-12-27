@@ -6,6 +6,16 @@ import { startMission, resumeMission, enterRoom, leaveLobby, openStream } from "
 const Engine = window.KodaEngine, HERO = { face: "calm", hair: "spiky", outfit: "crow", back: "scarf", weapon: "katana", skin: "sand", hairC: "#15131a", eyes: "#c0161a", a: "#1a1b22", b: "#8f1f2c", t: "#b9a26a" };
 wire({ mission: startMission, resume: resumeMission, room: enterRoom, leave: leaveLobby });
 Engine.mount($("stage")); Engine.start();
+// Phones take the graphics away when memory runs short, and the arena would stay white. The page opens again
+// by itself and goes on where it was, a fight included; with fewer details when it keeps happening.
+const shelf = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* storage blocked */ } } };
+let gone = false; $("stage").addEventListener("webglcontextlost", () => {
+  if (gone) return; gone = true; const before = JSON.parse(shelf.get("koda-lost") || "[]").filter(t => Date.now() - t < 300000);
+  if (before.length > 3) { toast("The graphics stopped. Close other tabs and reload the page.", true); return; }
+  shelf.set("koda-lost", JSON.stringify([...before, Date.now()])); if (before.length) store.set("koda-gfx", Math.max(0, Engine.quality - 1));
+  if (S.fight && !S.fight.over && S.fight.kind === "mission") shelf.set("koda-resume", 1); toast("One moment, the picture is coming back.");
+  const again = () => { if (document.hidden) document.addEventListener("visibilitychange", again, { once: true }); else setTimeout(() => location.reload(), 700); }; again();
+}, true);
 
 /* ---------- signing in ---------- */
 // The PC app opens the page with ?app, and with ?solo when the whole game runs on this computer: nobody logs in there.
@@ -45,6 +55,7 @@ document.addEventListener("pointerdown", e => { const m = document.querySelector
 /* ---------- start ---------- */
 async function begin(newcomer) {
   const code = invited(); await loadMe(); if (S.me.player.guest && S.door?.guests === false) { await enterHub("fight"); $("keepLater").hidden = true; $("keepError").textContent = "Guests can't play here any more. Choose a name and a password, and your fighter stays yours."; $("keepDialog").showModal(); return; } if (code) history.replaceState(null, "", "#fight"); await enterHub(location.hash.slice(1) || "village"); Engine.preload(); if (S.me.inRoom) { openStream(); return; }
+  if (shelf.get("koda-resume")) { shelf.set("koda-resume", ""); if (S.me.activeBattle) { await resumeMission(); return; } }
   if (code) await enterRoom({ code }); else if (newcomer) { const m = S.me.missions.find(x => x.id === "lesson" && !x.clears); if (m) await startMission(m); }
 }
 addEventListener("hashchange", () => { const code = invited(); if (!code || !S.me || S.fight || S.room) return; history.replaceState(null, "", "#fight"); enterRoom({ code }); });
