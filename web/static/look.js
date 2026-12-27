@@ -323,6 +323,10 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         #if defined(SOLID)
         if (vSlot != ${SLOT.G}) { float L = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); outgoingLight *= L > .9 ? (.9 + .35 * (1. - exp((.9 - L) * 1.4))) / L : 1.; } // painted posts shine, they are not lamps
         #endif
+        #ifdef SKINMAP
+        if (!(dot(abs(outgoingLight), vec3(1.)) < 9.)) outgoingLight = diffuseColor.rgb * .35; // where skin is folded flat, light has no direction
+        outgoingLight = clamp(outgoingLight, 0., mix(2., .9, inLips));
+        #endif
         if (uGone > 0.) outgoingLight = mix(outgoingLight, uGoneC, step(hh, 0.));
         #include <opaque_fragment>
         #if defined(TOON) && !defined(STRANDS) && !defined(SKINMAP)
