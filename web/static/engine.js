@@ -806,7 +806,7 @@ window.KodaEngine = {
   setHooks(h) { hooks = { ...hooks, ...h }; },
   setSelectable(s) { selectable = s; if (!s) { hovered = null; canvas.style.cursor = ""; } },
   setTarget(s) { target = s; },
-  setInset(i) { Object.assign(inset, { top: 0, bottom: 0, left: 0, right: 0, firm: false }, i); if (mode !== "none" && !G.active?.busy) wide(); },
+  setInset(i) { Object.assign(inset, { top: 0, bottom: 0, left: 0, right: 0, firm: false, hold: false }, i); if (!inset.hold && mode !== "none" && !G.active?.busy) wide(); },
   get quality() { return quality; }, setQuality(q) { quality = clamp(q, 0, 4); sharp = clock.roof = 1; clock.wait = 40; applyQuality(); },
   banner, preload: (ids = []) => Promise.all([World.skyOf("crimson"), ...[["warlord", "warlord"], ["ashcolossus", "colossus"], ["dawnguardian", "dawn"], ["golem", "golem"]].filter(([id]) => ids.includes(id)).map(([, k]) => loadLook(SPIRITS[k].look)), ...(ids.includes("hourglass") || ids.includes("mirroreye") ? [part("relics")] : []), ...[["tidewyrm", "wyrm"], ["thunderhawk", "hawk"], ["viperkiss", "viper"], ["umbrella", "paper"], ["skydrums", "sky"], ["lastbell", "temple"], ["dawnbow", "dawnbow"], ["koiascent", "carp"], ["bamboosea", "grove"], ["magmajaws", "maw"]].filter(([id]) => ids.includes(id)).map(([, f]) => part(f)), ...[...new Set(ids.flatMap(id => NEEDS[id] || []))].map(f => part("a_" + f))]).catch(() => {}),
   flushed: () => chain,
