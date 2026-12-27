@@ -38,6 +38,7 @@ type Technique struct {
 	Might     float64  `json:"might,omitempty"`    // share of damage and healing a form adds
 	Adapt     bool     `json:"adapt,omitempty"`    // takes the nature that beats what the target did last
 	Pass      bool     `json:"pass,omitempty"`     // hands every condition of the caster to the target
+	Delay     int      `json:"delay,omitempty"`    // turns of rest added to everything the target knows
 	Steal     bool     `json:"steal,omitempty"`    // takes the target's good conditions for the caster
 	Effects   []Effect `json:"effects,omitempty"`
 
@@ -46,7 +47,7 @@ type Technique struct {
 	Starter    bool   `json:"starter"`
 	Price      int    `json:"price"`
 	Tokens     int    `json:"tokens,omitempty"`
-	Gems       int    `json:"gems,omitempty"` // a Circle technique: gems for everybody, Price for members
+	Gems       int    `json:"gems,omitempty"` // a Circle technique: gems for everybody, Price for members; a genjutsu: gems or Price
 	ReqLevel   int    `json:"reqLevel"`
 	ReqMission string `json:"reqMission,omitempty"`
 	ReqGoal    string `json:"reqGoal,omitempty"` // an achievement
@@ -59,9 +60,18 @@ const Focus = "focus"
 // MaxRank is the highest upgrade rank of a technique.
 const MaxRank = 3
 
+// base is what ranks and forms are worked out from. Genjutsu are dear to learn,
+// not to practise.
+func (t Technique) base() int {
+	if t.School == "illusion" {
+		return t.Price / 3
+	}
+	return t.Price + t.Tokens*60
+}
+
 // UpgradeCost is the ryo needed to raise a technique from rank to rank+1.
 func UpgradeCost(t Technique, rank int) int {
-	base := t.Price + t.Tokens*60
+	base := t.base()
 	if base == 0 {
 		base = 150
 	}
@@ -248,26 +258,39 @@ func init() {
 			Desc: "You carry it, you carry it, and then you hand it over: the fire, the poison, the fear, all of it."},
 
 		// ---- illusion ----
-		{ID: "crowveil", Name: "Crow Veil", School: "illusion", Element: "illusion", Cost: 30, Cooldown: 3, Effects: []Effect{own("veil", 2)}, Shop: true, Price: 1400, ReqLevel: 4,
+		{ID: "crowveil", Name: "Crow Veil", School: "illusion", Element: "illusion", Cost: 30, Cooldown: 3, Effects: []Effect{own("veil", 2)}, Shop: true, Price: 4500, Gems: 110, ReqLevel: 4,
 			Desc: "You were never standing there. The next attack scatters a flock of crows, and the attacker loses sight of you."},
-		{ID: "foxlantern", Name: "Fox Lantern", School: "illusion", Element: "illusion", Cost: 40, Cooldown: 4, Attack: true, Sure: true, Effects: []Effect{fx("sleep", 2)}, Shop: true, Price: 1500, ReqLevel: 4,
+		{ID: "foxlantern", Name: "Fox Lantern", School: "illusion", Element: "illusion", Cost: 40, Cooldown: 4, Attack: true, Sure: true, Effects: []Effect{fx("sleep", 2)}, Shop: true, Price: 5000, Gems: 125, ReqLevel: 4,
 			Desc: "Follow the little blue lights. Nobody remembers falling asleep."},
-		{ID: "puppetstrings", Name: "Puppet Strings", School: "illusion", Element: "illusion", Cost: 45, Cooldown: 3, Attack: true, Lo: 11, Hi: 14, Hits: 1, Effects: []Effect{fx("confuse", 3)}, Shop: true, Price: 1700, ReqLevel: 5,
+		{ID: "puppetstrings", Name: "Puppet Strings", School: "illusion", Element: "illusion", Cost: 45, Cooldown: 3, Attack: true, Lo: 11, Hi: 14, Hits: 1, Effects: []Effect{fx("confuse", 3)}, Shop: true, Price: 5500, Gems: 140, ReqLevel: 5,
 			Desc: "Threads from your fingers to their wrists. Now they fight for you, now and then."},
-		{ID: "crowstorm", Name: "Crow Storm", School: "illusion", Element: "illusion", Cost: 50, Cooldown: 2, Attack: true, Lo: 6, Hi: 7, Hits: 5, Effects: []Effect{fx("blind", 2)}, Shop: true, Price: 2100, ReqLevel: 5, ReqMission: "kuro",
+		{ID: "crowstorm", Name: "Crow Storm", School: "illusion", Element: "illusion", Cost: 50, Cooldown: 2, Attack: true, Lo: 6, Hi: 7, Hits: 5, Effects: []Effect{fx("blind", 2)}, Shop: true, Price: 7000, Gems: 175, ReqLevel: 5, ReqMission: "kuro",
 			Desc: "The sky goes dark with wings."},
-		{ID: "butterflydream", Name: "Butterfly Dream", School: "illusion", Element: "illusion", Cost: 35, Cooldown: 4, Attack: true, Sure: true, Effects: []Effect{fx("dream", 2)}, Shop: true, Price: 1850, ReqLevel: 5,
+		{ID: "butterflydream", Name: "Butterfly Dream", School: "illusion", Element: "illusion", Cost: 35, Cooldown: 4, Attack: true, Sure: true, Effects: []Effect{fx("dream", 2)}, Shop: true, Price: 6000, Gems: 150, ReqLevel: 5,
 			Desc: "Did they dream of the butterfly, or does the butterfly dream of them? Their next blow won't know either."},
-		{ID: "mirroreye", Name: "Mirror Eye", School: "illusion", Element: "illusion", Cost: 35, Cooldown: 3, Effects: []Effect{own("mirror", 1)}, Shop: true, Price: 2500, ReqLevel: 6,
+		{ID: "mirroreye", Name: "Mirror Eye", School: "illusion", Element: "illusion", Cost: 35, Cooldown: 3, Effects: []Effect{own("mirror", 1)}, Shop: true, Price: 8000, Gems: 200, ReqLevel: 6,
 			Desc: "Look at them the way they look at you. The next attack goes back where it came from."},
-		{ID: "borrowedface", Name: "Borrowed Face", School: "illusion", Element: "illusion", Cost: 35, Cooldown: 3, Attack: true, Lo: 9, Hi: 12, Hits: 1, Steal: true, Effects: []Effect{fx("confuse", 1)}, Shop: true, Tokens: 35, ReqLevel: 6, ReqGoal: "tower5",
+		{ID: "borrowedface", Name: "Borrowed Face", School: "illusion", Element: "illusion", Cost: 35, Cooldown: 3, Attack: true, Lo: 9, Hi: 12, Hits: 1, Steal: true, Effects: []Effect{fx("confuse", 1)}, Shop: true, Price: 9000, Gems: 225, ReqLevel: 6, ReqGoal: "tower5",
 			Desc: "For a moment they look at themselves. Whatever was protecting them goes to the one who looks like them."},
-		{ID: "nightmaregate", Name: "Nightmare Gate", School: "illusion", Element: "illusion", Cost: 60, Cooldown: 3, Attack: true, Area: "enemies", Lo: 18, Hi: 22, Hits: 1, Effects: []Effect{fx("fear", 3)}, Shop: true, Price: 2800, ReqLevel: 7,
+		{ID: "nightmaregate", Name: "Nightmare Gate", School: "illusion", Element: "illusion", Cost: 60, Cooldown: 3, Attack: true, Area: "enemies", Lo: 18, Hi: 22, Hits: 1, Effects: []Effect{fx("fear", 3)}, Shop: true, Price: 10000, Gems: 250, ReqLevel: 7,
 			Desc: "A gate opens behind you. Whatever they see inside, they won't talk about it."},
-		{ID: "redmoon", Name: "Thousand Nights", School: "illusion", Element: "illusion", Cost: 95, Cooldown: 5, Attack: true, Lo: 9, Hi: 11, Hits: 4, Pierce: "full", Sure: true, Effects: []Effect{fx("fear", 2), fx("weak", 2), fx("sleep", 1)}, Shop: true, Tokens: 90, ReqLevel: 9, ReqGoal: "crowhunter",
+		{ID: "drownedroom", Name: "Drowned Room", School: "illusion", Element: "illusion", Cost: 45, Cooldown: 3, Attack: true, Lo: 13, Hi: 16, Hits: 1, Sure: true, Drain: 18, Effects: []Effect{fx("wet", 2), fx("chill", 2)}, Shop: true, Price: 6500, Gems: 160, ReqLevel: 5,
+			Desc: "The door is shut and the water is rising. There is no door, and there is no water. They hold their breath all the same."},
+		{ID: "stolenhour", Name: "Stolen Hour", School: "illusion", Element: "illusion", Cost: 30, Cooldown: 3, Attack: true, Lo: 13, Hi: 16, Hits: 1, Sure: true, Delay: 2, Effects: []Effect{fx("wither", 2)}, Shop: true, Price: 7500, Gems: 190, ReqLevel: 6,
+			Desc: "An hour is missing. Everything they were getting ready for has to wait that much longer."},
+		{ID: "paperworld", Name: "Paper World", School: "illusion", Element: "illusion", Cost: 55, Cooldown: 3, Attack: true, Lo: 13, Hi: 16, Hits: 2, Pierce: "half", Effects: []Effect{fx("expose", 2), fx("weak", 1)}, Shop: true, Price: 8500, Gems: 210, ReqLevel: 6,
+			Desc: "They are only a drawing, and you are holding the paper. Fold it. Then tear it."},
+		{ID: "silkparlour", Name: "Silk Parlour", School: "illusion", Element: "illusion", Cost: 50, Cooldown: 4, Attack: true, Lo: 16, Hi: 20, Hits: 1, Effects: []Effect{fx("root", 2), fx("poison", 4)}, Shop: true, Price: 9000, Gems: 220, ReqLevel: 7,
+			Desc: "Do come in. She has been so hungry, and you are so tired of standing."},
+		{ID: "maskchoir", Name: "Choir of Masks", School: "illusion", Element: "illusion", Cost: 60, Cooldown: 4, Attack: true, Area: "enemies", Lo: 6, Hi: 8, Hits: 3, Effects: []Effect{fx("confuse", 2), fx("weak", 2)}, Shop: true, Price: 12000, Gems: 290, ReqLevel: 8,
+			Desc: "They hang in the dark and sing. One by one they turn around, and every one of them wears a face you know."},
+		{ID: "ownfuneral", Name: "Your Own Funeral", School: "illusion", Element: "illusion", Cost: 85, Cooldown: 5, Attack: true, Lo: 27, Hi: 32, Hits: 1, Pierce: "full", Finish: .9, Effects: []Effect{fx("fear", 2), fx("wound", 2)}, Shop: true, Price: 18000, Gems: 420, ReqLevel: 10,
+			Desc: "Lanterns on black water, and people in white who won't look up. Then they see whose name is on the stone."},
+		{ID: "redmoon", Name: "Thousand Nights", School: "illusion", Element: "illusion", Cost: 95, Cooldown: 5, Attack: true, Lo: 9, Hi: 11, Hits: 4, Pierce: "full", Sure: true, Effects: []Effect{fx("fear", 2), fx("weak", 2), fx("sleep", 1)}, Shop: true, Price: 20000, Gems: 450, ReqLevel: 9, ReqGoal: "crowhunter",
 			Desc: "Under the red moon a second lasts a thousand nights. They live through every one of them."},
 
-		{ID: Focus, Name: "Focus", School: "support", Element: "spirit", Gain: 20, Desc: "Steady your breath and gather energy. Always available."},
+		{ID: Focus, Name: "Charge", School: "support", Element: "spirit", Gain: 20, Desc: "Steady your breath and gather energy. Always available."},
+		{ID: Wait, Name: "Wait", School: "support", Element: "spirit", Desc: "Do nothing and stay on your toes: your next turn comes a third sooner."},
 
 		// ---- only used by opponents ----
 		{ID: "staff", Name: "Staff Strike", School: "body", Element: "steel", Gain: 10, Attack: true, Melee: true, Lo: 9, Hi: 12, Hits: 1, Desc: "Glides in and cracks the staff down."},
@@ -310,6 +333,7 @@ type Enemy struct {
 	Moves  []string `json:"moves"`
 	Energy int      `json:"energy"`
 	Rank   int      `json:"-"` // rank of its techniques
+	Swift  float64  `json:"-"` // faster or slower than others
 }
 
 // Enemies by id.
@@ -320,7 +344,7 @@ var Enemies = map[string]Enemy{
 		Look: Look{Face: "worn", Hair: "dreads", Outfit: "rogue", Weapon: "odachi", Pet: "wolf", Skin: "bronze", HairC: "#2b1d14", Eyes: "#5a3c1c", A: "#7a3b22", B: "#3a3f34", T: "#8d7a58"}},
 	"acolyte": {ID: "acolyte", Name: "Sen", Title: "Ash acolyte", MaxHP: 120, Power: .92, Moves: []string{"staff", "orbs", "barrier", "purify"}, Energy: 25,
 		Look: Look{Face: "young", Hair: "shaved", Outfit: "monk", Weapon: "staff", Pet: "turtle", Skin: "sand", HairC: "#1c1a1a", Eyes: "#4d6b8c", A: "#55606e", B: "#2b323c", T: "#a9b6c4"}},
-	"kunoichi": {ID: "kunoichi", Name: "Mirei", Title: "Reed-marsh kunoichi", MaxHP: 140, Power: .95, Moves: []string{"strike", "shuriken", "smoke", "windblade", "viperkiss", "guard"}, Energy: 30,
+	"kunoichi": {ID: "kunoichi", Name: "Mirei", Title: "Reed-marsh kunoichi", MaxHP: 140, Power: .93, Swift: .05, Moves: []string{"strike", "shuriken", "smoke", "windblade", "viperkiss", "guard"}, Energy: 30,
 		Look: Look{Face: "sharp", Hair: "twintails", Outfit: "shinobi", Gear: "halfmask", Weapon: "daggers", Pet: "cat", Skin: "ivory", HairC: "#1d2b33", Eyes: "#3f8f88", A: "#1f4a4a", B: "#2f6a62", T: "#cfd8c8"}},
 	"yuki": {ID: "yuki", Name: "Yuki", Title: "Widow of the white pass", MaxHP: 150, Power: .95, Moves: []string{"strike", "frostlance", "glaciertomb", "mirage", "purify", "guard"}, Energy: 30,
 		Look: Look{Face: "fair", Hair: "princess", Outfit: "kimono", Weapon: "fan", Pet: "fox", Skin: "ivory", HairC: "#d8dde6", Eyes: "#6fb7dd", A: "#b9c9da", B: "#3c5878", T: "#eef3f8"}},
@@ -328,7 +352,7 @@ var Enemies = map[string]Enemy{
 		Look: Look{Face: "elder", Hair: "long", Outfit: "monk", Gear: "straw", Weapon: "ringstaff", Pet: "owl", Skin: "honey", HairC: "#3a3340", Eyes: "#8a5fd0", A: "#3b2c5c", B: "#1f1a30", T: "#b89c5a"}},
 	"doku": {ID: "doku", Name: "Doku", Title: "Apothecary of the black marsh", MaxHP: 195, Power: 1.03, Moves: []string{"strike", "viperkiss", "fireball", "quagmire", "smoke", "shadowbind"}, Energy: 30,
 		Look: Look{Face: "steady", Hair: "swept", Outfit: "wanderer", Gear: "hood", Back: "scroll", Weapon: "daggers", Pet: "toad", Skin: "ash", HairC: "#23301f", Eyes: "#9ab83a", A: "#2f3a26", B: "#4a4030", T: "#7d8a3c"}},
-	"ikaru": {ID: "ikaru", Name: "Ikaru", Title: "The Thunder Sage", MaxHP: 210, Power: 1.0, Moves: []string{"staff", "bolt", "thunderhawk", "barrier", "storm", "mend", "thunderstep"}, Energy: 40, Rank: 2,
+	"ikaru": {ID: "ikaru", Name: "Ikaru", Title: "The Thunder Sage", MaxHP: 205, Power: .95, Swift: -.03, Moves: []string{"staff", "bolt", "thunderhawk", "barrier", "storm", "mend", "thunderstep"}, Energy: 40, Rank: 2,
 		Look: Look{Face: "stern", Hair: "mane", Outfit: "monk", Back: "drums", Weapon: "ringstaff", Pet: "dragon", Skin: "honey", HairC: "#e8e6df", Eyes: "#ffd25e", A: "#d9d2bf", B: "#2c4a78", T: "#d6a53e"}},
 	"onimaru": {ID: "onimaru", Name: "Onimaru", Title: "General of the red gate", MaxHP: 265, Power: 1.05, Moves: []string{"strike", "stonefang", "mountainfist", "emberheart", "phoenix", "guard"}, Energy: 40, Rank: 2,
 		Look: Look{Face: "fierce", Hair: "spikytail", Outfit: "samurai", Gear: "oni", Back: "cape", Weapon: "odachi", Skin: "bronze", HairC: "#17120f", Eyes: "#d8782a", A: "#7d1c18", B: "#1b1c24", T: "#c9963c"}},

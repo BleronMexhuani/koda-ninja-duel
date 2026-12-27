@@ -193,6 +193,8 @@ type techniqueView struct {
 	Slot        *int       `json:"slot"`
 	UpgradeCost int        `json:"upgradeCost"`
 	Ask         game.Purse `json:"ask"` // what it costs this player
+	Or          game.Purse `json:"or"`  // and what it can be had for instead
+	Awake       bool       `json:"awake,omitempty"`
 	Locked      bool       `json:"locked"`
 	LockReason  string     `json:"lockReason,omitempty"`
 	Closed      bool       `json:"closed,omitempty"` // needs a nature the player doesn't master
@@ -297,7 +299,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 	}
 	techs := []techniqueView{}
 	for _, t := range game.ShopTechniques() {
-		v := techniqueView{Technique: t, Ask: t.Ask(p.Member), Forms: game.FormsOf(t.ID), FormCost: game.FormCost(t), Learned: at.rec.Forms[t.ID], Form: at.rec.Form[t.ID]}
+		v := techniqueView{Technique: game.Awake(t.ID, at.rec.Awake[t.ID]), Ask: t.Ask(p.Member), Or: t.Or(), Awake: at.rec.Awake[t.ID], Forms: game.FormsOf(t.ID), FormCost: game.FormCost(t), Learned: at.rec.Forms[t.ID], Form: at.rec.Form[t.ID]}
 		if o, ok := owned[t.ID]; ok {
 			v.Owned, v.Rank, v.Slot = true, o.Rank, o.Slot
 			if o.Rank < game.MaxRank {
@@ -361,7 +363,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		"hunts": map[string]any{"list": hunts, "left": max(0, game.HuntLimit(p.Member)-rec.Hunts)},
 		"paths": map[string]any{"points": game.PointsFor(p.Level), "split": rec.Paths, "list": game.PathList, "mastery": game.Mastery, "duel": game.DuelPoints},
 		"pets":  game.Pets, "treasury": s.treasury(p, rec),
-		"natures": s.natures(rec), "exams": s.exams(at), "grade": rec.Grade(), "forms": game.Forms, "formRank": game.FormRank,
+		"natures": s.natures(rec), "exams": s.exams(at), "grade": rec.Grade(), "forms": game.Forms, "formRank": game.FormRank, "awakenings": game.Awakenings, "awakenRank": game.AwakenRank,
 		"stats": rec.Stats, "conditions": game.Conditions, "allTechniques": game.Techniques,
 		"maxSlots": game.MaxSlots, "maxRank": game.MaxRank,
 	})
@@ -446,6 +448,7 @@ func (s *Server) bought(w http.ResponseWriter, err error) {
 func (s *Server) buy(w http.ResponseWriter, r *http.Request, p *store.Player) {
 	var body struct {
 		Technique string `json:"technique"`
+		Gems      bool   `json:"gems"` // pay the other price
 	}
 	if err := readJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
@@ -469,7 +472,11 @@ func (s *Server) buy(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		writeErr(w, http.StatusForbidden, "locked: "+reason)
 		return
 	}
-	s.bought(w, s.st.Buy(r.Context(), p.ID, t, t.Ask(p.Member)))
+	ask := t.Ask(p.Member)
+	if body.Gems && t.Or() != (game.Purse{}) {
+		ask = t.Or()
+	}
+	s.bought(w, s.st.Buy(r.Context(), p.ID, t, ask))
 }
 
 func (s *Server) upgrade(w http.ResponseWriter, r *http.Request, p *store.Player) {

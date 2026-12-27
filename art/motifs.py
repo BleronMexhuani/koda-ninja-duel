@@ -308,11 +308,15 @@ def b_petals():  # lotus petals, as on a temple bell
     return s.done(.005, .30)
 
 
-def whirl():  # the mark of the arena: three leaves in a ring
-    s = Sheet(1024, ss=2); s.ring(.5, .5, .455, .030)
-    for k in range(3):
-        a0 = k * TAU / 3; A = lambda r, a: (.5 + math.cos(a0 + a) * r, .5 + math.sin(a0 + a) * r)
-        s.poly(curve([A(.055, 0), A(.17, -.35), A(.30, .05), A(.395, .85), A(.400, 1.50), A(.330, 1.02), A(.225, .82), A(.12, .75)], 14, True), "R"); s.disc(*A(.20, .16), .052, "")
+def gate():  # the mark of the arena: the red gate before the two peaks, and the sun in it
+    s = Sheet(1024, ss=2); s.ring(.5, .5, .455, .026); s.ring(.5, .5, .405, .008)
+    s.poly([(.145, .640), (.300, .395), (.365, .480), (.415, .420), (.475, .505), (.475, .560), (.415, .490), (.365, .545), (.300, .465), (.200, .640)], "R"); s.poly([(1 - x, y) for x, y in ((.145, .640), (.300, .395), (.365, .480), (.415, .420), (.475, .505), (.475, .560), (.415, .490), (.365, .545), (.300, .465), (.200, .640))], "R")
+    s.poly(curve([(.185, .250), (.340, .292), (.5, .300), (.660, .292), (.815, .250), (.800, .318), (.660, .348), (.5, .354), (.340, .348), (.200, .318)], 10, True), "R"); s.poly([(.250, .392), (.750, .392), (.750, .432), (.250, .432)], "R")
+    for q in (1, -1):
+        s.poly([(.5 + q * x, y) for x, y in ((.158, .350), (.200, .350), (.226, .800), (.170, .800))], "R")
+    s.poly([(.480, .350), (.520, .350), (.520, .395), (.480, .395)], "R"); s.disc(.5, .610, .072, "R")
+    for k in (-1, 0, 1):
+        s.poly([(.5 + k * .095 - .040, .735 + .02 * abs(k)), (.5 + k * .095 + .040, .735 + .02 * abs(k)), (.5 + k * .095 + .030, .755 + .02 * abs(k)), (.5 + k * .095 - .030, .755 + .02 * abs(k))], "R")
     return s.done(.007, .28)
 
 
@@ -406,7 +410,7 @@ def a_cranes():
 
 
 PATTERNS = [seigaiha, asanoha, shippo, kikko, karakusa, kumo, lacing, plume, net]
-ART = [b_waves, b_flames, b_clouds, b_flock, b_ridges, b_petals, whirl, a_crow, a_dragon, a_lotus, a_cranes]
+ART = [b_waves, b_flames, b_clouds, b_flock, b_ridges, b_petals, gate, a_crow, a_dragon, a_lotus, a_cranes]
 
 
 def column(fns, px):

@@ -100,29 +100,59 @@ def atlas(name, r, data):
     return Image.fromarray((out * 255 + .5).astype(np.uint8), "RGBA")
 
 
-# Eyebrows, hair by hair: thickness, how high the arch goes, how far the inner end sits up, how long the tail is
-BROW = {"calm": (1.0, .30, .02, .88), "young": (.95, .34, .03, .84), "worn": (1.25, .22, .0, .90), "stern": (1.2, .28, .0, .90), "sharp": (.82, .42, .02, .93), "gentle": (.74, .40, .05, .88), "bold": (.86, .44, .03, .92), "refined": (.86, .36, .02, .95), "fierce": (1.25, .34, .0, .92),
-        "elder": (1.35, .24, .04, .94), "steady": (1.2, .26, .02, .88), "fair": (.78, .40, .04, .90), "soft": (.72, .34, .06, .86), "wise": (.78, .36, .04, .92), "fiery": (.92, .46, .02, .94)}
-
-
-MILD = ("gentle", "soft", "wise", "elder")
+# Eyebrows: half their thickness in millimetres, then how far over the middle of the eye the inner end, the arch and the tail lie, how far from the middle of the face they begin, and how long they are
+BROW = {"calm": (3.5, 7.2, 13.6, 11.8, 9.7, 44), "young": (3.3, 8.2, 14.4, 12.6, 10.2, 42), "worn": (4.1, 7.7, 12.8, 10.2, 8.7, 46), "stern": (4.0, 6.4, 13.4, 12.2, 8.7, 45), "refined": (3.0, 7.4, 14.6, 13.6, 10.2, 46), "fierce": (4.2, 5.8, 14.2, 13.0, 8.2, 47), "elder": (4.3, 11.0, 13.6, 8.8, 10.0, 45), "steady": (4.0, 7.6, 13.4, 11.4, 9.2, 45),
+        "sharp": (2.5, 7.6, 15.8, 14.4, 10.2, 45), "gentle": (2.3, 11.8, 15.8, 12.6, 12.0, 42), "bold": (2.8, 8.2, 16.6, 14.2, 10.2, 45), "fair": (2.4, 9.0, 15.6, 13.2, 11.2, 43), "soft": (2.3, 12.2, 15.4, 12.6, 12.0, 40), "wise": (2.5, 11.0, 15.4, 12.2, 11.5, 43), "fiery": (2.9, 7.4, 16.4, 15.2, 9.7, 46)}
+TILE = (56., 28.)  # what the picture of one brow covers, in millimetres; it starts 5 mm before the inner end
 
 
 def brows(name):
-    w0, arch, lift, end = BROW[name]; k = .35 if name in MILD else 1; w0 *= 1 + (.62 if SEX[name] == "m" else .40) * k; gap = 46 * k; arch *= 1 - .25 * k; lift -= .15 * k; S = 4;  # the inner ends come down
+    """One brow, hair by hair, lying straight: the strip it is painted on gives it its curve. Both sides show the same picture."""
+    w0, *_, long = BROW[name]; S = 4; k = 410 / TILE[0] * S; m = SEX[name] == "m"
     im = Image.new("L", (410 * S, 234 * S), 0); d = ImageDraw.Draw(im); rnd = np.random.default_rng(sum(map(ord, name)))
-    for row, flip in ((0, False), (1, True)):
-        y0 = (98 if row == 0 else 163) * S; mid = lambda t: -arch * 62 * S * (math.sin(math.pi * min(1, t * .80 + .02)) ** 1.3) + 26 * S * t ** 3 - lift * 60 * S * (1 - t) + 6 * S
-        wid = lambda t: 15.5 * S * w0 * (min(1, .55 + t * 3.2) * (1 - max(0, (t - .30) / .70) ** 1.25) + .07)
-        for i in range(1050):
-            t = rnd.random() ** .92; v = rnd.uniform(-1, 1); x = (24 + gap + (362 - gap) * end * t) * S; y = y0 + mid(t) + v * wid(t); a = (-1.15 + 1.25 * min(1, t * 2.6)) if v > -.2 else (-.75 + .95 * min(1, t * 2.4)); a += .30 * t + rnd.normal(0, .10) - .10 * v; L = S * rnd.uniform(16, 30) * (1 - .35 * t); q = []
-            for j in range(7):
-                f = j / 6; q.append((x + math.cos(a) * L * f, y + math.sin(a) * L * f)); a += .055
-            q = [((410 * S - px) if flip else px, py) for px, py in q]
-            for j in range(6):
-                d.line([q[j], q[j + 1]], fill=int(rnd.uniform(150, 255)), width=max(1, round(S * 1.5 * (1 - j / 7))))
-    a = np.asarray(im.resize((410, 234), Image.LANCZOS), float) / 255; soft = np.asarray(im.resize((410, 234), Image.LANCZOS).filter(ImageFilter.GaussianBlur(3)), float) / 255
-    return np.clip(np.maximum(a, soft * 1.15), 0, 1)
+    wid = lambda t: w0 * (.74 + .26 * min(1, t / .22)) * (1 - .90 * max(0, (t - .42) / .58) ** 1.35)
+    for i in range(1050 if m else 800):
+        t = rnd.random() ** .95; v = rnd.uniform(-1, 1); v = math.copysign(abs(v) ** .85, v)
+        if t < .10 and rnd.random() > .35 + 6.5 * t:
+            continue  # the inner end begins thin
+        x, y = 5 + long * t, v * wid(t) * .88; up = max(0, 1 - t / .30)
+        a = 1.12 * up ** .8 + (1 - up) * (.40 * (1 - t) * (1 if v < 0 else -.75) - .05) + rnd.normal(0, .10); L = rnd.uniform(3.6, 6.4) * (1 - .30 * t) * (1 if m else .82); q = []
+        for j in range(8):
+            q.append((x * k, (TILE[1] / 2 - y) * k)); x += math.cos(a) * L / 7; y += math.sin(a) * L / 7; a -= (.10 + .16 * up) if a > -.10 else 0
+        for j in range(7):
+            d.line([q[j], q[j + 1]], fill=int(rnd.uniform(120, 255)), width=max(1, round(S * (1.7 if m else 1.45) * (1 - j / 8.5))))
+    im = im.resize((410, 234), Image.LANCZOS); a = np.asarray(im, float) / 255; soft = np.asarray(im.filter(ImageFilter.GaussianBlur(2.6)), float) / 255
+    return np.clip(np.maximum(a, soft * 1.08), 0, 1)
+
+
+def drape(name, P, F, eye, mor):
+    """A strip for each brow that lies on the forehead of this very face and moves with it."""
+    _, z0, z1, z2, x0, long = BROW[name]; ez = eye[:, 2].mean(); nx, ny = 34, 11; mm = .001
+    near = F[(P[F][:, :, 2].min(1) > ez - .015) & (P[F][:, :, 2].max(1) < ez + .055) & (P[F][:, :, 1].max(1) < -.02) & (np.abs(P[F][:, :, 0]).max(1) < .085)]
+    T = np.concatenate([near[:, [0, 1, 2]], near[near[:, 2] != near[:, 3]][:, [0, 2, 3]]]); A, B, C = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]
+    det = (B[:, 0] - A[:, 0]) * (C[:, 2] - A[:, 2]) - (C[:, 0] - A[:, 0]) * (B[:, 2] - A[:, 2]); ok = np.abs(det) > 1e-10; T, A, B, C, det = T[ok], A[ok], B[ok], C[ok], det[ok]; N = vnormals(P, F)
+    mid = lambda t: (1 - t) * (1 - t / .66) * z0 + t * (1 - t) / (.66 * .34) * z1 + t * (t - .66) / .34 * z2
+    pos, nor, uv, mv, faces = [], [], [], {k: [] for k in mor}, []
+    for q in (1, -1):
+        base = len(pos)
+        for i in range(nx):
+            t = (i / (nx - 1) * TILE[0] - 5) / long; c = max(-.1, min(1.12, t)); sl = (mid(c + .02) - mid(c - .02)) / (.04 * long); n = math.hypot(1, sl)
+            for j in range(ny):
+                v = (j / (ny - 1) - .5) * TILE[1]; x = q * (x0 + long * t * .97 - v * sl / n) * mm; z = ez + (mid(c) + v / n) * mm
+                x = q * max(q * x, .0006); b = ((x - A[:, 0]) * (C[:, 2] - A[:, 2]) - (C[:, 0] - A[:, 0]) * (z - A[:, 2])) / det; g = ((B[:, 0] - A[:, 0]) * (z - A[:, 2]) - (x - A[:, 0]) * (B[:, 2] - A[:, 2])) / det
+                hit = np.nonzero((b > -1e-4) & (g > -1e-4) & (b + g < 1.0001))[0]
+                if len(hit):
+                    y = A[hit, 1] + b[hit] * (B[hit, 1] - A[hit, 1]) + g[hit] * (C[hit, 1] - A[hit, 1]); h = hit[y.argmin()]; w = np.array([1 - b[h] - g[h], b[h], g[h]]); p = w @ P[T[h]]; nn = w @ N[T[h]]; nn /= np.linalg.norm(nn)
+                    pos.append(p + nn * .00045); nor.append(nn); [mv[k].append(w @ mor[k][T[h]]) for k in mor]
+                else:
+                    pos.append(None); nor.append(None); [mv[k].append(np.zeros(3)) for k in mor]
+                uv.append((.012 + .976 * i / (nx - 1), .02 + .96 * j / (ny - 1)))  # not quite to the edge, where the next picture begins
+        for i in range(nx - 1):
+            for j in range(ny - 1):
+                f = [base + i * ny + j, base + (i + 1) * ny + j, base + (i + 1) * ny + j + 1, base + i * ny + j + 1]
+                if all(pos[k] is not None for k in f):
+                    faces.append(f if q > 0 else f[::-1])
+    o = np.zeros(3); return np.array([o if p is None else p for p in pos]), np.array([o if p is None else p for p in nor]), np.array(uv), np.array(faces), {k: np.array(v) for k, v in mv.items()}
 
 
 def place(uv, size, src, dst):
@@ -171,6 +201,8 @@ def build(name, out):
     if ((zone >= 0) & (reg < 0)).any():
         print("  faces without skin:", ((zone >= 0) & (reg < 0)).sum())
     zone[reg < 0] = -1
+    # the inside of the mouth and the sockets must never come through the skin: what no skin holds on to lies a little deeper
+    inner = np.isin(reg, [names.index("mouth"), names.index("socket")]); deep = np.zeros(len(P), bool); deep[F[inner].ravel()] = True; deep[F[~inner].ravel()] = False; P[deep, 1] += .005
     co, no, wt, mor = [P], [N], [W], {k: [r[k] * (1 + (s - 1) * hw)] for k in ("blink", "shout")}
     lid = H(r["lash_pos"]); near = np.nonzero((P[:, 2] > 1.58) & (P[:, 2] < 1.65) & (P[:, 1] < -.05))[0]  # the dark line where the lashes grow
     edge = np.min(np.linalg.norm(P[near][:, None] - lid[None], axis=2), 1); lash = np.ones(len(P)); lash[near] = 1 - (.62 if SEX[name] == "f" else .42) * np.exp(-(edge / .0022) ** 2)
@@ -184,15 +216,18 @@ def build(name, out):
             items.append((z, SLOT["W"] if wet else SLOT["S"], F[i], place(UV[i], 2048, *SKIN[k]), np.repeat((shade[F[i]] * (.45 if k == "mouth" else 1))[:, None], 3, 1)))
     base = len(P)
     for kind in ("eye", "teeth", "brow", "lash"):
-        p = H(r[kind + "_pos"]); f, uv = r[kind + "_faces"], r[kind + "_uv"]
-        n = vnormals(p, f)
+        if kind == "brow":
+            p, n, bu, f, bm = drape(name, P, F, H(r["eye_pos"]), {k: mor[k][0] for k in mor}); uv = bu[f]
+        else:
+            p = H(r[kind + "_pos"]); f, uv = r[kind + "_faces"], r[kind + "_uv"]; n = vnormals(p, f)
         if kind == "eye":
             ep = p.copy()
             for q in (1, -1):
                 m = p[:, 0] * q > 0; c = (p[m].min(0) + p[m].max(0)) / 2; d = (p[m] - c) / np.maximum(np.linalg.norm(p[m] - c, axis=1, keepdims=True), 1e-9); n[m] = d
+            side = np.abs(p[:, 0]) < np.abs(r["lash_pos"][:, 0]).min() - .0005; p[side, 1] += .006  # a large eye must not come through the side of the nose
         co.append(p); no.append(n); w = np.zeros((len(p), len(JOINTS))); w[:, IX["head"]] = 1; wt.append(w)
         for sh in mor:
-            mor[sh].append(np.zeros_like(p) if kind == "eye" else r[kind + "_" + sh] * s)
+            mor[sh].append(np.zeros_like(p) if kind == "eye" else bm[sh] if kind == "brow" else r[kind + "_" + sh] * s)
         for g, u in zip(f, uv):
             c = np.ones((4, 3))
             if kind == "eye":

@@ -87,7 +87,7 @@ func TestForms(t *testing.T) {
 			t.Errorf("%s has only %d forms", x.ID, n)
 		}
 		for _, f := range FormsOf(x.ID) {
-			if y := In(x.ID, f); y.Cost < 0 || y.Cost > 100 || y.Cooldown < 0 || y.Name != x.Name {
+			if y := In(x.ID, f, false); y.Cost < 0 || y.Cost > 100 || y.Cooldown < 0 || y.Name != x.Name {
 				t.Errorf("%s %s: %+v", f, x.ID, y)
 			}
 		}
@@ -286,7 +286,7 @@ func TestEyesDoWhatTheySay(t *testing.T) {
 	}
 	l := DefaultLook
 	l.Iris, l.Gear = "slit", "cat_side"
-	if got := l.Boons(); got["dodge"] < .0999 || got["dodge"] > .1001 {
+	if got := l.Boons(); got["dodge"] < .0599 || got["dodge"] > .0601 {
 		t.Errorf("boons add up: %v", got)
 	}
 }

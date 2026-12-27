@@ -108,6 +108,34 @@ func (s *Server) form(w http.ResponseWriter, r *http.Request, p *store.Player) {
 	}
 }
 
+// awaken lets one of the few techniques that can grow do so, for tokens.
+func (s *Server) awaken(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	a, ok := game.AwakeningOf(r.PathValue("id"))
+	if !ok {
+		writeErr(w, http.StatusNotFound, game.ErrAwaken.Error())
+		return
+	}
+	at, err := s.standing(r.Context(), p)
+	if err != nil {
+		s.internal(w, err)
+		return
+	}
+	if reason := at.lock(a.ReqLevel, "", ""); reason != "" {
+		writeErr(w, http.StatusForbidden, "locked: "+reason)
+		return
+	}
+	err = s.st.Deal(r.Context(), p.ID, "awaken", a.Of, func(_ *store.Player, rec *game.Progress, owned map[string]store.Owned) (store.Change, error) {
+		o, ok := owned[a.Of]
+		if !ok {
+			return store.Change{}, refuse(errors.New("you don't own that technique"))
+		}
+		return store.Change{Pay: game.Purse{Tokens: a.Tokens}}, refuse(rec.Awaken(a.Of, o.Rank))
+	})
+	if s.dealt(w, err) {
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	}
+}
+
 // ---------- exams ----------
 
 type examView struct {

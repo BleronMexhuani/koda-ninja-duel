@@ -134,12 +134,21 @@ func PlanByID(id string) (Plan, bool) {
 }
 
 // Ask is what a technique costs to learn. Circle techniques have a price in
-// gems for everybody and one in ryo for members.
+// gems for everybody and one in ryo for members. Genjutsu cost a lot of ryo, or
+// what Or says.
 func (t Technique) Ask(member bool) Purse {
-	if t.Gems > 0 && !member {
+	if t.Gems > 0 && !member && t.School != "illusion" {
 		return Purse{Gems: t.Gems}
 	}
 	return Purse{Ryo: t.Price, Tokens: t.Tokens}
+}
+
+// Or is the other price of a genjutsu, in gems. Everything else has only one.
+func (t Technique) Or() Purse {
+	if t.School != "illusion" {
+		return Purse{}
+	}
+	return Purse{Gems: t.Gems}
 }
 
 // Boost adds the members' bonus to a payout.

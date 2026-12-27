@@ -148,6 +148,7 @@ type Progress struct {
 	Natures []string            `json:"natures,omitempty"` // the natures the player masters
 	Forms   map[string][]string `json:"forms,omitempty"`   // forms learned, by technique
 	Form    map[string]string   `json:"form,omitempty"`    // and the one in use
+	Awake   map[string]bool     `json:"awake,omitempty"`   // techniques that have been awakened
 	Exam    *Sitting            `json:"exam,omitempty"`    // an exam that is under way
 }
 

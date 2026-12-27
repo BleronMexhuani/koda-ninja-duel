@@ -18,6 +18,7 @@ type Boons map[string]float64
 
 // boonText says what a boon does. %s is the amount.
 var boonText = map[string]string{
+	"speed":  "%s speed, so your turns come sooner",
 	"dodge":  "%s chance to dodge",
 	"crit":   "%s chance of a critical hit",
 	"luck":   "%s better odds for every condition you try to cause",

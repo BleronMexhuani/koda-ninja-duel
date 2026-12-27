@@ -11,10 +11,14 @@ type MoveSlot struct {
 	ID   string `json:"id"`
 	Rank int    `json:"rank"`
 	Form string `json:"form,omitempty"` // how it is performed
+	Awake bool  `json:"awake,omitempty"` // it has grown into something greater
 }
 
 // Fighter is one participant in a battle.
 type Fighter struct {
+	Gauge float64 `json:"gauge,omitempty"` // see tempo.go
+	Swift float64 `json:"swift,omitempty"` // born faster or slower than others
+
 	Side      string         `json:"side"` // "p" or "e" in missions; "a1", "b1", "a2", "b2" in duels
 	Team      string         `json:"team,omitempty"`
 	Kind      string         `json:"kind"` // "player" or an enemy id
@@ -65,6 +69,7 @@ type Hit struct {
 	Echo        bool     `json:"echo,omitempty"`     // the second strike of an echo
 	Parry       int      `json:"parry,omitempty"`    // damage a waiting blade dealt first
 	Stolen      bool     `json:"stolen,omitempty"`   // what was stripped went to the attacker
+	Delayed     []string `json:"delayed,omitempty"`  // techniques that have to rest longer
 	Saved       bool     `json:"saved,omitempty"`    // the last candle kept the target standing
 	Nature      string   `json:"nature,omitempty"`   // the nature a turning wheel stopped on
 }
@@ -97,6 +102,8 @@ type FighterSnap struct {
 	Cooldowns map[string]int `json:"cooldowns"`
 	PetIn     int            `json:"petIn,omitempty"`
 	PetBig    bool           `json:"petBig,omitempty"`
+	Gauge     float64        `json:"gauge"` // how close the next turn is, up to 1000
+	Speed     float64        `json:"speed"`
 }
 
 // Event is something the client plays back, in order.
@@ -164,7 +171,7 @@ func snapOf(f *Fighter) FighterSnap {
 			cd[k] = v
 		}
 	}
-	return FighterSnap{HP: f.HP, Energy: f.Energy, Stance: f.Stance, Status: f.Status.copy(), Cooldowns: cd, PetIn: f.PetIn, PetBig: f.PetBig}
+	return FighterSnap{HP: f.HP, Energy: f.Energy, Stance: f.Stance, Status: f.Status.copy(), Cooldowns: cd, PetIn: f.PetIn, PetBig: f.PetBig, Gauge: math.Round(f.Gauge), Speed: f.Speed()}
 }
 
 func (f *Fighter) ready() {
@@ -190,10 +197,10 @@ func (f *Fighter) hurt(n int) int {
 func (f *Fighter) move(id string) (t Technique, rank int, ok bool) {
 	for _, m := range f.Moves {
 		if m.ID == id {
-			return In(id, m.Form), max(1, m.Rank), true
+			return In(id, m.Form, m.Awake), max(1, m.Rank), true
 		}
 	}
-	return Techniques[id], 1, id == Focus // everyone can always catch their breath
+	return Techniques[id], 1, id == Focus || id == Wait // everyone can always catch their breath
 }
 
 // CostOf is the energy a technique takes from a fighter right now.
@@ -461,7 +468,7 @@ func agility(a, d *Fighter) float64 {
 	if d.Status["root"] > 0 {
 		return 0
 	}
-	p := .007*d.Paths["wind"] + d.Boons["dodge"]
+	p := .002*d.Paths["wind"] + d.Boons["dodge"]
 	if d.Status["evasion"] > 0 {
 		p += .35
 	}
@@ -678,6 +685,9 @@ func (c *core) strikeAt(a, d *Fighter, mates []*Fighter, t Technique, rank int) 
 				h.Drain = min(dr, d.Energy)
 				d.Energy -= h.Drain
 			}
+			if t.Delay > 0 && !h.Guarded {
+				h.Delayed = d.delay(t.Delay)
+			}
 		}
 		if t.Melee && d.HP > 0 {
 			if h.Guarded {
@@ -690,6 +700,30 @@ func (c *core) strikeAt(a, d *Fighter, mates []*Fighter, t Technique, rank int) 
 		hits = append(hits, h)
 	}
 	return hits, dealt
+}
+
+// delay makes everything that rests wait longer, and sends the dearest technique
+// that is ready and knows rest at all to join it.
+func (f *Fighter) delay(turns int) (ids []string) {
+	ready, cost := "", -1
+	for _, m := range f.Moves {
+		t, _, _ := f.move(m.ID)
+		if t.Cooldown == 0 {
+			continue
+		}
+		if f.Cooldowns[m.ID] > 0 {
+			ids = append(ids, m.ID)
+		} else if t.Cost > cost {
+			ready, cost = m.ID, t.Cost
+		}
+	}
+	if ready != "" {
+		ids = append(ids, ready)
+	}
+	for _, id := range ids {
+		f.Cooldowns[id] += turns
+	}
+	return ids
 }
 
 // leave applies a technique's conditions and the aftermath of its combo.

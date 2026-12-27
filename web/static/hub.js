@@ -1,5 +1,5 @@
 // The menus around the fighting: duels, missions, techniques, wardrobe, rewards and ranking.
-import { $, el, btn, img, roman, num, plural, coin, price, purse, askOf, inWords, lacks, named, glyphs, bondOf, shape, formName, crest, gradeMark, GRADES, api, toast, fail, show, phone, S, ELEMENT, GLYPH, NATURES, COMBOS, COMBO_TEXT, STATE, plays, cond, tech, facts, energyText, waitText } from "./ui.js";
+import { $, el, btn, img, roman, num, plural, coin, price, purse, askOf, inWords, lacks, named, glyphs, bondOf, shape, formName, grownOf, crest, gradeMark, GRADES, api, toast, fail, show, phone, S, ELEMENT, GLYPH, NATURES, COMBOS, COMBO_TEXT, STATE, plays, cond, tech, facts, energyText, waitText } from "./ui.js";
 import { trainTab } from "./train.js";
 import { naturesView, openNatures, unchosen, formsView, examsTab } from "./rites.js";
 import { shopTab, shopNews } from "./shop.js";
@@ -124,8 +124,10 @@ function techTab() {
 }
 function card(t) {
   const b = btn("tcard" + (t.id === V.open ? " on" : "") + (t.locked && !t.owned ? " locked" : "") + (t.closed && !t.owned ? " closed" : "") + (rare(t) ? " rare" : ""), null, () => open(t.id)); b.dataset.e = t.element; const g = glyphs(t);
-  b.append(img(`img/t/${t.id}.webp`), g, el("span", "t", el("h3", "", formName(t, t.form)), el("span", "f", el("span", "", energyText(shape(t, t.form))), t.owned ? el("span", "own", t.slot != null ? "Equipped" : `Rank ${roman(t.rank)}`) : t.closed ? el("span", "lock", `Only ${ELEMENT[(t.with && S.me.natures.chosen.includes(t.element) ? t.with : t.element)]}`) : t.locked ? el("span", "lock", "Locked") : price(t)))); return b;
+  b.append(img(`img/t/${t.id}.webp`), g, el("span", "t", el("h3", "", formName(t, t.form)), el("span", "f", el("span", "", energyText(shape(t, t.form))), t.owned ? el("span", "own", t.slot != null ? "Equipped" : `Rank ${roman(t.rank)}`) : t.closed ? el("span", "lock", `Only ${ELEMENT[(t.with && S.me.natures.chosen.includes(t.element) ? t.with : t.element)]}`) : t.locked ? el("span", "lock", "Locked") : prices(t)))); if (t.awake || grownOf(t.id)) { b.classList.add(t.awake ? "awake" : "grows"); b.title = t.awake ? "Awakened" : "Can be awakened"; } return b;
 }
+// A price, and what may be paid instead
+const has = p => !!(p && (p.ryo || p.tokens || p.gems)), prices = t => { const s = price(t); if (has(t.or)) s.append(el("span", "or", "or"), purse(t.or)); return s; };
 const rare = t => !!(t.with || t.gems || t.reqGoal || (t.tokens || 0) >= 25);
 // Saved loadouts: a tap puts one on, a tap on a free one keeps what you wear now
 function sets() {
@@ -133,20 +135,31 @@ function sets() {
     if (shut) b.classList.add("shut"); if (!s?.length) b.classList.add("empty"); b.title = shut ? "For members" : s?.length ? s.map(id => tech(id).name).join(", ") : "Free: tap to keep your loadout"; b.setAttribute("aria-label", `Loadout ${i + 1}. ${b.title}`); out.push(b); }
   return [el("span", "dim", "Loadouts"), ...out];
 }
-function open(id) { V.open = id; Engine.sfx("click"); render(); $("detail").scrollTop = 0; if (id !== "?") preview(id); }
+function open(id) { V.open = id; V.grown = false; Engine.sfx("click"); render(); $("detail").scrollTop = 0; if (id !== "?") preview(id); }
 function closeDetail() { V.open = ""; render(); stand(); }
 function renderDetail() {
   const d = $("detail"); d.hidden = !V.open || V.tab !== "techniques"; if (d.hidden) { d.replaceChildren(); return; }
   const x = btn("close", "×", closeDetail); x.setAttribute("aria-label", "Close"); if (V.open === "?") { d.replaceChildren(el("header", "", el("div", "", el("h2", "", "How fighting works")), x), guide()); return; }
   const t = S.me.techniques.find(k => k.id === V.open), g = glyphs(t), act = el("div", "row"), rank = t.rank || 1, more = t.owned && rank < S.me.maxRank; d.dataset.e = t.element;
-  if (!t.owned) { if (t.locked) act.append(el("span", "lock grow", t.lockReason), price(t)); else { const b = btn("primary", "Buy", () => deal(b, () => api("POST", "/api/shop/buy", { technique: t.id }), () => `You learned ${t.name}.`)); b.append(price(t)); b.disabled = !!shortBy(t); act.append(b); if (b.disabled) act.append(el("span", "dim grow", shortBy(t))); } }
+  if (!t.owned) { if (t.locked) act.append(el("span", "lock grow", t.lockReason), prices(t)); else {
+    const two = has(t.or), buy = (p, gems) => { const b = btn("primary", two ? "" : "Buy", () => deal(b, () => api("POST", "/api/shop/buy", { technique: t.id, gems }), () => `You learned ${t.name}.`)); b.append(purse(p)); b.setAttribute("aria-label", `Buy for ${inWords(p)}`); b.disabled = !!lacks(p); return b; }, list = [buy(askOf(t), false), ...(two ? [buy(t.or, true)] : [])];
+    if (two) act.append(el("span", "dim", "Buy for"), list[0], el("span", "dim", "or"), list[1]); else act.append(list[0]); if (list.every(b => b.disabled)) act.append(el("span", "dim grow", shortBy(t))); } }
   else {
     const eq = mine().map(k => k.id), has = eq.includes(t.id), b = btn(has ? "soft" : "primary", has ? "Take off" : "Equip", () => deal(b, () => api("PUT", "/api/loadout", { slots: has ? eq.filter(k => k !== t.id) : [...eq, t.id] }), () => (S.room ? "Saved. It counts from your next room." : has ? `${t.name} stays home.` : `${t.name} is equipped.`))); b.disabled = has ? eq.length < 2 : eq.length >= S.me.maxSlots; act.append(b);
     if (more && t.upgradeCost) { const u = btn("soft", `Rank ${roman(t.rank + 1)}`, () => deal(u, () => api("POST", `/api/techniques/${t.id}/upgrade`), r => `${t.name} is now rank ${roman(r.rank)}.`)); u.append(coin("ryo", t.upgradeCost)); u.title = "Each rank adds 12% to damage and healing, except in duels"; u.disabled = S.me.player.ryo < t.upgradeCost; act.append(u); }
     if (!has && b.disabled) act.append(el("span", "dim grow", `All ${S.me.maxSlots} slots are full. Take one off first.`));
   }
-  act.append(btn("soft", "Show again", () => preview(t.id)));
-  d.replaceChildren(el("header", "", g, el("div", "", el("h2", "", formName(t, t.form)), el("span", "dim", [ELEMENT[t.element] + (t.with ? ` and ${ELEMENT[t.with].toLowerCase()}` : ""), rare(t) ? "rare" : "", t.owned ? `rank ${roman(t.rank)}` : ""].filter(Boolean).join(", "))), x), act, el("p", "", t.desc), ...sheet(shape(t, t.form), rank), more || t.rank > 1 ? el("p", "dim", "Ranks count in missions, the tower, hunts and exams. In duels every technique has rank I.") : "", ...formsView(t));
+  act.append(btn("soft", "Show again", () => { V.grown = false; preview(t.id); }));
+  d.replaceChildren(el("header", "", g, el("div", "", el("h2", "", formName(t, t.form)), el("span", "dim", [ELEMENT[t.element] + (t.with ? ` and ${ELEMENT[t.with].toLowerCase()}` : ""), rare(t) ? "rare" : "", t.owned ? `rank ${roman(t.rank)}` : "", t.awake ? "awakened" : ""].filter(Boolean).join(", "))), x), act, el("p", "", t.desc), ...sheet(shape(t, t.form), rank), more || t.rank > 1 ? el("p", "dim", "Ranks count in missions, the tower, hunts and exams. In duels every technique has rank I.") : "", ...growth(t), ...formsView(t));
+}
+// The few techniques that can become a greater version of themselves
+function growth(t) {
+  const a = grownOf(t.id); if (!a) return []; const box = el("div", "growth"), row = el("div", "row"); box.dataset.e = t.element;
+  if (t.awake) { box.append(el("b", "", "Awakened"), el("p", "", a.text)); return [box]; }
+  const need = S.me.player.level < a.reqLevel ? `Needs level ${a.reqLevel}.` : !t.owned ? "Learn the technique first." : t.rank < S.me.awakenRank ? `Raise it to rank ${roman(S.me.awakenRank)} first.` : lacks({ tokens: a.tokens }), see = btn("soft", V.grown ? "See it as it is" : "See it awakened", () => { V.grown = !V.grown; render(); preview(t.id); });
+  const go = btn("primary", "Awaken", () => deal(go, () => api("POST", `/api/techniques/${t.id}/awaken`), () => `${a.to.name} is yours.`)); go.append(coin("tokens", a.tokens)); go.disabled = !!need; row.append(go, see); if (need) row.append(el("span", "dim grow", need));
+  const old = facts(t).map(f => f[1]), fresh = facts(a.to).filter(f => !old.includes(f[1])), ul = el("ul", "facts"); for (const [k, text] of fresh) ul.append(el("li", k === "dmg" ? "dmg-f" : k, text));
+  box.append(el("span", "dim", "Can awaken into"), el("b", "", a.to.name), el("p", "", a.text), ul, row); return [box];
 }
 // The numbers of a technique, what it does to whom, and what it combines with
 function sheet(t, rank) {
@@ -169,20 +182,20 @@ function guide() {
 // Performs a technique against a sparring partner. Nothing is sent to the server.
 const PARTNER = { face: "worn", hair: "topknot", outfit: "rogue", weapon: "katana", skin: "honey", hairC: "#1c1512", eyes: "#4a3421", a: "#3d4a5c", b: "#2a3038", t: "#9aa7b5" };
 const NIGHT = ["void", "illusion", "water"];
-export function sample(t, look) {
+export function sample(t, look, awake) {
   const base = { maxHp: 170, energy: 100, cooldowns: {}, status: {} }, hits = [], n = Math.max(1, t.hits || 1), fx = (t.effects || []);
   if (t.attack) for (let i = 0; i < n; i++) hits.push({ target: "e", amount: t.lo ? Math.round((t.lo + t.hi) / 2) : 0, effects: i === n - 1 ? fx.filter(e => !e.self).map(e => ({ id: e.id, turns: Math.max(1, e.turns) })) : [] });
-  return { list: [{ ...base, side: "p", name: "", look, hp: 110, moves: [{ id: t.id, rank: 1 }] }, { ...base, side: "e", name: "Partner", look: PARTNER, hp: 170, moves: [] }], theme: NIGHT.includes(t.element) ? "night" : t.element === "storm" ? "storm" : t.element === "wind" || t.element === "earth" || t.element === "steel" ? "day" : "dusk",
+  return { list: [{ ...base, side: "p", name: "", look, hp: 110, moves: [{ id: t.id, rank: 1, awake: !!awake }] }, { ...base, side: "e", name: "Partner", look: PARTNER, hp: 170, moves: [] }], theme: NIGHT.includes(t.element) ? "night" : t.element === "storm" ? "storm" : t.element === "wind" || t.element === "earth" || t.element === "steel" ? "day" : "dusk",
     ev: { kind: "move", actor: "p", target: "e", move: t.id, gain: t.gain, blood: t.blood, hits, heals: t.heal ? [{ target: "p", amount: t.heal }] : [], buffs: fx.filter(e => e.self).map(e => ({ target: "p", id: e.id, turns: Math.max(1, e.turns) })), cleansed: t.cleanse ? ["p"] : [] } };
 }
 async function preview(id) {
-  const run = ++V.run, t = tech(id), s = sample(t, S.me.player.look); layout(); await Engine.preload([id]); if (run !== V.run || !inHub()) return;
+  const run = ++V.run, own = S.me.techniques.find(k => k.id === id), awake = !!(own?.awake || V.grown), s = sample(tech(id, "", awake), S.me.player.look, awake); layout(); await Engine.preload([id]); if (run !== V.run || !inHub()) return;
   await Engine.setup(s.list, { theme: s.theme }); layout(); await new Promise(r => setTimeout(r, 450)); if (run !== V.run || !inHub()) return;
   await Engine.playEvents([s.ev]); await new Promise(r => setTimeout(r, 1500)); if (run === V.run && inHub() && V.open === id) preview(id); // keeps showing it while the card is open
 }
 
 /* ---------- wardrobe ---------- */
-const KINDS = [["legend", "Legends"], ["outfit", "Clothes"], ["hair", "Hair"], ["face", "Face"], ["mark", "Marks"], ["iris", "Eyes"], ["gear", "Head"], ["back", "Back"], ["weapon", "Weapon"], ["pet", "Pet"], ["colours", "Colours"]];
+const KINDS = [["legend", "Legends"], ["outfit", "Clothes"], ["hair", "Hair"], ["face", "Face"], ["mark", "Marks"], ["iris", "Eyes"], ["gear", "Head"], ["back", "Back"], ["pose", "Stance"], ["weapon", "Weapon"], ["pet", "Pet"], ["colours", "Colours"]];
 const BARE = { gear: "Nothing", back: "Nothing", mark: "No mark", iris: "Plain eyes", pet: "No pet" }; // what may be left off
 const SKIN = { ivory: "#eec2a3", sand: "#e2ae86", honey: "#c98d60", bronze: "#9c6440", umber: "#6b4029", ash: "#c3b7b4" };
 const CLOTH = { a: "Main cloth", b: "Second cloth", t: "Trim" };
@@ -222,7 +235,7 @@ function wardrobeTab() {
   const look = V.try || S.me.player.look, cats = el("div", "cats"); cats.setAttribute("role", "tablist");
   for (const [id, name] of KINDS) { const b = btn("", name, () => { Engine.sfx("click"); V.kind = id; V.page = -1; render(); Engine.frameShow({ shift: 0, ...zoomFor() }); }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", V.kind === id); if (PARTS.includes(id) && look[id] && !itemOf(id, look[id])?.owned) b.className = "trying"; cats.append(b); }
   const head = el("div", "stick", el("h2", "", "Wardrobe"), cats), out = [head]; if (V.kind === "colours") return [...out, colours(look)];
-  const cur = look[V.kind] && itemOf(V.kind, look[V.kind]), who = V.kind === "legend" && S.me.legends.find(l => isLegend(l, look)), note = el("p", "dim worn", V.kind === "iris" && !cur ? "Plain eyes. A pattern gives you something in every fight while you wear it." : V.kind === "legend" ? (who ? `${who.title}. ${who.text}` : "Complete looks of the people this world talks about.") : cur ? `${cur.name}. ${cur.text || ""}` : V.kind === "outfit" ? "" : BARE[V.kind] ? BARE[V.kind] + "." : "");
+  const cur = look[V.kind] && itemOf(V.kind, look[V.kind]), who = V.kind === "legend" && S.me.legends.find(l => isLegend(l, look)), note = el("p", "dim worn", V.kind === "iris" && !cur ? "Plain eyes. A pattern gives you something in every fight while you wear it." : V.kind === "legend" ? (who ? `${who.title}. ${who.text}` : "Complete looks of the people this world talks about.") : cur ? `${cur.name}. ${cur.text || ""}` : V.kind === "outfit" ? "" : V.kind === "pose" ? "How you stand when nobody is fighting." : BARE[V.kind] ? BARE[V.kind] + "." : "");
   if (V.kind === "gear" && cur?.side) { const side = look.gear.endsWith("_side"); note.append(segment([["", "On the face"], ["_side", "On the side"]], side ? "_side" : "", x => wear({ gear: cur.part + x }))); }
   out.push(el("div", "shelf", note, el("div", "pager")), el("div", "pieces")); return out;
 }

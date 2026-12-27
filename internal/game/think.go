@@ -185,6 +185,14 @@ func (c *core) hitWorth(a, d *Fighter, t Technique, rank int) float64 {
 		v += w * effects
 	}
 	v += float64(min(t.Drain, d.Energy)) * .3
+	if t.Delay > 0 {
+		for _, m := range d.Moves {
+			if d.Cooldowns[m.ID] > 0 {
+				v += .8 * effects * float64(t.Delay)
+			}
+		}
+		v += 1.5 * effects * float64(t.Delay) // and the one that was ready
+	}
 	if t.Disperse || t.Steal {
 		share := .8
 		if t.Steal {

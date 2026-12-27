@@ -109,6 +109,10 @@ func (p *Progress) Attune(chosen []string, owned map[string]int) (Attunement, er
 			a.Back.Ryo += UpgradeCost(t, r)
 		}
 		a.Back.Ryo += len(p.Forms[id]) * FormCost(t)
+		if p.Awake[id] {
+			a.Back.Tokens += awakened[id].Tokens
+			delete(p.Awake, id)
+		}
 		delete(p.Forms, id)
 		delete(p.Form, id)
 	}

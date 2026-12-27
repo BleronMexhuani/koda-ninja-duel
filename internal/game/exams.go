@@ -73,7 +73,7 @@ var Exams = []Exam{
 				Foe: Enemy{ID: "shiran", Name: "Shiran", Title: "The surgeon of the long war", MaxHP: 320, Power: 1.1, Rank: 2, Moves: []string{"strike", "violetrain", "burden", "shadowbind", "emberheart", "fireball", "guard"}, Energy: 45,
 					Look: Look{Face: "refined", Hair: "swept", Outfit: "wanderer", Gear: "wrap", Back: "scarf", Weapon: "scythe", Pet: "cat", Skin: "ash", HairC: "#cfd8c8", Eyes: "#8f97a3", A: "#eef1f4", B: "#6e1c2c", T: "#2b323c"}}},
 			{Name: "The master", Brief: "Nothing holds him any more: no stun, no ice, no sleep. He gets up slowly, and he is not in a hurry.", Twist: "steady", Ryo: 2500, XP: 1400,
-				Foe: Enemy{ID: "genzai", Name: "Genzai", Title: "Master of the five halls", MaxHP: 325, Power: 1.04, Rank: 3, Moves: []string{"strike", "wheel", "echo", "mountainfist", "phoenix", "thunderstep", "dawnguardian", "waitingblade"}, Energy: 50,
+				Foe: Enemy{ID: "genzai", Name: "Genzai", Title: "Master of the five halls", MaxHP: 300, Power: .98, Rank: 3, Moves: []string{"strike", "wheel", "echo", "mountainfist", "phoenix", "thunderstep", "dawnguardian", "waitingblade"}, Energy: 50,
 					Look: Look{Face: "elder", Hair: "halfup", Outfit: "samurai", Back: "cape", Weapon: "odachi", Pet: "dragon", Mark: "moon", Skin: "sand", HairC: "#eef1f4", Eyes: "#ffd25e", A: "#23306e", B: "#1b1c24", T: "#d6a53e"}}},
 		}},
 }

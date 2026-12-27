@@ -18,6 +18,7 @@ type Look struct {
 	Pet    string `json:"pet"`
 	Mark   string `json:"mark,omitempty"` // scars, paint and tattoos on the face
 	Iris   string `json:"iris,omitempty"` // the pattern of the eyes
+	Pose   string `json:"pose,omitempty"` // how they stand when nobody is fighting
 	Skin   string `json:"skin"`
 	HairC  string `json:"hairC"`
 	Eyes   string `json:"eyes"`
@@ -116,7 +117,7 @@ var Wardrobe = []Item{
 	item("mark", "flame", "Flame tattoo", 500), item("mark", "kabuki", "Stage paint", 600),
 
 	// Eyes are the strongest thing a fighter can wear, and priced like it.
-	item("iris", "slit", "Cat eyes", 5000).at(5, "").give("dodge", .08),
+	item("iris", "slit", "Cat eyes", 5000).at(5, "").give("dodge", .04, "speed", .01),
 	item("iris", "compass", "Compass eyes", 6000).at(6, "").give("crit", .16),
 	item("iris", "rings", "Ripple eyes", 6500).at(6, "").give("energy", 3),
 	item("iris", "star", "North star eyes", 6500).at(6, "").give("luck", .15, "aim", .10),
@@ -128,11 +129,23 @@ var Wardrobe = []Item{
 	item("hair", "swept", "Swept", 150), item("hair", "topknot", "Topknot", 150), item("hair", "long", "Long", 200), item("hair", "twintails", "Twin tails", 200), item("hair", "braid", "Braid", 250), item("hair", "mane", "Mane", 300),
 	item("hair", "undercut", "Undercut", 150), item("hair", "buns", "Twin buns", 200), item("hair", "wolfcut", "Wolf cut", 250), item("hair", "curls", "Curls", 250), item("hair", "spikytail", "Brush tail", 250), item("hair", "halfup", "Half tied", 300),
 	item("hair", "princess", "Court cut", 350), item("hair", "gust", "Gust", 400), item("hair", "dreads", "Rope locks", 400), item("hair", "raven", "Raven", 500), item("hair", "flame", "Rising flame", 600), item("hair", "mohawk", "Crest", 600),
+	item("hair", "ronin", "Ronin", 450), item("hair", "thorn", "Thorn", 550), item("hair", "veil", "Veil", 700),
+	item("hair", "rose", "Rose", 600), item("hair", "hime", "Straight cut", 350), item("hair", "ribbon", "High ribbon", 450), item("hair", "crest", "Swept band", 400), item("hair", "ripple", "Soft waves", 500),
+	item("hair", "plume", "White plume", 650), item("hair", "flip", "Kicked tips", 300), item("hair", "slant", "Slope cut", 350), item("hair", "wildtail", "Wild tail", 400), item("hair", "lowtails", "Low tails", 300),
+	item("hair", "bows", "Ribbon tails", 550), item("hair", "pinned", "Pinned bob", 500), item("hair", "feathered", "Feather cut", 350), item("hair", "crossed", "Side sweep", 300), item("hair", "cloud", "Cloud", 600),
+	item("hair", "drift", "High parting", 250), item("hair", "cascade", "Cascade", 650), item("hair", "onlooker", "One eye", 450), item("hair", "quill", "Quills", 300), item("hair", "page", "Page", 200),
+	item("hair", "halfcut", "Half shaved", 450), item("hair", "tumble", "Tumbled", 300), item("hair", "fuzz", "Tight curls", 250), item("hair", "quiff", "Quiff", 250), item("hair", "burr", "Burr", 400),
+	item("hair", "bristle", "Bristle", 350), item("hair", "platform", "Flat top", 300), item("hair", "shag", "Shag", 350), item("hair", "straw", "Sun-dried", 300), item("hair", "bowl", "Bowl cut", 200),
+	item("hair", "breeze", "Side wave", 250), item("hair", "drape", "Drape", 450), item("hair", "horns", "Tufts", 400), item("hair", "scruff", "Scruff", 300), item("hair", "moss", "Tousled", 300),
+
+	item("pose", "swagger", "At ease", 0), item("pose", "folded", "Unimpressed", 0), item("pose", "drawn", "Hand on the hilt", 300), item("pose", "perch", "On the rooftop", 400), item("pose", "beckon", "Come on, then", 600),
 
 	item("outfit", "wanderer", "Wanderer", 0).give("heal", .05).sewn("#8f3526", "#2a3247", "#b98d4c"), item("outfit", "shinobi", "Field vest", 400).give("dodge", .02).sewn("#1f4a4a", "#2f6a62", "#cfd8c8"), item("outfit", "rogue", "Road leathers", 500).give("crit", .03).sewn("#7a3b22", "#3a3f34", "#8d7a58"), item("outfit", "kimono", "Silk kimono", 700).give("energy", 1).sewn("#b9c9da", "#3c5878", "#eef3f8"),
 	item("outfit", "duelist", "Duelist", 800).give("might", .025).sewn("#23424a", "#c9a24a", "#e6e2d8"), item("outfit", "monk", "Temple robe", 900).give("wash", .06, "heal", .05).sewn("#55606e", "#2b323c", "#a9b6c4"), item("outfit", "samurai", "Laced armour", 2200).give("tough", .04).sewn("#7d1c18", "#1b1c24", "#c9963c"), rare("outfit", "crow", "Crow coat", 40, 7, "").give("will", .15, "dodge", .02).sewn("#17161b", "#6e1214", "#8f8a80"),
+	item("outfit", "vanguard", "Vanguard plate", 3200).at(4, "").give("tough", .03, "aim", .04).sewn("#3d5a8a", "#17191f", "#e8ebf2"), rare("outfit", "regent", "Regent's armour", 85, 9, "").give("tough", .05, "will", .15).sewn("#1f4f55", "#5a1a1c", "#e2c67a"),
 
-	item("gear", "headband", "Steel headband", 200).give("tough", .015), item("gear", "halfmask", "Half mask", 250).give("will", .08), item("gear", "straw", "Straw hat", 350).give("wash", .05), item("gear", "hood", "Hood", 400).give("dodge", .015),
+	item("gear", "headband", "Steel headband", 200).give("tough", .015), item("gear", "halfmask", "Half mask", 250).give("will", .08), item("gear", "straw", "Straw hat", 350).give("wash", .05), item("gear", "browband", "Long browband", 250).give("crit", .015), item("gear", "spectacles", "Dark glasses", 450).give("aim", .05), item("gear", "bowler", "Bowler", 500).give("luck", .04),
+		item("gear", "roadscarf", "Road scarf", 500).give("dodge", .015), item("gear", "desert", "Desert cloth", 600).give("no:fire", .04), item("gear", "plumed", "Hunter's visor", 800).give("aim", .05, "crit", .01), item("gear", "chef", "Cook's hat", 700).give("heal", .06), item("gear", "fleece", "Wool hood", 900).give("tough", .015), item("gear", "hood", "Hood", 400).give("dodge", .015),
 	item("gear", "bandana", "Bandana", 200).give("crit", .015), item("gear", "goggles", "Brass goggles", 350).give("aim", .05), item("gear", "wrap", "Night wrap", 400).give("dodge", .015), item("gear", "blossom", "Festival pins", 450).give("heal", .06), item("gear", "horns", "Horned band", 700).give("might", .015),
 	mask("rabbit", "Rabbit mask", 700, 0).give("start", 6), mask("monkey", "Monkey mask", 700, 0).give("luck", .05), mask("cat", "Cat mask", 900, 0).give("dodge", .02), mask("bear", "Bear mask", 900, 0).give("hp", .025), mask("fox", "Fox mask", 1100, 0).give("will", .18), mask("wolf", "Wolf mask", 1300, 0).give("leech", .03), mask("hawk", "Hawk mask", 1500, 0).give("aim", .05, "crit", .02), mask("hollow", "Hollow mask", 0, 30).give("tough", .03),
 	item("gear", "kabuto", "Crescent helmet", 2000).give("tough", .03), rare("gear", "oni", "Oni mask", 25, 0, "hunter10").give("might", .03), rare("gear", "crow", "Crow mask", 0, 0, "nightmare").give("will", .15, "luck", .04),
@@ -220,7 +233,7 @@ func (l Look) Check(owned map[string]bool, was Look) error {
 		it, ok := ItemByID(id)
 		return ok && (it.Free() || owned[it.ID])
 	}
-	for _, p := range [][2]string{{"face", l.Face}, {"hair", l.Hair}, {"outfit", l.Outfit}, {"gear", l.Gear}, {"back", l.Back}, {"weapon", l.Weapon}, {"pet", l.Pet}, {"mark", l.Mark}, {"iris", l.Iris}} {
+	for _, p := range [][2]string{{"face", l.Face}, {"hair", l.Hair}, {"outfit", l.Outfit}, {"gear", l.Gear}, {"back", l.Back}, {"weapon", l.Weapon}, {"pet", l.Pet}, {"mark", l.Mark}, {"iris", l.Iris}, {"pose", l.Pose}} {
 		if p[1] == "" && p[0] != "face" && p[0] != "hair" && p[0] != "outfit" && p[0] != "weapon" {
 			continue
 		}
@@ -281,7 +294,7 @@ func (l Look) legend(has func(string) bool) bool {
 // pieces lists the wardrobe ids of everything a look wears.
 func (l Look) pieces() []string {
 	var out []string
-	for _, p := range [][2]string{{"face", l.Face}, {"hair", l.Hair}, {"outfit", l.Outfit}, {"gear", strings.TrimSuffix(l.Gear, "_side")}, {"back", l.Back}, {"weapon", l.Weapon}, {"pet", l.Pet}, {"mark", l.Mark}, {"iris", l.Iris}} {
+	for _, p := range [][2]string{{"face", l.Face}, {"hair", l.Hair}, {"outfit", l.Outfit}, {"gear", strings.TrimSuffix(l.Gear, "_side")}, {"back", l.Back}, {"weapon", l.Weapon}, {"pet", l.Pet}, {"mark", l.Mark}, {"iris", l.Iris}, {"pose", l.Pose}} {
 		if p[1] != "" {
 			out = append(out, p[0]+":"+p[1])
 		}

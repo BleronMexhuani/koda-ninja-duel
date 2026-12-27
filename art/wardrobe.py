@@ -575,7 +575,134 @@ def gear_horns():
     return m
 
 
-GEAR = {"goggles": gear_goggles, "bandana": gear_bandana, "wrap": gear_wrap, "blossom": gear_blossom, "horns": gear_horns, "headband": gear_headband, "halfmask": gear_halfmask, "oni": gear_oni, "fox": gear_fox, "crow": gear_crow, "straw": gear_straw, "hood": gear_hood, "kabuto": gear_kabuto}
+# ---------- hats and hoods ----------
+def crown(m, base, prof, col, pleat=0., folds=14, lean=(0, 0), n=72, rows=26, w="head"):
+    """A hat body around the head. prof: [(height, radius factor)], from the brim to the top."""
+    hs = [h for h, _ in prof]; rs = [r for _, r in prof]; H = hs[-1]
+    def f(x, y, z):
+        t = (z + 1) / 2; h = t * H; r = float(np.interp(h, hs, rs)); a = math.atan2(x, y); q = math.hypot(x, y); k = r / max(q, 1e-6) if q > .02 else 0
+        k *= 1 + pleat * math.sin(a * folds + 1.3 * math.sin(a * 3)) * smooth(t / .3)
+        return x * k * HR[0] + lean[0] * t * t, y * k * HR[1] + lean[1] * t * t, h
+    m.ball(base, (1, 1, 1), w, col, n=n, m=rows, shape=f)
+
+
+def gear_bowler():
+    """A round felt hat with a curled brim and a wide ribbon."""
+    m = Mesh(); b = P(0, -.06, .40)
+    crown(m, b, [(0, 1.06), (.030, 1.10), (.060, 1.06), (.082, .92), (.094, .66), (.099, .30), (.100, .02)], "A")
+    ring = lambda r, z, q=1.: (b + V(0, 0, z), HR[0] * r, HR[1] * r * q, "head")
+    m.loft([ring(1.02, -.001), ring(1.30, -.006), ring(1.52, -.004), ring(1.66, .010), ring(1.685, .016), ring(1.66, .019), ring(1.50, .006), ring(1.28, .003), ring(1.08, .006)], ["A:.7", "A:.8", "A:.9", "A", "A:1.1", "A", "A", "A"], n=64, caps=(False, False))
+    m.loft([ring(1.085, .003), ring(1.125, .005), ring(1.128, .026), ring(1.085, .028)], "B", n=56, caps=(False, False))
+    k = P(1.14, -.06, .40) + V(0, 0, .015); m.ball(k, (.006, .010, .011), "head", "B:.85", n=12, m=8)
+    for q in (1, -1):
+        m.strip([(k + V(.004, q * (.004 + .020 * t), .004 * math.sin(t * 5)), V(1, 0, 0), .006 + .008 * t) for t in (0, .35, .7, 1)], .012, "head", "B", thick=.003)
+    return m
+
+
+def gear_chef():
+    """Tall, white and starched: whoever wears it does not take orders."""
+    m = Mesh(); b = P(0, -.05, .36)
+    crown(m, b, [(0, 1.08), (.050, 1.09), (.062, 1.13), (.110, 1.34), (.150, 1.52), (.178, 1.46), (.192, 1.10), (.196, .60), (.194, .02)], "C#d9d7d0", .045, 15, (.010, -.012), 96, 34)
+    m.loft([(b + V(0, 0, z), HR[0] * r, HR[1] * r, "head") for z, r in ((-.004, 1.06), (-.003, 1.125), (.052, 1.130), (.055, 1.08))], "C#e6e4dd", n=60, caps=(False, False))
+    return m
+
+
+def gear_fleece():
+    """A hood of thick wool with two long ears."""
+    m = Mesh(); rng = random.Random(4)
+    def f(x, y, z):
+        a = head_shape(x, y, z, .3); k = 1.20
+        if y > .30:
+            k = lerp(1.20, .84, smooth((y - .30) / .22) * smooth((.86 - abs(x)) / .22) * smooth((.66 - z) / .18))
+        return a[0] * k, a[1] * k, a[2] * k
+    m.ball(HC, HR, "head", "C#b9b2a4", n=56, m=44, shape=f)
+    N = 330
+    for i in range(N):  # tufts, evenly over the hood
+        z = 1 - 2 * (i + .5) / N; r = math.sqrt(1 - z * z); a = i * 2.39996; x, y = r * math.sin(a), r * math.cos(a)
+        if y > .18 and abs(x) < .86 and z < .64 and z > -.97 or z < -.80 and y < .2:
+            continue
+        p = f(x, y, z); c = P(*[v * 1.03 for v in p]); s = rng.uniform(.0135, .0185); t = rng.uniform(.86, 1.08)
+        m.ball(c, (s, s, s * .92), "head", "C#%02x%02x%02x" % tuple(int(v * t) for v in (222, 215, 200)), n=9, m=6, shape=lambda x, y, z, q=rng.uniform(0, 6): (x * (1 + .16 * math.sin(5 * y + q)), y * (1 + .16 * math.sin(5 * z + q)), z * (1 + .16 * math.sin(5 * x + q))))
+    for i in range(34):  # a collar of wool
+        a = math.tau * i / 34; m.ball(V(.098 * math.sin(a), -.010 + .100 * math.cos(a), 1.468 + .012 * math.sin(i * 2.1) - .012 * abs(math.sin(a))), (.021, .021, .023), {"neck": .6, "chest": .4}, "C#d2ccbf", n=9, m=6, shape=lambda x, y, z, q=i: (x * (1 + .15 * math.sin(5 * y + q)), y, z * (1 + .15 * math.sin(5 * x + q))))
+    for q in (1, -1):
+        e = [(P(q * .46, -.10, 1.10), .014, .020), (P(q * .56, -.12, 1.42), .021, .013), (P(q * .60, -.10, 1.80), .019, .010), (P(q * .55, -.06, 2.10), .009, .006), (P(q * .53, -.05, 2.20), .002, .002)]
+        m.loft([(c, a, b, "head") for c, a, b in e], "C#d8d1c2", n=18); m.loft([(c + V(0, .0085 if j < 2 else .006, 0), a * .55, b * .5, "head") for j, (c, a, b) in enumerate(e[:4])], "C#b98a84", n=12)
+    return m
+
+
+def gear_plumed():
+    """A hunter's visor: a dark beak over the brow, a brass disc at each ear, and striped feathers."""
+    m = Mesh()
+    def f(x, y, z):
+        y = abs(y) if y < 0 else y; a = math.atan2(x, max(1e-4, y)); r = math.sin(math.acos(max(-1, min(1, z)))); ext = 1.06 + .62 * r * math.cos(a) ** 2.2 * (1 - abs(z)) ** .3
+        return math.sin(a) * 1.12 * max(.55, r) * (1 - .06 * math.cos(a)), math.cos(a) * ext, .40 + .30 * z - .34 * max(0, ext - 1.06) * 1.3 - .10 * abs(math.sin(a))
+    m.ball(HC, HR, "head", "V#1d3a2c", n=60, m=22, shape=f)
+    m.strip([(P(math.sin(a) * 1.13, math.cos(a) * 1.13, .40 - .06 * abs(math.sin(a))), V(math.sin(a), math.cos(a), .1), .014) for a in [lerp(1.3, math.tau - 1.3, i / 34) for i in range(35)]], .014, "head", "L#33241a", thick=.004)
+    for q in (1, -1):
+        c = P(q * 1.12, -.04, .28); x = V(q, 0, 0)
+        for r, h, col in ((.030, .004, "M#6b4a22"), (.026, .009, "M#b58a48"), (.017, .012, "M#4a3218"), (.009, .016, "M#d8b060")):
+            m.loft([(c - x * .004, r, r, "head"), (c + x * h, r, r, "head"), (c + x * (h + .0015), r * .9, r * .9, "head")], col, n=30, hint=V(0, 1, 0))
+        for i, (up, back, L) in enumerate(((.95, -.55, .150), (.55, -.85, .165), (.12, -1.0, .150), (-.30, -.95, .125))):
+            d = V(q * .28, back, up).normalized(); s = d.cross(x).normalized(); n = 9
+            for j in range(n):  # one stripe after the other
+                t0, t1 = j / n, (j + 1.04) / n; w = lambda t: .0042 + .0150 * math.sin(PI * min(1, .10 + t * .88)) ** .7; pt = lambda t: c + x * (.010 + .012 * t) + d * (L * t) + V(0, 0, -.030 * t * t)
+                m.strip([(pt(t), x, w(t)) for t in (t0, (t0 + t1) / 2, t1)], .01, "head", ("C#e2d6bc", "C#4a2f1e")[j % 2] if j < n - 1 else "C#8f1c18", thick=.0022)
+    return m
+
+
+def gear_desert():
+    """Linen wound over the head, with two long ends that keep sun and sand off the cheeks."""
+    m = Mesh()
+    def f(x, y, z):
+        a = head_shape(x, y, z, .3); line = .26 if y > 0 else lerp(.26, -.45, smooth(-y / .7)); k = 1.13 + .020 * math.sin(z * 24 + x * 7) if z > line else .78
+        return a[0] * k, a[1] * k, a[2] * k + (.10 * smooth((z - .3) / .7) if z > line else 0)
+    m.ball(HC, HR, "head", "B", n=72, m=60, shape=f)
+    for z0, tilt, w, k in ((.36, .02, .030, 1.17), (.52, -.12, .030, 1.17), (.62, .16, .030, 1.13), (.80, -.16, .028, 1.02)):
+        r = k * math.sqrt(max(.2, 1 - (z0 * .62) ** 2)) + .05; m.strip([(P(math.sin(a) * r, math.cos(a) * r, z0 + tilt * math.sin(a) + .02 * math.sin(a * 5)), V(math.sin(a), math.cos(a), z0 * .5), w * (1 + .12 * math.sin(a * 4 + z0 * 9))) for a in [lerp(-PI, PI, i / 48) for i in range(49)]], w, "head", "B:%.2f" % (.84 + .2 * z0), thick=.005)
+    for q in (1, -1):
+        for j in range(2):
+            m.strip([(P(q * (1.13 + .05 * j + .10 * math.sin(t * 2.4)), .34 - .42 * j + .10 * t, .34) + V(q * .012 * t, .004 * math.sin(t * 9 + j), -.190 * t * (1 - .12 * j)), V(q, .35 - .3 * j, .05), .026 + .010 * t, "head" if t < .45 else {"head": 1.45 - t, "chest": t - .45}) for t in [i / 12 for i in range(13)]], .03, "head", ("B", "B:.82")[j], thick=.003)
+    k = P(-.30, 1.02, .72); m.ball(k, (.016, .010, .013), "head", "B:.95", n=14, m=10)
+    return m
+
+
+def gear_spectacles():
+    """Dark glass in a square black frame."""
+    m = Mesh()
+    for q in (1, -1):
+        x0, x1 = .10, .80; z0, z1 = -.17, .13; p = lambda x, z: P(q * x, 1.115 - .30 * max(0, x - .25) ** 1.7, z - .02)
+        m.strip([(p(lerp(x0 + .04, x1 - .04, i / 8), (z0 + z1) / 2), V(q * .35 * i / 8, 1, 0), (z1 - z0) / 2 * HR[2] * .92) for i in range(9)], .015, "head", "W#0c0d12", thick=.0025)
+        ring = [(lerp(x0, x1, i / 8), z1) for i in range(9)] + [(x1, lerp(z1, z0, i / 4)) for i in range(1, 5)] + [(lerp(x1, x0, i / 8), z0 + .02 * math.sin(PI * i / 8) * -1) for i in range(1, 9)] + [(x0, lerp(z0, z1, i / 4)) for i in range(1, 5)]
+        m.strip([(p(x, z) + V(0, .0012, 0), (p(x, z) - p(.45, -.02)).normalized() + V(0, .2, 0), .0032) for x, z in ring], .003, "head", "X#101014", up=V(0, 1, 0), thick=.0042)
+        m.strip([(P(q * lerp(.80, 1.08, min(1, t * 2.2)), lerp(.93, -.12, t), .08 - .10 * max(0, t - .8)), V(q, .1, 0), .0055 - .002 * t) for t in [i / 10 for i in range(11)]], .005, "head", "X#101014", thick=.0035)
+    m.strip([(P(x, 1.125, .02 + .05 * (1 - (x / .12) ** 2)), V(0, 1, .2), .0032) for x in (-.12, -.06, 0, .06, .12)], .003, "head", "X#101014", thick=.0035)
+    return m
+
+
+def gear_roadscarf():
+    """A cloth over nose and mouth, a band on the brow, and a feather that somebody gave away."""
+    m = Mesh(); m.ball(HC, HR, "head", "L#3c241a", n=60, m=46, shape=mask_shape(1.075, -1.1, -.13))
+    m.strip([(P(math.sin(a) * 1.10, math.cos(a) * 1.10, .40 + .05 * math.cos(a)), V(math.sin(a), math.cos(a), .15), .015) for a in [lerp(-PI, PI, i / 48) for i in range(49)]], .015, "head", "L#5a2a1c", thick=.0045)
+    k = P(-1.10, -.20, .38); m.ball(k, (.008, .010, .010), "head", "M#a07a3c", n=12, m=8)
+    for j, (dx, L) in enumerate(((-.010, .120), (-.022, .095))):
+        for i in range(8):
+            t0, t1 = i / 8, (i + 1.04) / 8; w = lambda t: .0035 + .0105 * math.sin(PI * min(1, .12 + t * .86)) ** .7; pt = lambda t: k + V(dx * (t + .4), -.012 * j + .010 * t, -.008 - L * t)
+            m.strip([(pt(t), V(-1, .2, 0), w(t)) for t in (t0, (t0 + t1) / 2, t1)], .01, "head", ("C#ded2ba", "C#4a3020")[i % 2], thick=.002)
+    return m
+
+
+def gear_browband():
+    """A broad cloth tied around the forehead, its ends over the shoulder."""
+    m = Mesh()
+    m.loft([(P(0, -.01, u), HR[0] * r, HR[1] * r, "head") for u, r in ((.17, 1.02), (.18, 1.125), (.30, 1.135), (.33, 1.120), (.45, 1.125), (.48, 1.105), (.62, 1.075), (.63, 1.00))], ["B:.7", "B", "B:.82", "B:.9", "B:1.05", "B:.82", "B:.9"], n=56, caps=(False, False))
+    k = P(-.30, -1.14, .36); m.ball(k, (.015, .013, .016), "head", "B:.9", n=14, m=10)
+    for q, L in ((1, .30), (-1, .24)):
+        m.strip([(k + V(-.012 * q * t - .020 * t, -.012 - .050 * math.sin(t * 2.2), -L * t + .006 * q), V(-.2, -1, .1), .013 + .012 * t, "head" if t < .3 else {"head": max(0, 1.3 - t * 1.0), "chest": min(1, t - .3)}) for t in [i / 12 for i in range(13)]], .02, "head", "B:.88", thick=.0028)
+    return m
+
+
+GEAR = {"bowler": gear_bowler, "chef": gear_chef, "fleece": gear_fleece, "plumed": gear_plumed, "desert": gear_desert, "spectacles": gear_spectacles, "roadscarf": gear_roadscarf, "browband": gear_browband, "goggles": gear_goggles, "bandana": gear_bandana, "wrap": gear_wrap, "blossom": gear_blossom, "horns": gear_horns, "headband": gear_headband, "halfmask": gear_halfmask, "oni": gear_oni, "fox": gear_fox, "crow": gear_crow, "straw": gear_straw, "hood": gear_hood, "kabuto": gear_kabuto}
 GEAR.update({k: (lambda f=f: f().m) for k, f in MASKS.items()}); GEAR.update({k + "_side": turned(f) for k, f in MASKS.items()})
 
 

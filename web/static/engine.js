@@ -18,6 +18,7 @@ import { Blend, MOVED } from "./blend.js";
 import { makeMirror } from "./mirror.js";
 import * as World from "./world.js";
 import { MOVES } from "./moves.js";
+import { AWAKE, awakened } from "./awake.js";
 import { sealed, dreaming, butterflies } from "./legends.js";
 import { sfx, isMuted, setMuted } from "./sfx.js";
 
@@ -65,7 +66,7 @@ function flash(c, a = .5) { a *= REDUCED ? .3 : .58; flashEl.style.transition = 
 const tmpC = new THREE.Color(), TAINT = [["poison", "#7f9c4a", .34], ["wound", "#a8242c", .36], ["bleed", "#98222a", .28], ["wither", "#75688c", .50], ["static", "#e8c86a", .24], ["weak", "#7a5c9c", .30], ["kindled", "#f08a3c", .26], ["keen", "#f2cf7c", .20], ["regen", "#7fd0a0", .20]];
 const TAILS = [["tailA", 5], ["tailB", 4]];
 const STAFF = { idle: "m_idle", run: "m_glide", seal: "m_raise", cast: "m_cast", summon: "m_raise", crush: "m_cast", throw: "m_cast", slash: "m_swing", slam: "m_swing", punch: "m_swing", guard: "m_guard", block: "m_guard", backflip: "m_glide", step: "m_glide", stepb: "m_glide", draw: "m_cast", beat: "m_raise", brace: "m_guard" };
-const LOOPS = new Set(["beat", "brace", "seal", "m_raise", "m_cast", "m_glide", "run", "guard", "m_guard", "idle", "m_idle", "proud", "k_idle", "o_idle", "d_idle", "f_idle", "s_idle", "w_guard"]);
+const LOOPS = new Set(["beat", "brace", "seal", "m_raise", "m_cast", "m_glide", "run", "guard", "m_guard", "idle", "m_idle", "proud", "k_idle", "o_idle", "d_idle", "f_idle", "s_idle", "w_guard", "swagger", "folded", "drawn", "perch", "beckon"]);
 // In a fight the weapon stays in the hand, with a stance of its own; it is put away only while the hands are needed for something else
 const STANCE = { katana: "k_idle", odachi: "o_idle", daggers: "d_idle", fan: "f_idle", scythe: "s_idle" }, FREE = new Set(["draw", "beat", "brace", "seal", "cast", "throw", "punch", "uppercut", "summon", "crush", "leap", "dive", "meditate", "kick", "stun"]);
 const NATURE = { fire: "#ff7a2a", wind: "#9ff5e0", storm: "#8fb4ff", water: "#5cc8ff", earth: "#e0a860" };
@@ -119,7 +120,7 @@ class Fighter {
     if (this.still()) return "stun";
     if (this.status.charging) return "m_raise";
     if (this.status.guard) return this.monk ? "m_guard" : "guard";
-    return this.monk ? "m_idle" : "idle";
+    if (this.monk) return "m_idle"; const p = this.wears.pose || "swagger"; return mode === "show" && this.doll && assets.clips[p] ? p : "idle";
   }
   play(name, { fade = .1, rate = 1, loop = false, from = 0, hold = false } = {}) {
     if (this.monk) name = STAFF[name] || name; else if (mode === "fight" && this.doll) { const free = FREE.has(name); if (!free) name = name === "idle" ? STANCE[this.wears.weapon] || name : name === "guard" ? "w_guard" : name === "block" ? "w_block" : name; this.arm(!free); }
@@ -449,6 +450,7 @@ function applyHit(m, h, opt = {}) {
   }
   if (h.effects) afflict(d, h.effects);
   if (h.resisted) for (const id of h.resisted) floater(d, `Resisted ${label(id).name}`, "note good");
+  if (h.delayed) { for (const id of h.delayed) if (id !== undefined) d.cooldowns && (d.cooldowns[id] = Math.max(1, d.cooldowns[id] || 0)); floater(d, "Time stolen", "note bad"); hooks.log(`${d.name} loses time: ${h.delayed.map(id => hooks.moveName(id)).join(", ")} must rest longer.`, "w"); }
   if (h.drain) { d.energy = Math.max(0, d.energy - h.drain); floater(d, `−${h.drain} energy`, "note blue"); }
   const back = (n, text) => { a.hp = Math.max(0, a.hp - n); a.flash = .9; floater(a, n, "", text); fx.burst(a.chest(), "impact", .5); };
   if (h.counter) back(h.counter, "Counter"); if (h.shock) back(h.shock, "Shocked"); if (h.thorn) { const p = a.chest(); fx.spray(p.clone().lerp(d.chest(), .25), 9, { kind: 4, solid: true, c: ["#8c725c", "#5d4a3c", "#c0a585"], s0: 2, s1: 5, size: .12, life: .7, grav: 10, spin: 9, gain: 1, floor: true }); sfx("rock", .4); back(h.thorn, "Thorns"); }
@@ -506,12 +508,12 @@ async function playEvent(ev) {
   } else if (ev.kind === "move") {
     const a = bySide(ev.actor), all = (ev.hits || []).map(h => ({ ...h })), hits = all.filter(h => !h.spirit && !h.echo), again = all.filter(h => h.echo), ghosts = all.filter(h => h.spirit), heals = (ev.heals || []).map(h => ({ ...h })), mine = a.team === myTeam;
     const d = bySide(ev.target || (hits[0] && hits[0].target)) || nearestFoe(a), ds = [...new Set(hits.map(h => h.target))].map(bySide).filter(Boolean); if (!ds.length) ds.push(d);
-    G.active = a; a.busy = true; hooks.log(`${a.name} uses ${hooks.moveName(ev.move)}.`, mine ? "p" : "e"); hooks.acting(a, ev.move);
-    const slot = a.moves.find(x => (x.id || x) === ev.move) || {}, rank = slot.rank || 1, m = { ev, a, d, ds, hits, heals, rank, was: World.state.name, k: 1 + (rank - 1) * .2, hit: o => applyHit(m, hits.find(h => !h.done), o), hitOn: (f, o) => applyHit(m, hits.find(h => !h.done && h.target === f.side), o), rest: o => { for (const h of hits) if (!h.done) applyHit(m, h, o); }, heal: () => heals.forEach(applyHeal), name: () => hooks.moveName(ev.move),
+    const slot = a.moves.find(x => (x.id || x) === ev.move) || {}, known = hooks.moveName(ev.move, slot.awake); G.active = a; a.busy = true; hooks.log(`${a.name} uses ${known}.`, mine ? "p" : "e"); hooks.acting(a, ev.move, slot.awake);
+    const rank = slot.rank || 1, m = { ev, a, d, ds, hits, heals, rank, was: World.state.name, k: 1 + (rank - 1) * .2, hit: o => applyHit(m, hits.find(h => !h.done), o), hitOn: (f, o) => applyHit(m, hits.find(h => !h.done && h.target === f.side), o), rest: o => { for (const h of hits) if (!h.done) applyHit(m, h, o); }, heal: () => heals.forEach(applyHeal), name: () => known,
       buff: () => { for (const b of ev.buffs || []) if (!b.done) { b.done = true; const f = bySide(b.target); if (f) { f.status[b.id] = b.turns; const c = label(b.id); floater(f, c.name, "note good"); if (!f.busy && !f.once) f.idle(); } } for (const s of ev.cleansed || []) { const f = bySide(s); if (f && !m.clean?.has(s)) { (m.clean ||= new Set()).add(s); for (const k in f.status) if (k !== "blackfire" && !label(k).good) f.status[k] = 0; floater(f, "Cleansed", "note good"); } } hooks.hud(); } };
     if (ev.static) { a.energy = Math.max(0, a.energy - ev.static); on(a, { k: 6 }); for (let i = 0; i < 7; i++) fx.bolt(a.chest(), a.chest().add(v3(rnd(-.8, .8), rnd(-1, .7), rnd(-.4, .6))), { c: "#ffe27a", w: .03, d: rnd(.15, .3), amp: .2, branches: 2, seg: 4 }); sfx("zap"); a.jolt = .18; floater(a, `−${ev.static} energy`, "note blue", "Static"); if (ev.sting) { a.hp = Math.max(0, a.hp - ev.sting); a.flash = .8; floater(a, ev.sting, "", "Static"); } hooks.hud(); await wait(.45); }
     if (ev.blood) { a.hp = Math.max(0, a.hp - ev.blood); } if (d !== a) a.face(d.pos); const was = World.state.name;
-    try { await (MOVES[ev.move] || MOVES.focus)(ctx, m); }
+    try { const play = MOVES[ev.move] || MOVES.focus; await (slot.awake && AWAKE[ev.move] ? awakened(ctx, m, play) : play(ctx, m)); }
     catch (e) { if (e === ABORT) throw e; console.error("move", ev.move, e); }
     a.busy = false; a.gone = 0; a.shout = 0; m.rest({ soft: true }); await m.late; m.heal(); m.buff(); a.rearm(); if (again.length) await echoBlow(m, again).catch(e => { if (e === ABORT) throw e; console.error("echo", e); }); if (ghosts.length && a.giant?.play) await giantBlow(m, ghosts).catch(e => { if (e === ABORT) throw e; console.error("giant", e); }); for (const h of ghosts) if (!h.done) applyHit(m, h, { soft: true });
     if (ev.kindled) { a.status.kindled = 1; floater(a, label("kindled").name, "note good"); fx.burst(a.chest(), "fire", .5); } if (ev.rewound) floater(a, "Cooldowns turned back", "note good");

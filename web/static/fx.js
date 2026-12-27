@@ -113,7 +113,7 @@ const sigilTex = () => canvasTex(512, (g, S) => {
   g.lineWidth = 3;
   for (let k = 0; k < 2; k++) { g.beginPath(); for (let i = 0; i <= 3; i++) { const a = i * TAU / 3 + k * Math.PI; g[i ? "lineTo" : "moveTo"](Math.sin(a) * 174, Math.cos(a) * 174); } g.stroke(); }
   for (let i = 0; i < 6; i++) { const a = i * TAU / 6; g.beginPath(); g.arc(Math.sin(a) * 174, Math.cos(a) * 174, 11, 0, TAU); g.fill(); }
-  for (let i = 0; i < 3; i++) { g.save(); g.rotate(i * TAU / 3); g.beginPath(); g.arc(0, -38, 22, 0, TAU); g.fill(); g.beginPath(); g.moveTo(20, -46); g.quadraticCurveTo(44, -10, 14, 22); g.quadraticCurveTo(26, -8, 2, -18); g.fill(); g.restore(); }
+  for (let i = 0; i < 8; i++) { g.save(); g.rotate(i * TAU / 8); g.beginPath(); g.moveTo(0, -16); g.quadraticCurveTo(17, -44, 0, -70); g.quadraticCurveTo(-17, -44, 0, -16); g.fill(); g.restore(); }
 });
 const glowTex = () => canvasTex(128, (g, S) => { const r = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2); r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(.25, "rgba(255,255,255,.55)"); r.addColorStop(.6, "rgba(255,255,255,.12)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, S, S); });
 
@@ -234,6 +234,22 @@ export class Effects {
       for (let b = 0; b < branches; b++) { const k = Math.floor(rnd(.1, .8) * (pts.length - 1)), s = pts[k], l = A.distanceTo(B) * rnd(.16, .34), fw = v3().subVectors(B, A).normalize().multiplyScalar(l * .8); ribbon(path(s, s.clone().add(fw).add(v3(rnd(-l, l), rnd(-l, l * .5), rnd(-l, l)).multiplyScalar(.75)), amp * .42, 3), w * 1.7, true); } };
     let next = 0;
     return this.item({ m: g, dur: d, step: (it, dt, u) => { if (it.t >= next) { next = it.t + rnd(.035, .06); draw(); } mat.uniforms.uA.value = (1 - u * u) * (Math.random() < .12 ? .45 : 1); } });
+  }
+  // A burning sun, always facing the camera: a rolling ball with a crust of fire, and tongues that the wind pulls behind it
+  sun(r, a, b, c) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: { value: 0 }, uAlpha: { value: 1 }, uWind: { value: new THREE.Vector2(0, .35) }, uRoll: { value: 0 }, uR: { value: r * 2.3 }, uA: { value: col(a) }, uB: { value: col(b) }, uC: { value: col(c) } },
+      vertexShader: "varying vec2 vU; uniform float uR; void main(){ vU = position.xy * 2.3; float s = length(modelMatrix[0].xyz); vec4 q = viewMatrix * vec4(modelMatrix[3].xyz, 1.); q.xy += position.xy * uR * s; q.z += uR * s * .30; gl_Position = projectionMatrix * q; }",
+      fragmentShader: NOISE + `varying vec2 vU; uniform float uT, uAlpha, uRoll; uniform vec2 uWind; uniform vec3 uA, uB, uC;
+        float fb(vec3 p){ return sn(p) * .55 + sn(p * 2.07 + 3.1) * .28 + sn(p * 4.3 + 7.7) * .15 + sn(p * 8.9) * .07; }
+        void main(){ vec2 p = vU; float l = length(p), W = length(uWind); vec2 w = uWind / max(W, .001); float along = dot(p, w), side = dot(p, vec2(-w.y, w.x));
+          vec2 q = p; q -= w * max(0., along) * .52 * min(1., W); float d = length(q);
+          vec3 flow = vec3(p * 1.15 - uWind * uT * 2.6, uT * .9); float f = fb(flow + .35 * vec3(sn(flow * .8), sn(flow * .8 + 9.), 0.)), g = fb(flow * 2.1 + 4.);
+          float edge = d + (f * .46 + g * .20) * smoothstep(.35, 1.15, l) * (1. + .5 * smoothstep(-.4, 1.4, along)), body = smoothstep(1.12, .74, edge), lick = smoothstep(1.55, .80, edge);
+          float z = sqrt(max(0., 1. - min(1., l * l))); vec3 s = vec3(p, z); float C = cos(uRoll), S = sin(uRoll); s.xz = mat2(C, -S, S, C) * s.xz; s.xy = mat2(C, S * .4, -S * .4, C) * s.xy; float n = fb(s * 1.55 + vec3(0., 0., uT * .5) + .55 * vec3(sn(s * 1.8 + uT * .6), sn(s * 1.8 + 5. - uT * .5), 0.)), vein = pow(1. - abs(n), 7.);
+          float hot = clamp(.30 + n * .62 + vein * .42, 0., 1.3); hot *= smoothstep(1.25, .55, edge); hot += .16 * smoothstep(.8, .0, l) + .22 * smoothstep(.55, 1.0, l) * body;
+          vec3 k = mix(uA * .10, uA * .75, smoothstep(.02, .30, hot)); k = mix(k, uB * .95, smoothstep(.26, .60, hot)); k = mix(k, uC * 1.15, smoothstep(.62, .92, hot)); k = mix(k, vec3(1.9) * mix(vec3(1.), uC, .4), smoothstep(.98, 1.32, hot));
+          vec3 t = mix(uA * .8, uB * 1.05, smoothstep(.35, .95, lick + g * .3)); vec3 o = mix(t * lick, k, body); float al = max(body, lick * .55); float halo = exp(-2.6 * max(0., d - .8)) * .07 * smoothstep(2.3, 1.5, l); o += uB * halo; float cut = smoothstep(2.28, 1.7, l); gl_FragColor = vec4(o, al) * uAlpha * cut; }` }));
+    m.renderOrder = 11; m.frustumCulled = false; m.onBeforeRender = () => { m.material.uniforms.uT.value = this.G.time; }; return m;
   }
   // Living ball of fire, water or void
   orb(r, a, b, c, amp = .3) {

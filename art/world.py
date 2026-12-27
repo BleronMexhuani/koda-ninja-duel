@@ -96,21 +96,29 @@ def platform(m):
                 q2 = (q + 1) % len(a)
                 m.face((a[q], a[q2], b[q2], b[q]), col)
     m.loft([(W(0, 0, -.14), 8.46, 8.46, "x"), (W(0, 0, -.07), 8.46, 8.46, "x")], DARK, n=72)
-    # Storm emblem: three commas
-    for t in range(3):
-        a0 = math.tau * t / 3
-        pts = []
-        for i in range(22):
-            u = i / 21
-            a, r = a0 + u * 3.4, .16 + 1.02 * u
-            w = .22 * math.sin(math.pi * min(1, u * 1.05 + .08)) ** .7 * (1 - .55 * u) + .015
-            pts.append((W(math.cos(a) * r, math.sin(a) * r, .010), w))
-        for (p, w0), (q, w1) in zip(pts, pts[1:]):
-            n0, n1 = Vector((p.x, p.y, 0)).normalized(), Vector((q.x, q.y, 0)).normalized()
-            m.face([m.vert(v, "x") for v in (p - n0 * w0, p + n0 * w0, q + n1 * w1, q - n1 * w1)], "M#6e5a34")
+    # The mark of the arena: the gate before two peaks, and the sun in it
+    for quad in gate_mark():
+        m.face([m.vert(W(x * 1.28, z * 1.28, .010), "x") for x, z in quad], "M#6e5a34")
     # Kerb and steps
     m.lathe([(9.1, -.5), (9.1, .05), (9.0, .16), (8.55, .16), (8.45, .06), (8.45, -.09)], [DARK, STONE, STONE2, STONE, DARK])
     m.lathe([(10.1, -.9), (10.1, -.42), (10.0, -.36), (9.05, -.36)], [DARK, STONE, STONE])
+
+
+def gate_mark(n=20):
+    """The sign as flat four-sided pieces; x to the right, z up, inside a circle of radius 1."""
+    out = []; line = lambda p, q: out.extend([[a, b, d, c] for (a, c), (b, d) in zip(zip(p, q), zip(p[1:], q[1:]))])
+    for r0, r1 in ((.94, 1.0), (.885, .90)):
+        a = [math.tau * i / 72 for i in range(73)]; line([(math.cos(q) * r0, math.sin(q) * r0) for q in a], [(math.cos(q) * r1, math.sin(q) * r1) for q in a])
+    u = [lerp(-1, 1, i / n) for i in range(n + 1)]
+    line([(x * .62, .36 + .10 * x * x) for x in u], [(x * .69, .47 + .12 * x * x) for x in u])  # the upper beam bends up at its ends
+    out.append([(-.50, .17), (.50, .17), (.50, .25), (-.50, .25)]); out.append([(-.04, .25), (.04, .25), (.04, .37), (-.04, .37)])
+    for q in (1, -1):
+        out.append([(q * a, b) for a, b in ((.42, -.62), (.54, -.62), (.42, .17), (.32, .17))][::q]); out.append([(q * a, b) for a, b in ((.32, .25), (.41, .25), (.40, .37), (.32, .37))][::q])
+        out.append([(q * a, b) for a, b in ((.58, -.30), (.76, -.30), (.54, .14), (.50, .02))][::q])
+    k = 24; out.extend([[(0, -.24), (.15 * math.cos(math.tau * i / k), -.24 + .15 * math.sin(math.tau * i / k)), (.15 * math.cos(math.tau * (i + .5) / k), -.24 + .15 * math.sin(math.tau * (i + .5) / k)), (.15 * math.cos(math.tau * (i + 1) / k), -.24 + .15 * math.sin(math.tau * (i + 1) / k))] for i in range(k)])
+    for x, z, w in ((0, -.55, .11), (-.20, -.62, .09), (.20, -.62, .09)):  # steps to the gate
+        out.append([(x - w, z - .025), (x + w, z - .025), (x + w * .8, z + .025), (x - w * .8, z + .025)])
+    return out
 
 
 def torii(m, c, s=1.0):
@@ -291,10 +299,8 @@ def banner(m, c, h, col, sign):
         for k in range(4):
             edge = i in (0, n - 1)
             m.face((rows[i][k], rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]), GOLD if edge else col)
-    r = .22
-    for t in range(3):
-        a = math.tau * t / 3 + .5
-        m.loft([(c + W(.45 + math.cos(a) * r * .5, -.16, h * .72 + math.sin(a) * r * .5), .085, .085, "x"), (c + W(.45 + math.cos(a) * r * .5, -.175, h * .72 + math.sin(a) * r * .5), .085, .085, "x")], sign, n=12)
+    for quad in gate_mark():
+        m.face([m.vert(c + W(.45 + x * .27, -.17, h * .72 + z * .27), "x") for x, z in quad][::-1], sign)
 
 
 def ground(a, r):

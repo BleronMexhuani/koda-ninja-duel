@@ -17,6 +17,7 @@ type Duel struct {
 	Fighters []*Fighter `json:"fighters"` // in turn order: a1, b1, a2, b2
 
 	events []Event
+	clock  float64
 	core
 }
 
@@ -59,10 +60,6 @@ func NewDuel(mode string, entries []DuelEntry, rng *rand.Rand) (*Duel, []Event, 
 		if len(e.Moves) == 0 {
 			return nil, nil, errors.New("equip at least one technique")
 		}
-		energy := 18
-		if i > 0 { // going second is worth a little head start
-			energy = 28
-		}
 		paths := e.Paths.ForDuel()
 		boons := e.Look.Boons()
 		hp := toughen(DuelHP, paths, boons)
@@ -70,12 +67,19 @@ func NewDuel(mode string, entries []DuelEntry, rng *rand.Rand) (*Duel, []Event, 
 		for i := range moves { // ranks are for missions: here everybody's techniques are equally strong
 			moves[i].Rank = 1
 		}
-		f := &Fighter{Side: sides[i], Team: sides[i][:1], Kind: "player", Name: e.Name, Look: e.Look, MaxHP: hp, HP: hp, Energy: energy + int(boons["start"]), Power: 1, Moves: moves, Boons: boons, Grade: e.Grade, Paths: paths, PetIn: PetEvery - 1, Member: e.Member}
+		f := &Fighter{Side: sides[i], Team: sides[i][:1], Kind: "player", Name: e.Name, Look: e.Look, MaxHP: hp, HP: hp, Power: 1, Moves: moves, Boons: boons, Grade: e.Grade, Paths: paths, PetIn: PetEvery - 1, Member: e.Member}
 		f.ready()
 		d.Fighters = append(d.Fighters, f)
 	}
-	d.Active = d.Fighters[0].Side
-	d.begin(d.Fighters[0])
+	first := line(d.Fighters)
+	for i, f := range d.Fighters {
+		f.Energy = 18 + int(f.Boons["start"])
+		if i != first { // not to go first is worth a head start
+			f.Energy += headStart
+		}
+	}
+	d.Active = d.Fighters[first].Side
+	d.begin(d.Fighters[first])
 	return d, d.take(), nil
 }
 
@@ -158,6 +162,9 @@ func (d *Duel) Move(side, id, target string) ([]Event, error) {
 	}
 	before := d.standing()
 	d.act(a, targets, foes, d.team(a.Team, true), id)
+	if id == Wait {
+		a.Gauge = waitKeeps
+	}
 	d.companion(a, foes)
 	d.fallen(before)
 	if !d.checkOver() {
@@ -218,7 +225,7 @@ func (d *Duel) checkOver() bool {
 	return true
 }
 
-// next hands the turn to the following fighter, skipping the fallen and those who lose their turn.
+// next hands the turn to whoever is ready first, skipping the fallen and those who lose their turn.
 func (d *Duel) next() {
 	i := 0
 	for j, f := range d.Fighters {
@@ -227,16 +234,11 @@ func (d *Duel) next() {
 		}
 	}
 	for {
-		i++
-		if i == len(d.Fighters) {
-			i = 0
-			d.Turn++
-			d.turn = d.Turn
-		}
+		var took float64
+		i, took = race(d.Fighters, i)
+		d.Turn += rounds(&d.clock, took)
+		d.turn = d.Turn
 		f := d.Fighters[i]
-		if f.HP <= 0 {
-			continue
-		}
 		d.Active = f.Side
 		before := d.standing()
 		d.begin(f)

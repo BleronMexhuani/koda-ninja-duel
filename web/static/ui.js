@@ -56,7 +56,8 @@ export function shape(t, id) {
   if (f.pierce) n.pierce = f.pierce; if (f.area) n.area = f.area === "one" ? "" : f.area; if (f.longer) n.effects = (t.effects || []).map(e => (e.turns >= 2 && !SHORT.includes(e.id) ? { ...e, turns: e.turns + f.longer } : e)); return n;
 }
 export const formName = (t, id) => { const f = id && S.me?.forms.find(x => x.id === id); return f ? `${f.name} ${t.name}` : t.name; };
-export const tech = (id, form) => shape(plain(id), form);
+export const grownOf = id => S.me?.awakenings?.find(a => a.of === id); // what a technique can grow into
+export const tech = (id, form, awake) => shape((awake && grownOf(id)?.to) || plain(id), form);
 const plain = id => (S.me && S.me.allTechniques[id]) || { id, name: id, cost: 0, gain: 0, element: "steel", effects: [] };
 export const cond = id => (S.me && S.me.conditions[id]) || { name: id, good: false, text: "" };
 // Reactions: a technique of one kind on a target in one condition. more: how much stronger it gets
@@ -89,7 +90,7 @@ export function facts(t, rank = 1) {
   for (const e of t.effects || []) { const c = cond(e.id); out.push([e.self ? "good" : "bad", `${c.name}${e.turns > 1 ? ` ${e.turns} turns` : ""}${e.chance ? `, ${Math.round(e.chance * 100)}%` : ""}`, c.text]); }
   if (t.leech) out.push(["good", `Heals you for ${Math.round(t.leech * 100)}% of the damage`]);
   if (t.adapt) out.push(["", "Takes on whatever nature beats the target's"]); if (t.pass) out.push(["", "Hands everything bad on you over to the target"]); if (t.steal) out.push(["good", "Steals everything good the target has"]);
-  if (t.disperse) out.push(["", "Tears everything good off the target first"]); if (t.rewind) out.push(["good", `Your other techniques are ready ${plural(t.rewind, "turn")} sooner`]); if (t.drain) out.push(["", `Drains ${t.drain} energy`]); if (t.cleanse) out.push(["good", "Clears conditions"]);
+  if (t.disperse) out.push(["", "Tears everything good off the target first"]); if (t.rewind) out.push(["good", `Your other techniques are ready ${plural(t.rewind, "turn")} sooner`]); if (t.drain) out.push(["", `Drains ${t.drain} energy`]); if (t.delay) out.push(["bad", "Steals time", `What rests waits ${plural(t.delay, "turn")} longer, and their dearest ready technique goes to rest.`]); if (t.cleanse) out.push(["good", "Clears conditions"]);
   if (t.area === "enemies") out.push(["", "Hits every opponent"]); if (t.area === "team") out.push(["", "Reaches your whole team"]);
   if (t.shatter) out.push(["", "Breaks a guard"]); if (t.pierce === "full") out.push(["", "Ignores guard"]); if (t.pierce === "half") out.push(["", "Slips past most of a guard"]);
   if (t.sure) out.push(["", "Can't be dodged"]); if (t.interrupt) out.push(["", "Breaks a gathering storm"]); if (t.blood) out.push(["self bad", `Costs ${t.blood} of your health`]);

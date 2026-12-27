@@ -37,9 +37,9 @@ func lingers(e Effect) bool {
 // Forms a technique can take, in the order they are shown.
 var Forms = []Form{
 	{ID: "heavy", Name: "Heavy", Text: "Hits 18% harder and costs a quarter more energy.", Might: .18, Cost: .25, fits: func(t Technique) bool { return t.strikes() && t.Cost > 0 }},
-	{ID: "light", Name: "Light", Text: "Costs a quarter less energy and is 16% weaker.", Might: -.16, Cost: -.25, fits: func(t Technique) bool { return t.Cost >= 20 && (t.strikes() || t.Heal > 0) }},
+	{ID: "light", Name: "Light", Text: "Costs a quarter less energy and is 18% weaker.", Might: -.18, Cost: -.25, fits: func(t Technique) bool { return t.Cost >= 20 && (t.strikes() || t.Heal > 0) }},
 	{ID: "swift", Name: "Swift", Text: "Ready a turn sooner, for a fifth more energy.", Cost: .20, Rest: -1, fits: func(t Technique) bool { return t.Cooldown >= 2 && t.Cost > 0 }},
-	{ID: "patient", Name: "Patient", Text: "Costs a fifth less energy, rests two turns longer and is 8% weaker.", Might: -.08, Cost: -.20, Rest: 2, fits: func(t Technique) bool { return t.Cost >= 40 }},
+	{ID: "patient", Name: "Patient", Text: "Costs a fifth less energy, rests two turns longer and is 12% weaker.", Might: -.12, Cost: -.20, Rest: 2, fits: func(t Technique) bool { return t.Cost >= 40 }},
 	{ID: "lasting", Name: "Lasting", Text: "Its conditions last a turn longer, for 15% more energy.", Cost: .15, Longer: 1, fits: func(t Technique) bool { return t.Cost > 0 && slices.ContainsFunc(t.Effects, lingers) }},
 	{ID: "unerring", Name: "Unerring", Text: "Can't be dodged and is 5% weaker.", Might: -.05, Sure: true, fits: func(t Technique) bool { return t.strikes() && !t.Sure }},
 	{ID: "piercing", Name: "Piercing", Text: "Slips past most of a guard and is 4% weaker.", Might: -.04, Pierce: "half", fits: func(t Technique) bool { return t.strikes() && t.Pierce == "" && !t.Shatter }},
@@ -54,16 +54,25 @@ var Forms = []Form{
 }
 
 // shapes holds every technique in every form it can take.
-var shapes = map[[2]string]Technique{}
+var shapes = map[shapeKey]Technique{}
+
+type shapeKey struct {
+	id, form string
+	awake    bool
+}
 
 func shapeAll() {
+	awakenAll()
 	for id, t := range Techniques {
 		if !t.Shop {
 			continue
 		}
 		for _, f := range Forms {
 			if n := f.shape(t); f.fits(t) && n.Cost <= 100 {
-				shapes[[2]string{id, f.ID}] = n
+				shapes[shapeKey{id, f.ID, false}] = n
+				if a := awakened[id]; a != nil { // whatever form it knew, it still knows
+					shapes[shapeKey{id, f.ID, true}] = f.shape(a.To)
+				}
 			}
 		}
 	}
@@ -102,26 +111,26 @@ func (f Form) shape(t Technique) Technique {
 func FormsOf(id string) []string {
 	out := []string{}
 	for _, f := range Forms {
-		if _, ok := shapes[[2]string{id, f.ID}]; ok {
+		if _, ok := shapes[shapeKey{id, f.ID, false}]; ok {
 			out = append(out, f.ID)
 		}
 	}
 	return out
 }
 
-// In returns a technique in one of its forms.
-func In(id, form string) Technique {
-	if t, ok := shapes[[2]string{id, form}]; ok {
+// In returns a technique in one of its forms, awakened or not.
+func In(id, form string, awake bool) Technique {
+	if t, ok := shapes[shapeKey{id, form, awake && awakened[id] != nil}]; ok {
 		return t
 	}
-	return Techniques[id]
+	return Awake(id, awake)
 }
 
 // FormRank is the rank a technique needs before it can take other forms.
 const FormRank = 2
 
 // FormCost is the ryo a form costs to learn.
-func FormCost(t Technique) int { return max(150, (t.Price+t.Tokens*60)*2/5) }
+func FormCost(t Technique) int { return max(150, (t.base())*2/5) }
 
 // Errors around forms.
 var (
@@ -169,7 +178,7 @@ func (p *Progress) Kit(moves []MoveSlot) []MoveSlot {
 	var out []MoveSlot
 	for _, m := range moves {
 		if len(p.Natures) == 0 || p.NatureLock(Techniques[m.ID].Needs()) == "" {
-			m.Form = p.Form[m.ID]
+			m.Form, m.Awake = p.Form[m.ID], p.Awake[m.ID]
 			out = append(out, m)
 		}
 	}

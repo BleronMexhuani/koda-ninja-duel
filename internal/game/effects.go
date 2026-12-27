@@ -139,10 +139,10 @@ type Weapon struct {
 // Weapons by id.
 var Weapons = map[string]Weapon{
 	"katana":    {Text: "Strike has a 35% chance to cause Bleed.", Effect: Effect{ID: "bleed", Turns: 2, Chance: .35}},
-	"daggers":   {Text: "Strike is 10% weaker but has a 40% chance to poison.", Power: -.10, Effect: Effect{ID: "poison", Turns: 2, Chance: .40}},
-	"odachi":    {Text: "Strike hits 25% harder but gives 5 less energy.", Power: .25, Gain: -5},
+	"daggers":   {Text: "Strike is 10% weaker but has a 40% chance to poison. You are 3% faster.", Power: -.10, Effect: Effect{ID: "poison", Turns: 2, Chance: .40}},
+	"odachi":    {Text: "Strike hits 60% harder, but you are 5% slower.", Power: .6},
 	"scythe":    {Text: "Strike heals you for 30% of its damage.", Leech: .30},
-	"fan":       {Text: "Strike has a 35% chance to weaken.", Effect: Effect{ID: "weak", Turns: 2, Chance: .35}},
-	"staff":     {Text: "Strike drains 6 energy.", Drain: 6},
-	"ringstaff": {Text: "Strike gives 5 more energy.", Gain: 5},
+	"fan":       {Text: "Strike has a 35% chance to weaken. You are 2% faster.", Effect: Effect{ID: "weak", Turns: 2, Chance: .35}},
+	"staff":     {Text: "Strike drains 6 energy. You are 1% faster.", Drain: 6},
+	"ringstaff": {Text: "Strike gives 5 more energy. You are 2% faster.", Gain: 5},
 }

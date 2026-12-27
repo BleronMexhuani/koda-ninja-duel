@@ -162,3 +162,5 @@ table{width:100%;border-collapse:collapse}th,td{text-align:right;padding:9px 6px
 }
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important}.techtitle.show,.banner.show{animation-duration:1.5s}}
 .battle:has(.end:not([hidden])) :is(.deck,.tools){visibility:hidden}
+.pay+.or{margin:0 5px;color:var(--dim,#93a4b8);font-size:.9em}.tcard .f{flex-wrap:wrap}.growth{display:grid;gap:7px;padding:12px 13px;border-radius:var(--r);background:linear-gradient(120deg,color-mix(in srgb,var(--ec) 17%,transparent),#ffffff08);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ec) 55%,transparent)}.growth>b{font-size:18px}.growth .row{flex-wrap:wrap}
+.tcard.grows::after,.tcard.awake::after{content:"";position:absolute;right:9px;top:9px;width:13px;height:13px;rotate:45deg;border:2px solid #f2c14e;background:#0a0e15a0;z-index:2}.tcard.awake::after{background:#f2c14e;box-shadow:0 0 12px #f2c14e}

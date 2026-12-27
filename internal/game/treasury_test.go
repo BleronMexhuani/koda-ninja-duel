@@ -32,7 +32,7 @@ func TestOffersAreSane(t *testing.T) {
 		}
 	}
 	for _, x := range ShopTechniques() {
-		if x.Gems > 0 && (x.Price == 0 || x.Ask(true) != Purse{Ryo: x.Price} || x.Ask(false) != Purse{Gems: x.Gems}) {
+		if x.Gems > 0 && x.School != "illusion" && (x.Price == 0 || x.Ask(true) != Purse{Ryo: x.Price} || x.Ask(false) != Purse{Gems: x.Gems}) {
 			t.Errorf("%s has a strange price", x.ID)
 		}
 	}

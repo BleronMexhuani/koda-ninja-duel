@@ -71,6 +71,7 @@ func New(st Data, cfg Config, static fs.FS, log *slog.Logger) *Server {
 	m.HandleFunc("POST /api/techniques/{id}/upgrade", s.auth(s.upgrade))
 	m.HandleFunc("POST /api/techniques/{id}/form", s.auth(s.form))
 	m.HandleFunc("PUT /api/techniques/{id}/form", s.auth(s.form))
+	m.HandleFunc("POST /api/techniques/{id}/awaken", s.auth(s.awaken))
 	m.HandleFunc("PUT /api/natures", s.auth(s.attune))
 	m.HandleFunc("POST /api/exams/{id}", s.auth(s.sitExam))
 	m.HandleFunc("POST /api/exams/{id}/answers", s.auth(s.answerExam))

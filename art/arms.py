@@ -30,16 +30,16 @@ def handle(m, g, d, up, w, L, rx=.0150, ry=.0112, cord=INK, fit=GOLD, turns=None
     return g + d * b, g + d * a
 
 
-def guard_plate(m, c, d, up, w, r=.038, lobes=4, col="M#3b3732", rim=GOLD, whirl=True):
-    """An openwork sword guard: a lobed ring, a hub, and three comma shapes between them."""
+def guard_plate(m, c, d, up, w, r=.038, lobes=4, col="M#3b3732", rim=GOLD):
+    """An openwork sword guard: a lobed ring, a hub, and four curved bridges between them."""
     d, up, s = axes(d, up); R = lambda q: r * (1 + .055 * math.cos(q * lobes)); P = lambda q, k, h=0: c + (up * math.cos(q) + s * math.sin(q) * .94) * k + d * h
     n = 48; prof = [(1.0, -.0028), (1.03, 0), (1.0, .0028), (.80, .0024), (.77, 0), (.80, -.0024)]; ids = [[m.vert(P(math.tau * i / n, R(math.tau * i / n) * k, h), w) for k, h in prof] for i in range(n)]
     for i in range(n):
         for j in range(6):
             a, b = ids[i], ids[(i + 1) % n]; m.face((a[j], b[j], b[(j + 1) % 6], a[(j + 1) % 6])[::-1], rim if j in (0, 1) else col)
     m.loft([(c - d * .0036, r * .46, r * .40, w), (c - d * .0030, r * .50, r * .44, w), (c + d * .0030, r * .50, r * .44, w), (c + d * .0036, r * .46, r * .40, w)], col, n=26, hint=up)
-    for i in range(3 if whirl else 4):
-        q0 = math.tau * i / (3 if whirl else 4); tube(m, [(P(q0 + .95 * t, lerp(r * .44, r * .86, t)), w) for t in [j / 9 for j in range(10)]], (lambda t: lerp(.0052, .0022, t)) if whirl else .0030, rim if whirl else col, n=7, flat=.8)
+    for i in range(4):
+        q0 = math.tau * i / 4; tube(m, [(P(q0 + .42 * t, lerp(r * .44, r * .86, t)), w) for t in [j / 9 for j in range(10)]], .0030, rim, n=7, flat=.8)
     m.loft([(c + d * .0036, r * .44, r * .36, w), (c + d * .0056, r * .43, r * .35, w)], rim, n=22, hint=up); m.loft([(c - d * .0056, r * .43, r * .35, w), (c - d * .0036, r * .44, r * .36, w)], rim, n=22, hint=up)
 
 

@@ -14,6 +14,7 @@ type State struct {
 	Winner    string  `json:"winner,omitempty"`
 	P         Fighter `json:"p"`
 	E         Fighter `json:"e"`
+	Clock     float64 `json:"clock,omitempty"` // time since the last full round
 }
 
 // Battle wraps a state with a random source and an event log for one request.
@@ -66,7 +67,7 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 	s := &State{
 		MissionID: m.ID, Turn: 1, Phase: "player",
 		P: Fighter{Side: "p", Kind: "player", Name: h.Name, Look: h.Look, MaxHP: maxHP, HP: hp, Energy: 18 + int(boons["start"]), Power: 1, Moves: h.Moves, Paths: h.Paths, PetIn: PetEvery - 1, Member: h.Member, Boons: boons, Grade: h.Grade},
-		E: Fighter{Side: "e", Kind: en.ID, Name: en.Name, Title: en.Title, Look: en.Look, MaxHP: en.MaxHP, HP: en.MaxHP, Energy: en.Energy, Power: en.Power, Moves: moves, PetIn: PetEvery},
+		E: Fighter{Side: "e", Kind: en.ID, Name: en.Name, Title: en.Title, Look: en.Look, MaxHP: en.MaxHP, HP: en.MaxHP, Energy: en.Energy, Power: en.Power, Swift: en.Swift, Moves: moves, PetIn: PetEvery},
 	}
 	b := Load(s, rng)
 	if m.Rule != "" { // what the place does to both of them
@@ -80,6 +81,7 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 	} else if twist != "" {
 		s.E.Status[twist] = 99
 	}
+	s.P.Gauge, s.E.Gauge = 0, fullGauge/2 // the player always begins
 	b.begin(&s.P)
 	return b, nil
 }
@@ -124,27 +126,30 @@ func (b *Battle) PlayerMove(id string) error {
 		return ErrCannotUse
 	}
 	b.perform(&s.P, &s.E, id)
+	if id == Wait {
+		s.P.Gauge = waitKeeps
+	}
 	b.companion(&s.P, []*Fighter{&s.E})
+	both, i := []*Fighter{&s.P, &s.E}, 0
 	for !b.checkOver() {
-		b.begin(&s.E)
-		if b.checkOver() {
-			break
-		}
-		if !b.lost(&s.E) {
-			mv, _ := b.think(&s.E, []*Fighter{&s.P}, []*Fighter{&s.E}, temperOf(s.MissionID))
-			b.perform(&s.E, &s.P, mv)
-		}
-		b.companion(&s.E, []*Fighter{&s.P})
-		if b.checkOver() {
-			break
-		}
-		s.Turn++
+		var took float64
+		i, took = race(both, i)
+		s.Turn += rounds(&s.Clock, took)
 		b.turn = s.Turn
-		b.begin(&s.P)
-		if b.checkOver() || !b.lost(&s.P) {
+		f, foe := both[i], both[1-i]
+		b.begin(f)
+		if b.checkOver() {
 			break
 		}
-		b.companion(&s.P, []*Fighter{&s.E})
+		lost := b.lost(f)
+		if f == &s.P && !lost {
+			break
+		}
+		if !lost {
+			mv, _ := b.think(f, []*Fighter{foe}, []*Fighter{f}, temperOf(s.MissionID))
+			b.perform(f, foe, mv)
+		}
+		b.companion(f, []*Fighter{foe})
 	}
 	return nil
 }

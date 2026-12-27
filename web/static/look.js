@@ -43,14 +43,14 @@ export const spin = () => spun ||= Promise.all([["weave", 512], ["thread", quali
   const im = await new THREE.ImageLoader().loadAsync(`parts/${n}.webp`), k = Math.round(im.height / im.width), cv = Object.assign(document.createElement("canvas"), { width: S, height: S * k }), g = cv.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0, S, S * k);
   const t = new THREE.DataArrayTexture(new Uint8Array(g.getImageData(0, 0, S, S * k).data.buffer), S, S, k); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; loom[n].value = t;
 })).catch(e => { spun = null; throw e; });
-const WEAVE = Object.fromEntries("seigaiha asanoha shippo kikko karakusa kumo lacing plume net".split(" ").map((k, i) => [k, i])), THREAD = Object.fromEntries("waves flames clouds flock ridges petals whirl crow dragon lotus cranes".split(" ").map((k, i) => [k, i]));
+const WEAVE = Object.fromEntries("seigaiha asanoha shippo kikko karakusa kumo lacing plume net".split(" ").map((k, i) => [k, i])), THREAD = Object.fromEntries("waves flames clouds flock ridges petals gate crow dragon lotus cranes".split(" ").map((k, i) => [k, i]));
 /* What is sewn on each outfit. a, b, q, r, t: [pattern, tile in metres, how much shows in thread, how much in the weave itself] for the cloth in colour A, in B, the two brocades and the trim.
    hem: [picture, lowest point, height, times around, slot]; cuff: [picture, distance from the shoulder, height]; art: [picture, x, y, size] on the back; crest: the same on both sides of the chest. */
 const SEWN = {
-  wanderer: { a: ["karakusa", .30, 0, .20], b: ["asanoha", .22, 0, .22], q: ["shippo", .11, .9, 0], r: ["asanoha", .16, .8, 0], hem: ["flames", .775, .13, 5, "A"], cuff: ["flames", .235, .085], art: ["whirl", 0, 1.285, .20] },
-  shinobi: { a: ["net", .10, 0, .20], b: ["asanoha", .20, 0, .30], q: ["asanoha", .14, .8, 0], r: ["shippo", .12, .8, 0], art: ["whirl", 0, 1.275, .17], crest: ["whirl", .078, 1.335, .046] },
+  wanderer: { a: ["karakusa", .30, 0, .20], b: ["asanoha", .22, 0, .22], q: ["shippo", .11, .9, 0], r: ["asanoha", .16, .8, 0], hem: ["flames", .775, .13, 5, "A"], cuff: ["flames", .235, .085], art: ["gate", 0, 1.285, .20] },
+  shinobi: { a: ["net", .10, 0, .20], b: ["asanoha", .20, 0, .30], q: ["asanoha", .14, .8, 0], r: ["shippo", .12, .8, 0], art: ["gate", 0, 1.275, .17], crest: ["gate", .078, 1.335, .046] },
   rogue: { a: ["karakusa", .24, 0, .2], b: ["kikko", .20, 0, .2], q: ["karakusa", .14, .8, 0], r: ["karakusa", .14, .8, 0] },
-  duelist: { a: ["seigaiha", .24, 0, .16], b: ["seigaiha", .34, 0, .16], q: ["shippo", .11, .9, 0], r: ["shippo", .12, .8, 0], hem: ["waves", .16, .22, 5, "B"], cuff: ["waves", .285, .10], art: ["dragon", 0, 1.255, .27], crest: ["whirl", .080, 1.325, .046] },
+  duelist: { a: ["seigaiha", .24, 0, .16], b: ["seigaiha", .34, 0, .16], q: ["shippo", .11, .9, 0], r: ["shippo", .12, .8, 0], hem: ["waves", .16, .22, 5, "B"], cuff: ["waves", .285, .10], art: ["dragon", 0, 1.255, .27], crest: ["gate", .080, 1.325, .046] },
   kimono: { a: ["seigaiha", .28, 0, .20], b: ["shippo", .16, 0, .2], q: ["kikko", .15, .9, 0], r: ["shippo", .12, .8, 0], hem: ["waves", .14, .30, 4, "A"], cuff: ["waves", .275, .14], art: ["cranes", 0, 1.24, .26] },
   monk: { a: ["kumo", .34, 0, .22], b: ["kikko", .16, .75, 0], q: ["kikko", .16, .9, 0], r: ["shippo", .12, .8, 0], hem: ["petals", .40, .11, 7, "A"], cuff: ["petals", .325, .075], art: ["lotus", 0, 1.25, .26] },
   crow: { a: ["plume", .20, 0, .35], b: ["plume", .16, 0, .2], q: ["plume", .16, .8, 0], r: ["plume", .16, .8, 0], hem: ["flock", .25, .34, 3, "A"], cuff: ["flock", .36, .10], art: ["crow", 0, 1.22, .28] },
@@ -71,7 +71,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
   const u = m.userData.u = {
     uDye: { value: Array.from({ length: N }, () => new THREE.Color(1, 1, 1)) }, uDetail: { value: detailTexture() }, uScale: { value: scale },
     uRim: { value: new THREE.Color("#ffffff") }, uRimK: { value: rim }, uFlash: { value: new THREE.Color(0, 0, 0) }, uGlow: { value: 2.2 },
-    uWind: wind, uFrost: { value: 0 }, uStone: { value: 0 }, uBurnt: { value: 0 }, uGone: { value: 0 }, uGoneC: { value: new THREE.Color("#000000") }, uSway: { value: new THREE.Vector3() }, uTuck: { value: 0 }, uAside: { value: 0 }, uTaint: { value: new THREE.Color("#000000") }, uTaintK: { value: 0 }, uWet: { value: 0 }, uMoss: { value: 0 },
+    uWind: wind, uFrost: { value: 0 }, uStone: { value: 0 }, uBurnt: { value: 0 }, uGone: { value: 0 }, uGoneC: { value: new THREE.Color("#000000") }, uSway: { value: new THREE.Vector3() }, uTuck: { value: 0 }, uAside: { value: 0 }, uHat: { value: new THREE.Vector2(9, 0) }, uTaint: { value: new THREE.Color("#000000") }, uTaintK: { value: 0 }, uWet: { value: 0 }, uMoss: { value: 0 },
     uWeave: loom.weave, uThread: loom.thread, uSewn: { value: 0 }, uPat: { value: Array.from({ length: 5 }, () => new THREE.Vector4()) }, uHem: { value: new THREE.Vector4() }, uHemS: { value: new THREE.Vector4() }, uCuff: { value: new THREE.Vector4() }, uArt: { value: new THREE.Vector4() }, uCrest: { value: new THREE.Vector4() }, uGlove: { value: new THREE.Vector4() },
   };
   if (share) for (const k in u) if (k !== "uScale") u[k] = share.userData.u[k]; // one set of dyes and effects for a whole fighter
@@ -115,7 +115,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
       #define SEWN 1
       uniform highp sampler2DArray uWeave, uThread; uniform vec4 uPat[5], uHem, uHemS, uCuff, uArt, uCrest; float goldK = 0., silkK = 0.;
       #endif
-      uniform float uSewn; float scalpK = 0., gloveK = 0.; uniform vec4 uGlove; uniform float uScale, uRimK, uGlow, uFrost, uStone, uBurnt, uGone, uMoss, uAside, uTaintK, uWet; uniform vec3 uRim, uFlash, uGoneC, uTaint;
+      uniform vec2 uHat; uniform float uSewn; float scalpK = 0., gloveK = 0.; uniform vec4 uGlove; uniform float uScale, uRimK, uGlow, uFrost, uStone, uBurnt, uGone, uMoss, uAside, uTaintK, uWet; uniform vec3 uRim, uFlash, uGoneC, uTaint;
       const float ROUGH[${N}] = float[${N}](${arr(ROUGH)}); const float METAL[${N}] = float[${N}](${arr(METAL)}); const float BUMP[${N}] = float[${N}](${arr(BUMP)}); const int KIND[${N}] = int[${N}](${KIND.join(",")});
       #ifdef LITE
       vec4 tri(vec3 p, vec3 n, float k){ vec3 a = abs(n); return texture2D(uDetail, (a.y > a.x && a.y > a.z ? p.xz : a.x > a.z ? p.zy : p.xy) * k); } // one look instead of three
@@ -149,6 +149,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         if (uGone > 0.) { float g = db.g * .6 + dt.g * .4 + (vRest.y - 1.) * .12; if (g < uGone) discard; if (g < uGone + .05) hh = 0.; }
         #endif
         #ifdef STRANDS
+          if (vSlot == 2 && vRest.y - 1.608 > uHat.x + uHat.y * vRest.z) discard; // what the hat covers
           if (uAside > .5 && vSlot == 2 && dot(vRest, vec3(.905, -.407, .127)) > -.632) { vec2 o = vec2(dot(vRest, vec3(-.139, 0., .990)) - .008, dot(vRest, vec3(.4027, .9135, .0566)) - 1.560) / vec2(.080, .108); if (dot(o, o) < 1.) discard; } // hair lies flat under a mask worn on the side
           { vec4 h = texture2D(map, vMapUv); vec2 px = fwidth(vMapUv) * vec2(1024., 1024.); float lod = log2(max(1., max(px.x, px.y * .5))); float a = min(1., h.a * (1. + lod * .30)); a = clamp((a - .22) * 3.2, 0., 1.); float root = step(.757, vMapUv.x) * step(vMapUv.x, .915); if (root > .5) { float soft = texture2D(map, vMapUv, 4.).a, d = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))); a = clamp(soft * soft * 1.15 * mix(.55, 1., h.a) + (d - .5) * .22 * step(soft, .93), 0., 1.); h.r = mix(h.r, .62, .6); } // the roots thin out softly at the hairline
             if (a < .1) discard; diffuseColor.a = a; diffuseColor.rgb = vec3(.42 + .88 * h.r) * mix(.52, 1., smoothstep(.01, .16, dot(uDye[2], vec3(.3, .55, .15)))); hh = h.r; broad = .5; }
@@ -359,12 +360,12 @@ async function painted(L) {
 export const SKINS = { ivory: "#eec2a3", sand: "#e2ae86", honey: "#c98d60", bronze: "#9c6440", umber: "#6b4029", ash: "#c3b7b4" };
 export const FEMALE = new Set(["sharp", "gentle", "bold", "fair", "soft", "wise", "fiery"]);
 export const DEFAULT_LOOK = { face: "calm", hair: "spiky", outfit: "wanderer", gear: "", back: "scarf", weapon: "katana", skin: "sand", hairC: "#2a1c16", eyes: "#7a4a1e", a: "#8f3526", b: "#2a3247", t: "#b98d4c", build: 1 };
-const NO_HAIR = new Set(["hood", "kabuto", "wrap"]), LOW_HAIR = { straw: "shaved", bandana: "shaved" };
+const NO_HAIR = new Set(["hood", "kabuto", "wrap", "fleece"]), HAT = { straw: [.052, 0], bandana: [.012, .20], bowler: [.036, 0], chef: [.044, 0], desert: [.034, .20] }; // where a hat begins: height over the ears, and how much higher at the brow
 export const STAVES = new Set(["staff", "ringstaff"]);
 
 export function partList(L) {
   const out = ["face_" + L.face, `outfit_${L.outfit}_${FEMALE.has(L.face) ? "f" : "m"}`];
-  if (NO_HAIR.has(L.gear)) out.push("hair_shaved"); else if (LOW_HAIR[L.gear] && !["long", "braid", "bob", "shaved"].includes(L.hair)) out.push("hair_" + LOW_HAIR[L.gear]); else out.push("hair_" + L.hair);
+  if (NO_HAIR.has(L.gear)) out.push("hair_shaved"); else out.push("hair_" + L.hair);
   if (L.gear) out.push("gear_" + L.gear);
   if (L.back) out.push("back_" + L.back);
   if (L.extra) out.push(...L.extra); // the giants wear pieces nobody can buy
@@ -586,7 +587,7 @@ export async function dress(rig, look, clone, mat) {
   const skeleton = new THREE.Skeleton(JOINTS.map(n => bones[n]), JOINTS.map(n => inv[n]));
   const skinMat = surfaceMaterial({ scale: 9, map: skin, share: mat }), hairMat = surfaceMaterial({ map: strands, strands: true, share: mat }); if (skin.userData?.own) skinMat.addEventListener("dispose", () => skin.dispose());
   mat.userData.u.uTuck.value = { wanderer: .020, kimono: .046, crow: .046 }[L.outfit] || 0;
-  mat.userData.u.uAside.value = /_side$/.test(L.gear || "") ? 1 : 0; dye(mat, L); sew(mat, L.outfit); const held = [], worn = [], meshes = [], zones = new Set(geos[1].userData.head.skin || ["head", "neck", "hand"]); let head = null;
+  mat.userData.u.uAside.value = /_side$/.test(L.gear || "") ? 1 : 0; mat.userData.u.uHat.value.set(...(HAT[L.gear] || [9, 0])); dye(mat, L); sew(mat, L.outfit); const held = [], worn = [], meshes = [], zones = new Set(geos[1].userData.head.skin || ["head", "neck", "hand"]); let head = null;
   geos.forEach((g0, i) => {
     let g = g0;
     if (i === 0) { // only the skin that shows

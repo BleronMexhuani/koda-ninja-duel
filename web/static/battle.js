@@ -12,7 +12,7 @@ const inBattle = () => document.body.dataset.view === "battle";
 /* ---------- words ---------- */
 export function log(text, kind = "n") { const L = $("log"); L.append(el("div", kind, text)); while (L.childNodes.length > 300) L.firstChild.remove(); L.scrollTop = L.scrollHeight; }
 function say(text, kind = "") { $("prompt").className = "prompt " + kind; $("prompt").textContent = text; }
-Engine.setHooks({ hud: updateHud, log, moveName: id => tech(id).name, condition: cond, acting: (f, move) => { if (inBattle()) say(`${f.name || "You"}: ${tech(move).name}`); }, target: s => setTarget(s),
+Engine.setHooks({ hud: updateHud, log, moveName: (id, awake) => tech(id, "", awake).name, condition: cond, acting: (f, move, awake) => { if (inBattle()) say(`${f.name || "You"}: ${tech(move, "", awake).name}`); }, target: s => setTarget(s),
   petLine: (id, name, big) => `${name}'s ${petOf(id).name} uses ${doing(id, big)}.`, petting: (f, id, big) => { if (inBattle()) say(`${petOf(id).name}: ${doing(id, big)}`); }, petMove: doing });
 
 /* ---------- names, health and conditions ---------- */
@@ -43,7 +43,7 @@ function scout(side) {
   const f = Engine.bySide(side), box = el("div", "guide scout"); if (!f) return box; const P = NATURES.filter(n => Math.round(f.paths[n] || 0) > 0);
   box.append(el("div", "", el("h3", "", f.name), el("span", "dim", [f.title, f.stance && GLYPH[f.stance] ? `${ELEMENT[f.stance]} nature right now` : ""].filter(Boolean).join(", "))));
   if (P.length) box.append(el("div", "row", el("span", "dim", "Trained in"), ...P.map(n => { const s = el("span", "trained", el("span", "glyph", GLYPH[n]), String(Math.round(f.paths[n]))); s.dataset.e = n; return s; })));
-  const ul = el("ul", "known"); for (const m of f.moves) { const t = tech(m.id, m.form), cd = f.cooldowns[m.id]; ul.append(el("li", cd > 0 || f.energy < costOf(f, t) ? "off" : "", img(`img/t/${m.id}.webp`), el("b", "", formName(t, m.form) + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "dim", cd > 0 ? `in ${plural(cd, "turn")}` : energyText(t)))); } if (f.moves.length) box.append(ul);
+  const ul = el("ul", "known"); for (const m of f.moves) { const t = tech(m.id, m.form, m.awake), cd = f.cooldowns[m.id]; ul.append(el("li", cd > 0 || f.energy < costOf(f, t) ? "off" : "", img(`img/t/${m.id}.webp`), el("b", "", formName(t, m.form) + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "dim", cd > 0 ? `in ${plural(cd, "turn")}` : energyText(t)))); } if (f.moves.length) box.append(ul);
   if (f.wears.pet) box.append(...petCard(f).childNodes); return box;
 }
 function doing(id, big) { return (big ? petOf(id).big : petOf(id)).move; }
@@ -60,18 +60,18 @@ function hold(e, make, tap = false) {
 addEventListener("pointerdown", e => { if (!e.target.closest?.(".tag,.mv,.nm")) untip(); });
 
 /* ---------- moves ---------- */
-const as = (f, id) => tech(id, f?.moves.find(m => m.id === id)?.form); // the technique the way this fighter performs it
+const as = (f, id) => { const m = f?.moves.find(k => k.id === id); return tech(id, m?.form, m?.awake); }; // the technique the way this fighter performs it
 const canUse = (f, id) => !whyNot(f, id);
 function whyNot(f, id) { const cd = f.cooldowns[id], t = as(f, id); if (cd > 0) return `Ready in ${plural(cd, "turn")}.`; if (f.status.seal && t.cost >= 40) return "Sealed: nothing that costs 40 energy or more."; if (f.status.root && t.melee) return "Rooted: you can't run in."; const cost = costOf(f, t); return f.energy < cost ? `Needs ${cost} energy.` : ""; }
 const myMoves = () => [...(you() ? you().moves : []), { id: FOCUS, rank: 1 }];
 function moveTip(m) {
-  const t = tech(m.id, m.form), f = Engine.bySide(target), y = you(), ul = el("ul", "facts"), box = el("div", "guide"); for (const [k, text] of facts(t, m.rank)) ul.append(el("li", k === "dmg" ? "dmg-f" : k, text));
+  const t = tech(m.id, m.form, m.awake), f = Engine.bySide(target), y = you(), ul = el("ul", "facts"), box = el("div", "guide"); for (const [k, text] of facts(t, m.rank)) ul.append(el("li", k === "dmg" ? "dmg-f" : k, text));
   box.append(el("div", "", el("h3", "", formName(t, m.form) + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "dim", [ELEMENT[t.element], energyText(t), waitText(t)].filter(Boolean).join(", "))), ul); if (!ul.children.length) ul.remove();
   const now = forecast(y, f, t, m.rank); if (now && f.hp > 0) box.append(el("p", "now", "Right now ", el("b", "", now[0] === now[1] ? String(now[0]) : `${now[0]} to ${now[1]}`), ` damage to ${f.name}`)); const c = f && comboFor(t, f.status), k = f && t.hits ? edge(t.element, f.stance) : 0; if (c) box.append(el("p", "", el("b", "", c + ". "), COMBO_TEXT[c])); if (k) box.append(el("p", "", k > 0 ? `${ELEMENT[t.element]} beats ${f.name}'s ${ELEMENT[f.stance].toLowerCase()} nature.` : `${f.name}'s ${ELEMENT[f.stance].toLowerCase()} nature resists this.`)); const why = y && whyNot(y, m.id); if (why) box.append(el("p", "lock", why)); return box;
 }
 function buildMoves() {
   const ms = myMoves(); $("moves").style.setProperty("--n", Math.max(5, ms.length));
-  $("moves").replaceChildren(...ms.map((m, i) => { const t = tech(m.id, m.form), b = btn("mv", null, () => { if (performance.now() - heldAt < 700) return; choose(m.id); }), g = el("span", "glyph", GLYPH[t.element]); b.dataset.id = m.id; b.dataset.e = t.element; b.append(img(`img/t/${m.id}.webp`), g, el("span", "key", String(i + 1)), el("b", "", formName(t, m.form) + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "en", energyText(t)), el("span", "hint"), el("span", "cd")); b.firstChild.loading = "eager"; const w = b; hold(w, () => moveTip(m)); return b; }));
+  $("moves").replaceChildren(...ms.map((m, i) => { const t = tech(m.id, m.form, m.awake), b = btn("mv", null, () => { if (performance.now() - heldAt < 700) return; choose(m.id); }), g = el("span", "glyph", GLYPH[t.element]); b.dataset.id = m.id; b.dataset.e = t.element; b.append(img(`img/t/${m.id}.webp`), g, el("span", "key", String(i + 1)), el("b", "", formName(t, m.form) + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "en", energyText(t)), el("span", "hint"), el("span", "cd")); b.firstChild.loading = "eager"; const w = b; hold(w, () => moveTip(m)); return b; }));
   renderMoves(); requestAnimationFrame(layout);
 }
 function renderMoves() {
