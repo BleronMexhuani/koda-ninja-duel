@@ -9,11 +9,14 @@ export const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many
 export const coin = (kind, n) => el("span", "cash " + kind, el("i"), el("b", "", num(n)), el("span", "sr", kind === "ryo" ? " ryo" : " tokens"));
 export const price = t => (t.tokens ? coin("tokens", t.tokens) : coin("ryo", t.price));
 
-export async function api(method, path, body) {
-  const opts = { method, credentials: "same-origin", headers: {} };
+// In the PC app, online play goes through /online on this computer; S.server is the address friends can open.
+let base = ""; export const goOnline = () => { base = "/online"; };
+export async function api(method, path, body, more) {
+  if (path.startsWith("/api/")) path = base + path;
+  const opts = { method, credentials: "same-origin", headers: {}, ...more };
   if (method !== "GET") { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body ?? {}); }
   let res;
-  try { res = await fetch(path, opts); } catch { throw new Error("Can't reach the server. Check your connection and try again."); }
+  try { res = await fetch(path, opts); } catch (e) { if (e.name === "AbortError") throw e; throw new Error("Can't reach the server. Check your connection and try again."); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) { const e = new Error(data.error || `Request failed (${res.status})`); e.status = res.status; throw e; }
   return data;
@@ -26,7 +29,7 @@ export const show = view => { document.body.dataset.view = view; };
 export const phone = () => innerWidth < 760 || innerHeight > innerWidth * 1.05;
 
 /* ---------- what everything is called ---------- */
-export const S = { me: null, fight: null, room: null };
+export const S = { me: null, fight: null, room: null, server: "", crowd: null };
 export const NATURES = ["fire", "wind", "storm", "earth", "water"]; // each beats the next
 export const ELEMENT = { fire: "Fire", wind: "Wind", storm: "Storm", earth: "Earth", water: "Water", steel: "Steel", spirit: "Spirit", void: "Void", illusion: "Illusion" };
 export const GLYPH = { steel: "鋼", fire: "火", wind: "風", storm: "雷", water: "水", earth: "土", spirit: "心", void: "虚", illusion: "幻" };

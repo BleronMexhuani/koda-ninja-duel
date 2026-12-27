@@ -1,6 +1,9 @@
 package api
 
-import "testing"
+import (
+	"net/http/httptest"
+	"testing"
+)
 
 func TestPasswordHashing(t *testing.T) {
 	h, err := hashPassword("correct horse")
@@ -42,5 +45,17 @@ func TestLimiter(t *testing.T) {
 	}
 	if !l.allow("b") {
 		t.Fatal("limiter should track keys separately")
+	}
+}
+
+func TestClientIP(t *testing.T) {
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "127.0.0.1:5000"
+	r.Header.Set("X-Forwarded-For", "1.2.3.4, 9.9.9.9")
+	if got := clientIP(r, true); got != "9.9.9.9" {
+		t.Errorf("a visitor chose their own address: %s", got)
+	}
+	if got := clientIP(r, false); got != "127.0.0.1" {
+		t.Errorf("header trusted without a proxy: %s", got)
 	}
 }

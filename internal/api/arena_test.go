@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -132,11 +134,11 @@ func TestLeavingForfeits(t *testing.T) {
 	a, out := testArena(t)
 	a.turn = time.Hour
 	var r *room
-	ch := make(chan []byte, 8)
+	var winner *seat
 	a.locked(func() {
 		a.quick("1v1", testSeat(1))
 		r, _ = a.quick("1v1", testSeat(2))
-		r.seatOf(2).subs[ch] = true
+		winner = r.seatOf(2)
 	})
 	if err := a.leave(1); err != nil {
 		t.Fatal(err)
@@ -145,17 +147,18 @@ func TestLeavingForfeits(t *testing.T) {
 	if s.winner != "b" || s.seats[0].Ryo != 0 || s.seats[0].Rating >= 0 || s.seats[1].Ryo != 140 {
 		t.Fatalf("settled %+v", s)
 	}
-	last := map[string]any{}
-	for last["type"] != "reward" {
-		select {
-		case b := <-ch:
-			last = map[string]any{}
-			if err := json.Unmarshal(b, &last); err != nil {
+	told := false
+	for end := time.Now().Add(5 * time.Second); !told && time.Now().Before(end); time.Sleep(time.Millisecond) {
+		a.locked(func() {
+			var last struct{ Type string }
+			if err := json.Unmarshal(winner.news[len(winner.news)-1], &last); err != nil {
 				t.Fatal(err)
 			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("winner was never told")
-		}
+			told = last.Type == "reward"
+		})
+	}
+	if !told {
+		t.Fatal("winner was never told")
 	}
 	if err := a.leave(2); err != nil {
 		t.Fatal(err)
@@ -187,4 +190,25 @@ func TestBotsTakeTheFreeSeats(t *testing.T) {
 			t.Fatal("the private room should still be waiting")
 		}
 	})
+}
+
+func TestSeatNews(t *testing.T) {
+	s := &seat{}
+	if got, ok := s.since(0); !ok || got == nil {
+		t.Error("a quiet room has an empty list of news, not none")
+	}
+	for i := range keepNews + 10 {
+		s.tell("n", map[string]any{"i": i})
+	}
+	if got, ok := s.since(s.told - 2); !ok || len(got) != 2 || !strings.Contains(string(got[1]), fmt.Sprint(keepNews+9)) {
+		t.Errorf("last two: %v %s", ok, got)
+	}
+	if got, ok := s.since(s.told); !ok || len(got) != 0 {
+		t.Errorf("nothing new: %v %s", ok, got)
+	}
+	for _, n := range []int{3, s.told + 1, -1} { // forgotten, or from another room
+		if _, ok := s.since(n); ok {
+			t.Errorf("since %d should ask for a fresh start", n)
+		}
+	}
 }

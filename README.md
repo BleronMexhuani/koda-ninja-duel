@@ -12,7 +12,9 @@ The people, clothes, hair, weapons, arena and landscapes are made in Blender by 
 make pc        # builds bin/Koda.exe
 ```
 
-Double-click `Koda.exe`. It opens its own full-screen window (it uses the Chrome or Edge that is already installed) and runs on the fast graphics card. Fights are against the computer, and progress is saved in `%AppData%\Koda\save.json`. To play online with others, start it with `-server https://your-server`, or build that address in with `make pc SERVER=https://your-server`.
+Double-click `Koda.exe`. It opens its own full-screen window (it uses the Chrome or Edge that is already installed) and runs on the fast graphics card. Playing alone needs no connection, and progress is saved in `%AppData%\Koda\save.json`.
+
+**Play online** on the Fight page connects to a shared game server, to meet other people or a friend. The art still comes from the player's own computer, only the duel travels. Build the server's address in with `make pc SERVER=https://your-server`; a player can also paste an invite link from any other server, and the app remembers it. The online fighter is separate from the one for playing alone.
 
 **As a server**, with Docker:
 
@@ -177,7 +179,7 @@ scripts/smoke.sh     end-to-end API check against a running server
 
 **Server-authoritative battles.** The browser sends only the technique it picked. The server checks it is equipped, affordable and off cooldown, resolves the player's move, runs the enemy AI, and returns an ordered list of events (`turnStart`, `move` with per-hit results, `skip`, `end`). Each event carries a snapshot of both fighters. The client animates the events and never decides outcomes. Battle state is stored as JSONB and locked with `SELECT … FOR UPDATE`, so double-clicks or parallel requests can't resolve a turn twice. Rewards are paid in the same transaction that closes the battle.
 
-**Live duels.** Rooms live in memory in one server process, and the browser follows them over server-sent events (`/api/arena/stream`). A finished duel is settled in one database transaction. Restarting the server ends running duels, and running more than one server instance would need shared room state.
+**Live duels.** Rooms live in memory in one server process, and the browser asks for news of its room (`/api/arena/news`): the server answers as soon as something happens, or after 20 seconds. Unlike an endless stream this gets through every proxy and tunnel. A finished duel is settled in one database transaction. Restarting the server ends running duels, and running more than one server instance would need shared room state.
 
 **Accounts.** Passwords are hashed with PBKDF2-HMAC-SHA256 (600,000 iterations, per-user salt) from Go's standard library. Sessions are random 256-bit tokens; only their SHA-256 hash is stored. Cookies are `HttpOnly` and `SameSite=Lax`. Login and registration are rate-limited per IP, and state-changing requests must be JSON, which blocks cross-site form posts.
 
@@ -210,7 +212,8 @@ All endpoints return JSON. POST and PUT bodies must be `application/json`.
 | POST | `/api/arena/switch` | `{side}` | Change seat in a 2 vs 2 lobby |
 | POST | `/api/arena/move` | `{move, target}` | |
 | POST | `/api/arena/leave` | `{}` | |
-| GET | `/api/arena/stream` | | Server-sent events; 204 when not in a room |
+| GET | `/api/arena/news?room=&since=` | | What happened in the room since that message, waits up to 20 s; 204 when not in a room |
+| GET | `/api/arena` | | How many people are online, and how many wait for an opponent |
 | GET | `/api/leaderboard` | | Top 20 by rating |
 | GET | `/api/health` | | Database check |
 
@@ -220,8 +223,16 @@ All endpoints return JSON. POST and PUT bodies must be `application/json`.
 |---|---|---|
 | `DATABASE_URL` | required | PostgreSQL connection string |
 | `PORT` | `8080` | HTTP port |
+| `HOST` | all | Address to listen on, `127.0.0.1` behind a tunnel or proxy on the same machine |
 | `COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
 | `TRUST_PROXY` | `false` | Use `X-Forwarded-For` for rate limiting behind a reverse proxy |
+
+For a quick round with friends, a temporary public link is enough. It lasts as long as both programs run, and the address is new every time:
+
+```bash
+HOST=127.0.0.1 PORT=8090 COOKIE_SECURE=true TRUST_PROXY=true DATABASE_URL=… go run ./cmd/server
+cloudflared tunnel --url http://127.0.0.1:8090
+```
 
 ## Tests
 

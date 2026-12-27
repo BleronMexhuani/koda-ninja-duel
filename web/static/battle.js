@@ -134,10 +134,17 @@ export async function startMission(m, b) {
 export async function resumeMission() { try { const d = await api("GET", "/api/battles/active"); await enterMission(d.battle); openTurn(); } catch (e) { fail(e); await enterHub("fight"); } }
 
 /* ---------- rooms and live duels ---------- */
-function closeStream() { if (stream) { stream.close(); stream = null; } }
-export function openStream() {
-  closeStream(); const s = stream = new EventSource("/api/arena/stream"); s.onmessage = e => { if (s === stream) onRoom(JSON.parse(e.data)); };
-  s.onerror = () => { if (s !== stream || s.readyState !== EventSource.CLOSED) return; stream = null; S.room = null; if (S.fight?.kind === "duel" && !S.fight.over) enterHub("fight").then(() => toast("The duel ended while you were away.", true)).catch(fail); else render(); };
+function closeStream() { if (stream) { stream.abort(); stream = null; } }
+// Asks for news of the room again and again; the server answers as soon as there is some. That works where an endless stream is held back.
+export async function openStream() {
+  closeStream(); const mine = stream = new AbortController(); let at = "", fails = 0;
+  while (mine === stream) {
+    let d; try { d = await api("GET", "/api/arena/news" + at, null, { signal: mine.signal }); fails = 0; }
+    catch (e) { if (mine !== stream) return; if (e.status === 401 || ++fails > 12) { stream = null; S.room = null; await enterHub("fight").catch(() => {}); fail(e); return; } if (fails === 2) toast("The connection is gone. Trying again.", true); await pause(Math.min(4000, 400 * fails)); continue; }
+    if (mine !== stream) return;
+    if (!d.room) { stream = null; S.room = null; if (S.fight?.kind === "duel" && !S.fight.over) enterHub("fight").then(() => toast("The duel ended while you were away.", true)).catch(fail); else if (!inBattle()) render(); return; }
+    at = `?room=${d.room}&since=${d.since}`; for (const m of d.news) onRoom(m).catch(fail);
+  }
 }
 const filling = () => { S.fillAt = S.room?.fillIn ? performance.now() + S.room.fillIn : 0; };
 export async function enterRoom(body) { if (S.room || busy) return; busy = true; try { S.room = (await api("POST", "/api/arena/enter", body)).room; filling(); select("fight"); openStream(); } catch (e) { fail(e); } finally { busy = false; } }

@@ -55,11 +55,27 @@ function duels() {
   const mode = (m, name, text, pic) => { const b = btn("mode", null, () => { Engine.sfx("click"); on.room({ mode: m }); }); b.append(img(pic), el("span", "", el("b", "", name), text)); b.disabled = !!S.me.activeBattle; return b; };
   const f = el("form", "join"), i = el("input"); i.placeholder = "Room code"; i.maxLength = 5; i.autocomplete = "off"; i.autocapitalize = "characters"; i.setAttribute("aria-label", "Room code"); const go = el("button", "soft", "Join"); f.append(i, go); f.addEventListener("submit", e => { e.preventDefault(); const code = i.value.trim().toUpperCase(); if (code) on.room({ code }); });
   const p = S.me.player, record = `Rating ${p.rating}, ${plural(p.duelWins, "win")} and ${plural(p.duelLosses, "loss", "losses")}.`;
-  if (S.me.solo) return [el("div", "modes", mode("1v1", "1 vs 1", "Against the computer", "img/t/bolt.webp"), mode("2v2", "2 vs 2", "The computer fights beside you too", "img/t/starfall.webp")), el("p", "dim", record)];
+  if (S.me.solo) return [el("h2", "", "Against real people"), ...online(), el("h2", "", "Against the computer"), el("div", "modes", mode("1v1", "1 vs 1", "You against one opponent", "img/t/bolt.webp"), mode("2v2", "2 vs 2", "The computer fights beside you too", "img/t/starfall.webp")), el("p", "dim", record)];
+  if (!S.crowd) crowd().catch(() => {});
   return [el("div", "modes", mode("1v1", "1 vs 1", "Against one other player", "img/t/bolt.webp"), mode("2v2", "2 vs 2", "You and a partner", "img/t/starfall.webp")),
-    el("p", "dim", `${record} If nobody comes, bots take the free seats.`),
+    el("p", "crowd", el("i"), el("span", "", crowdText())), el("p", "dim", `${record} If nobody comes, bots take the free seats.`),
     el("h2", "", "Play with friends"), el("div", "row", btn("soft", "Private 1 vs 1", () => on.room({ mode: "1v1", private: true })), btn("soft", "Private 2 vs 2", () => on.room({ mode: "2v2", private: true }))), f];
 }
+// The way from the game on this computer to other people
+function online() {
+  const f = el("form", "join"), i = el("input"), go = el("button", "soft", "Join"), said = el("p", "error"), big = btn("mode wide", null, () => { Engine.sfx("click"); call({}); }); said.setAttribute("role", "alert");
+  const call = async body => { big.disabled = go.disabled = true; said.textContent = ""; try { location.href = (await api("POST", "/app/online", body)).open; } catch (e) { said.textContent = e.message[0].toUpperCase() + e.message.slice(1) + "."; big.disabled = go.disabled = false; } };
+  big.append(img("img/t/thunderhawk.webp"), el("span", "", el("b", "", "Play online"), "Find an opponent or invite a friend")); i.className = "link"; i.placeholder = "Invite link from a friend"; i.autocomplete = "off"; i.spellcheck = false; i.setAttribute("aria-label", "Invite link from a friend"); f.append(i, go);
+  f.addEventListener("submit", e => { e.preventDefault(); if (i.value.trim()) call({ link: i.value.trim() }); });
+  return [big, f, said, el("p", "dim", "Online you have a second fighter who starts from zero, like everybody else there.")];
+}
+// How many people are there, and whether one of them is waiting for an opponent
+const crowdText = () => { const c = S.crowd; if (!c) return "Looking who is online"; const n = c.online - 1, w = c.waiting["1v1"] ? "1 vs 1" : c.waiting["2v2"] ? "2 vs 2" : ""; return w ? `Someone is waiting for a ${w} right now.` : n > 0 ? `${plural(n, "other player", "other players")} online.` : "Nobody else is online right now. Invite a friend."; };
+async function crowd() {
+  if (!S.me || S.me.solo || S.room || document.hidden || !inHub()) return; const had = S.crowd?.waiting; S.crowd = await api("GET", "/api/arena"); const w = S.crowd.waiting, line = document.querySelector(".crowd");
+  if (line) { line.lastChild.textContent = crowdText(); line.classList.toggle("on", !!(w["1v1"] || w["2v2"])); } else if (had) for (const m of ["1v1", "2v2"]) if (w[m] && !had[m] && !S.room) toast(`Someone is looking for a ${m.replace("v", " vs ")}. Open Fight to join.`);
+}
+setInterval(() => crowd().catch(() => {}), 8000);
 function mission(m) {
   const row = el("article", "foe-row" + (m.unlocked ? "" : " locked")), body = el("div"), act = el("div", "act"), info = el("span", "grow"), e = m.enemyInfo;
   body.append(el("h3", "", el("span", "rank " + m.rank, m.rank), m.name), el("p", "dim", m.brief), act);
@@ -80,7 +96,7 @@ function lobby() {
   const room = S.room, box = el("div", "list"), two = room.mode === "2v2", sides = two ? ["a1", "b1", "a2", "b2"] : ["a1", "b1"], free = room.seats.filter(s => !s).length;
   box.append(el("h2", "", room.private ? `Private ${two ? "2 vs 2" : "1 vs 1"}` : free ? "Looking for players" : "Everyone is here"));
   if (room.private && free) {
-    const link = `${location.origin}${location.pathname}#join=${room.code}`, send = btn("primary", navigator.share ? "Invite a friend" : "Copy the invite link", async () => { try { if (navigator.share) await navigator.share({ title: "Koda", text: "Fight me in Koda", url: link }); else { await navigator.clipboard.writeText(link); toast("Link copied. Send it to your friend."); } } catch (e) { if (e.name !== "AbortError") toast(`The code is ${room.code}.`); } });
+    const link = `${S.server || location.origin}/#join=${room.code}`, share = navigator.share && !S.server, send = btn("primary", share ? "Invite a friend" : "Copy the invite link", async () => { try { if (share) await navigator.share({ title: "Koda", text: "Fight me in Koda", url: link }); else { await navigator.clipboard.writeText(link); toast("Link copied. Send it to your friend."); } } catch (e) { if (e.name !== "AbortError") toast(`The code is ${room.code}.`); } });
     box.append(el("div", "row", send, el("b", "code", room.code)), el("p", "dim", "Your friend opens the link and is in the room. No account needed. The code works too."));
   }
   if (S.fillAt && free) { const n = el("b", ""), tick = () => { if (!box.isConnected && n.textContent) return; n.textContent = Math.max(0, Math.ceil((S.fillAt - performance.now()) / 1000)); setTimeout(tick, 250); }; box.append(el("p", "fill", "If nobody comes, bots take the free seats in ", n, " s.")); tick(); }

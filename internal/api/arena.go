@@ -5,12 +5,12 @@ import (
 	cryptorand "crypto/rand"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"math"
 	"math/rand/v2"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,17 +19,20 @@ import (
 	"github.com/BleronMexhuani/koda-ninja-duel/internal/store"
 )
 
-// The arena keeps live duels in memory and pushes them to players over
-// server-sent events. Results are written to the database when a duel ends.
+// The arena keeps live duels in memory. Players ask for news and get an answer as
+// soon as there is some, which works through every proxy and tunnel. Results are written to the database when a duel ends.
 
 const (
 	turnTime     = 30 * time.Second
 	perEventTime = 3200 * time.Millisecond // room for the client to animate a move
 	botDelay     = 900 * time.Millisecond
-	fillAfter    = 25 * time.Second // how long a public room waits for people before bots sit down
+	fillAfter    = 40 * time.Second // how long a public room waits for people before bots sit down
 	soloFill     = 2 * time.Second  // the same when nobody else can come
 	roomIdle     = 15 * time.Minute
-	maxMissed    = 2 // turns a player may sleep through before a bot takes over
+	maxMissed    = 2                // turns a player may sleep through before a bot takes over
+	pollTime     = 20 * time.Second // how long a request for news waits, well below what proxies allow
+	keepNews     = 64               // messages a seat remembers for a player who lost the connection for a moment
+	hereFor      = 75 * time.Second // someone who asked for anything this recently counts as online
 )
 
 type settleFunc func(ctx context.Context, mode, winner string, ranked bool, turns int, seats []store.DuelSeat) error
@@ -37,7 +40,8 @@ type settleFunc func(ctx context.Context, mode, winner string, ranked bool, turn
 type arena struct {
 	mu     sync.Mutex
 	rooms  map[string]*room
-	where  map[int64]*room // player -> room
+	where  map[int64]*room     // player -> room
+	here   map[int64]time.Time // player -> last request
 	settle settleFunc
 	log    *slog.Logger
 	closed bool
@@ -58,7 +62,10 @@ type seat struct {
 	left     bool
 	missed   int
 	did      game.Counters
-	subs     map[chan []byte]bool
+	news     []json.RawMessage // the latest messages, newest last
+	told     int               // how many there were in all
+	bell     chan struct{}     // closed when something happens; nil while nobody waits for it
+	asked    time.Time         // when its player last asked for news
 }
 
 type room struct {
@@ -77,7 +84,7 @@ type room struct {
 }
 
 func newArena(settle settleFunc, log *slog.Logger) *arena {
-	a := &arena{rooms: map[string]*room{}, where: map[int64]*room{}, settle: settle, log: log, turn: turnTime, anim: perEventTime, bot: botDelay, fill: fillAfter}
+	a := &arena{rooms: map[string]*room{}, where: map[int64]*room{}, here: map[int64]time.Time{}, settle: settle, log: log, turn: turnTime, anim: perEventTime, bot: botDelay, fill: fillAfter}
 	go func() {
 		for range time.Tick(time.Minute) {
 			if !a.sweep() {
@@ -106,6 +113,11 @@ func (a *arena) sweep() bool {
 			a.drop(r)
 		}
 	}
+	for id, t := range a.here {
+		if time.Since(t) > hereFor {
+			delete(a.here, id)
+		}
+	}
 	return !a.closed
 }
 
@@ -119,10 +131,7 @@ func (a *arena) drop(r *room) {
 		if a.where[s.playerID] == r {
 			delete(a.where, s.playerID)
 		}
-		for c := range s.subs {
-			close(c)
-			delete(s.subs, c)
-		}
+		s.ring()
 	}
 }
 
@@ -163,7 +172,7 @@ func (r *room) view(playerID int64) roomView {
 			v.You = s.side
 		}
 		v.Seats = append(v.Seats, &seatView{Side: s.side, Name: s.name, Look: s.look, Level: s.level, Rating: s.rating,
-			Bot: s.bot, Host: s.playerID != 0 && s.playerID == r.host, Online: len(s.subs) > 0})
+			Bot: s.bot, Host: s.playerID != 0 && s.playerID == r.host, Online: s.bell != nil || time.Since(s.asked) < 5*time.Second})
 	}
 	if r.state == "lobby" && !r.fillAt.IsZero() {
 		v.FillIn = max(1, time.Until(r.fillAt).Milliseconds())
@@ -183,22 +192,36 @@ func (r *room) seatOf(playerID int64) *seat {
 	return nil
 }
 
-// tell sends one message to a seat. A client too slow to keep up is cut off;
-// its browser reconnects and starts from a fresh snapshot.
+// tell leaves one message for a seat and wakes whoever waits for it.
 func (s *seat) tell(kind string, v map[string]any) {
 	v["type"] = kind
 	b, err := json.Marshal(v)
 	if err != nil {
 		return
 	}
-	for c := range s.subs {
-		select {
-		case c <- b:
-		default:
-			close(c)
-			delete(s.subs, c)
-		}
+	s.news = append(s.news, b)
+	if n := len(s.news) - keepNews; n > 0 {
+		s.news = slices.Delete(s.news, 0, n)
 	}
+	s.told++
+	s.ring()
+}
+
+func (s *seat) ring() {
+	if s.bell != nil {
+		close(s.bell)
+		s.bell = nil
+	}
+}
+
+// since returns what a seat was told after message n, or false if that is not
+// known any more and the player needs the whole picture again.
+func (s *seat) since(n int) ([]json.RawMessage, bool) {
+	missing := s.told - n
+	if missing < 0 || missing > len(s.news) {
+		return nil, false
+	}
+	return append([]json.RawMessage{}, s.news[len(s.news)-missing:]...), true // never null, the browser counts on a list
 }
 
 func (r *room) broadcast(kind string, extra map[string]any) {
@@ -259,7 +282,6 @@ func (a *arena) create(mode string, private bool, s *seat) (*room, error) {
 
 func (a *arena) sit(r *room, i int, s *seat) {
 	s.side = game.DuelSides(r.mode)[i]
-	s.subs = map[chan []byte]bool{}
 	r.seats[i] = s
 	if s.playerID != 0 {
 		a.where[s.playerID] = r
@@ -561,10 +583,7 @@ func (a *arena) leave(playerID int64) error {
 	}
 	s := r.seatOf(playerID)
 	delete(a.where, playerID)
-	for c := range s.subs {
-		close(c)
-		delete(s.subs, c)
-	}
+	s.ring()
 	done := func() {}
 	if r.state == "lobby" {
 		for i, x := range r.seats {
@@ -737,56 +756,84 @@ func (s *Server) arenaLeave(w http.ResponseWriter, r *http.Request, p *store.Pla
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// arenaStream pushes room updates to one browser tab.
-func (s *Server) arenaStream(w http.ResponseWriter, r *http.Request, p *store.Player) {
-	a := s.arena
+// see notes that a player is around.
+func (a *arena) see(playerID int64) {
 	a.mu.Lock()
-	rm := a.where[p.ID]
-	if rm == nil {
-		a.mu.Unlock()
-		w.WriteHeader(http.StatusNoContent) // tells EventSource to stop retrying
-		return
-	}
-	me := rm.seatOf(p.ID)
-	ch := make(chan []byte, 32)
-	me.subs[ch] = true
-	first, _ := json.Marshal(map[string]any{"type": "sync", "room": rm.view(p.ID)})
-	a.mu.Unlock()
-	defer func() {
-		a.mu.Lock()
-		delete(me.subs, ch)
-		a.mu.Unlock()
-	}()
+	defer a.mu.Unlock()
+	a.here[playerID] = time.Now()
+}
 
-	rc := http.NewResponseController(w)
-	_ = rc.SetWriteDeadline(time.Time{}) // the server's write timeout is for ordinary requests
-	_ = rc.SetReadDeadline(time.Time{})
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("X-Accel-Buffering", "no")
-	w.WriteHeader(http.StatusOK)
-	send := func(b []byte) bool {
-		if _, err := fmt.Fprintf(w, "data: %s\n\n", b); err != nil {
-			return false
+// crowd counts the people online, and those waiting for an opponent in public rooms.
+func (a *arena) crowd() (online int, waiting map[string]int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, t := range a.here {
+		if time.Since(t) <= hereFor {
+			online++
 		}
-		return rc.Flush() == nil
 	}
-	if !send(first) {
-		return
+	waiting = map[string]int{"1v1": 0, "2v2": 0}
+	for _, r := range a.rooms {
+		if r.private || r.state != "lobby" {
+			continue
+		}
+		for _, s := range r.seats {
+			if s != nil && s.playerID != 0 {
+				waiting[r.mode]++
+			}
+		}
 	}
-	ping := time.NewTicker(15 * time.Second)
-	defer ping.Stop()
-	for {
+	return online, waiting
+}
+
+func (s *Server) arenaCrowd(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	online, waiting := s.arena.crowd()
+	writeJSON(w, http.StatusOK, map[string]any{"online": online, "waiting": waiting})
+}
+
+// arenaNews answers with everything that happened in the player's room since
+// message ?since=. Without news it waits a while for some. A player who is new to
+// the room, or was away for too long, gets the whole room as a "sync" message.
+func (s *Server) arenaNews(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(time.Time{}) // the server's read timeout would end the wait early
+	_ = rc.SetWriteDeadline(time.Now().Add(pollTime + 10*time.Second))
+	since, err := strconv.Atoi(r.URL.Query().Get("since"))
+	known := err == nil
+	a, late := s.arena, time.NewTimer(pollTime)
+	defer late.Stop()
+	for waiting := true; ; {
+		a.mu.Lock()
+		rm := a.where[p.ID]
+		if rm == nil {
+			a.mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		me := rm.seatOf(p.ID)
+		me.asked = time.Now()
+		news, ok := me.since(since)
+		if !ok || !known || r.URL.Query().Get("room") != rm.code {
+			b, _ := json.Marshal(map[string]any{"type": "sync", "room": rm.view(p.ID)})
+			news = []json.RawMessage{b}
+		}
+		if len(news) > 0 || !waiting {
+			told, code := me.told, rm.code
+			a.mu.Unlock()
+			writeJSON(w, http.StatusOK, map[string]any{"room": code, "since": told, "news": news})
+			return
+		}
+		if me.bell == nil {
+			me.bell = make(chan struct{})
+		}
+		bell := me.bell
+		a.mu.Unlock()
 		select {
+		case <-bell:
+		case <-late.C:
+			waiting = false
 		case <-r.Context().Done():
 			return
-		case b, ok := <-ch:
-			if !ok || !send(b) {
-				return
-			}
-		case <-ping.C:
-			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil || rc.Flush() != nil {
-				return
-			}
 		}
 	}
 }
