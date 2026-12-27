@@ -59,6 +59,7 @@ type seat struct {
 	moves    []game.MoveSlot
 	paths    game.Paths
 	member   bool
+	grade    int
 	bot      bool // nobody behind it, or its player left or fell asleep
 	left     bool
 	missed   int
@@ -145,6 +146,7 @@ type seatView struct {
 	Level  int       `json:"level"`
 	Rating int       `json:"rating"`
 	Member bool      `json:"member,omitempty"`
+	Grade  int       `json:"grade,omitempty"`
 	Bot    bool      `json:"bot"`
 	Host   bool      `json:"host"`
 	Online bool      `json:"online"`
@@ -173,7 +175,7 @@ func (r *room) view(playerID int64) roomView {
 		if s.playerID == playerID && !s.left {
 			v.You = s.side
 		}
-		v.Seats = append(v.Seats, &seatView{Side: s.side, Name: s.name, Look: s.look, Level: s.level, Rating: s.rating, Member: s.member,
+		v.Seats = append(v.Seats, &seatView{Side: s.side, Name: s.name, Look: s.look, Level: s.level, Rating: s.rating, Member: s.member, Grade: s.grade,
 			Bot: s.bot, Host: s.playerID != 0 && s.playerID == r.host, Online: s.bell != nil || time.Since(s.asked) < 5*time.Second})
 	}
 	if r.state == "lobby" && !r.fillAt.IsZero() {
@@ -371,8 +373,8 @@ var botStyles = []struct {
 	{"kunoichi", []string{"strike", "smoke", "moonslash", "umbrella", "meditate", "papercranes", "viperkiss", "swallowcut"}},
 	{"yuki", []string{"strike", "frostlance", "glaciertomb", "tidewyrm", "bolt", "guard", "purify", "shuriken"}},
 	{"varga", []string{"bolt", "skydrums", "guard", "thunderhawk", "strike", "meditate", "tidewyrm", "thunderstep"}},
-	{"doku", []string{"strike", "viperkiss", "fireball", "quagmire", "shadowbind", "inkseal", "meditate", "smoke"}},
-	{"kuro", []string{"strike", "crowveil", "butterflydream", "crowstorm", "puppetstrings", "magmajaws", "emberheart", "meditate"}},
+	{"doku", []string{"strike", "viperkiss", "fireball", "quagmire", "shadowbind", "inkseal", "meditate", "magmajaws"}},
+	{"kuro", []string{"strike", "crowveil", "butterflydream", "crowstorm", "puppetstrings", "phoenix", "emberheart", "meditate"}},
 }
 
 // botSeat makes a bot for seat i that looks like nobody already sitting there.
@@ -410,7 +412,7 @@ func (a *arena) start(r *room) error {
 			r.withBots = true
 		}
 		s := r.seats[i]
-		entries[i] = game.DuelEntry{Name: s.name, Look: s.look, Moves: s.moves, Paths: s.paths, Member: s.member}
+		entries[i] = game.DuelEntry{Name: s.name, Look: s.look, Moves: s.moves, Paths: s.paths, Member: s.member, Grade: s.grade}
 	}
 	d, events, err := game.NewDuel(r.mode, entries, rng)
 	if err != nil {
@@ -631,7 +633,7 @@ func (s *Server) seatFor(ctx context.Context, p *store.Player) (*seat, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &seat{playerID: p.ID, paths: rec.Training(), name: p.Username, look: p.Look, level: p.Level, rating: p.Rating, moves: moves, member: p.Member}, nil
+	return &seat{playerID: p.ID, paths: rec.Training(), name: p.Username, look: p.Look, level: p.Level, rating: p.Rating, moves: rec.Kit(moves), member: p.Member, grade: rec.Grade()}, nil
 }
 
 // arenaEnter handles the three ways into a room.

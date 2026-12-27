@@ -40,6 +40,7 @@ type Hero struct {
 	Moves []MoveSlot
 	// Member shows the crest of the Storm Circle. It changes nothing in the fight.
 	Member bool
+	Grade  int
 }
 
 // NewBattle builds the opening state for a mission. The returned events cover
@@ -52,7 +53,8 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 	if len(h.Moves) == 0 {
 		return nil, errors.New("equip at least one technique")
 	}
-	maxHP := toughen(MaxHPForLevel(h.Level), h.Paths)
+	boons := h.Look.Boons()
+	maxHP := toughen(MaxHPForLevel(h.Level), h.Paths, boons)
 	hp := maxHP
 	if h.HP > 0 {
 		hp = min(h.HP, maxHP)
@@ -63,10 +65,16 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 	}
 	s := &State{
 		MissionID: m.ID, Turn: 1, Phase: "player",
-		P: Fighter{Side: "p", Kind: "player", Name: h.Name, Look: h.Look, MaxHP: maxHP, HP: hp, Energy: 18, Power: 1, Moves: h.Moves, Paths: h.Paths, PetIn: PetEvery - 1, Member: h.Member},
+		P: Fighter{Side: "p", Kind: "player", Name: h.Name, Look: h.Look, MaxHP: maxHP, HP: hp, Energy: 18 + int(boons["start"]), Power: 1, Moves: h.Moves, Paths: h.Paths, PetIn: PetEvery - 1, Member: h.Member, Boons: boons, Grade: h.Grade},
 		E: Fighter{Side: "e", Kind: en.ID, Name: en.Name, Title: en.Title, Look: en.Look, MaxHP: en.MaxHP, HP: en.MaxHP, Energy: en.Energy, Power: en.Power, Moves: moves, PetIn: PetEvery},
 	}
 	b := Load(s, rng)
+	if m.Rule != "" { // what the place does to both of them
+		s.P.Status[m.Rule], s.E.Status[m.Rule] = m.RuleTurns, m.RuleTurns
+	}
+	if m.Twist != "" {
+		s.E.Status[m.Twist] = 99
+	}
 	if twist := huntTwist(m.ID); twist == "veil" {
 		s.E.Status[twist] = 2
 	} else if twist != "" {
@@ -109,7 +117,7 @@ func (b *Battle) PlayerMove(id string) error {
 	if s.Phase != "player" {
 		return ErrOver
 	}
-	if _, ok := rankOf(&s.P, id); !ok {
+	if _, _, ok := s.P.move(id); !ok {
 		return ErrUnknownMove
 	}
 	if !CanUse(&s.P, id) {

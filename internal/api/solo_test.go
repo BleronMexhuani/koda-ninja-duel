@@ -111,6 +111,53 @@ func TestSoloGame(t *testing.T) {
 	}
 }
 
+// The choices that make two fighters different, from the outside.
+func TestNaturesFormsAndExams(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "save.json")
+	p := newPlayer(t, soloGame(t, path).URL)
+	p.do("POST", "/api/auth/guest", nil, 200)
+	tech := func(id string) map[string]any {
+		for _, x := range p.do("GET", "/api/me", nil, 200)["techniques"].([]any) {
+			if m := x.(map[string]any); m["id"] == id {
+				return m
+			}
+		}
+		t.Fatal("no technique ", id)
+		return nil
+	}
+	if x := tech("fireball"); x["closed"] != true || x["lockReason"] != "Choose your natures first" {
+		t.Errorf("before the choice: %v", x)
+	}
+	p.do("POST", "/api/shop/buy", map[string]string{"technique": "fireball"}, 403)
+	p.do("PUT", "/api/natures", map[string]any{"natures": []string{"fire"}}, 409)
+	p.do("PUT", "/api/natures", map[string]any{"natures": []string{"fire", "spirit"}}, 409)
+	if got := p.do("PUT", "/api/natures", map[string]any{"natures": []string{"fire", "storm"}, "try": true}, 200); len(got["add"].([]any)) != 2 || tech("bolt")["owned"] == true {
+		t.Errorf("a try changes nothing: %v", got)
+	}
+	p.do("PUT", "/api/natures", map[string]any{"natures": []string{"fire", "storm"}}, 200)
+	if tech("bolt")["owned"] != true || tech("fireball")["slot"] == nil || tech("quagmire")["closed"] != true || tech("sunspear")["closed"] == true || tech("magmajaws")["lockReason"] != "Only for masters of Fire and Earth" {
+		t.Error("after the choice")
+	}
+	p.do("POST", "/api/shop/buy", map[string]string{"technique": "quagmire"}, 403)
+	p.do("PUT", "/api/natures", map[string]any{"natures": []string{"fire", "earth"}}, 409) // 40 tokens
+
+	p.do("POST", "/api/techniques/bolt/form", map[string]string{"form": "heavy"}, 409) // rank II first
+	p.do("PUT", "/api/techniques/bolt/form", map[string]string{"form": "heavy"}, 409)
+	p.do("PUT", "/api/techniques/bolt/form", map[string]string{"form": ""}, 200)
+	p.do("POST", "/api/techniques/nothing/form", map[string]string{"form": "heavy"}, 404)
+
+	p.do("POST", "/api/exams/chunin", nil, 403)
+	p.do("POST", "/api/exams/chunin/answers", map[string]any{"answers": []int{0, 0, 0, 0, 0}}, 409)
+	p.do("POST", "/api/battles", map[string]string{"mission": "exam:chunin:1"}, 403)
+	p.do("POST", "/api/exams/nothing", nil, 404)
+
+	look := p.do("GET", "/api/me", nil, 200)["player"].(map[string]any)["look"].(map[string]any)
+	look["a"] = "#5b3a92"
+	p.do("PUT", "/api/look", look, 403)
+	look["a"] = "#2a3247" // ink blue comes with the coat
+	p.do("PUT", "/api/look", look, 200)
+}
+
 // news asks for what happened in a room, like the browser does.
 type news struct {
 	Room  string

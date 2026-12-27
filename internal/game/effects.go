@@ -81,6 +81,9 @@ var Conditions = map[string]Condition{
 	"thorns":    {"Thorns", true, "Throws 30% of every blow back at the attacker."},
 	"kindled":   {"Kindled", true, "The next attack hits 30% harder."},
 	"warlord":   {"Spirit Armour", true, "A giant in spirit armour stands around it: takes 30% less damage, and the giant strikes along with every attack."},
+	"echo":      {"Echo", true, "Its next attack strikes a second time, half as hard."},
+	"candle":    {"Last Candle", true, "Can't fall below 1 health until its next turn."},
+	"poised":    {"Waiting Blade", true, "The first attack before its next turn is cut down to half, and the attacker is cut first."},
 	"steady":    {"Steady", true, "Can't lose another turn for now."},
 	"charging":  {"Gathering storm", true, "Thunderfall lands next turn, unless something breaks the storm."},
 }

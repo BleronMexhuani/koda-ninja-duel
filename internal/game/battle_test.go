@@ -62,11 +62,20 @@ func playOut(t *testing.T, m Mission, h Hero, seed uint64) *State {
 	return b.S
 }
 
-// kitFor is roughly what a player owns by a given level.
-func kitFor(level int) []MoveSlot {
-	ids := append([]string{}, StarterLoadout...)
-	for _, id := range []string{"fireball", "windblade", "frostlance", "bolt", "purify", "stonefang", "mountainfist", "phoenix", "thunderhawk"} {
-		if Techniques[id].ReqLevel < level && len(ids) < MaxSlots {
+// kitFor is roughly what a player with some pair of natures owns by a given level.
+func kitFor(level int, seed uint64) []MoveSlot {
+	pair := rnd(seed).Perm(5)[:2]
+	p := &Progress{Natures: []string{natures[pair[0]], natures[pair[1]]}}
+	ids := []string{"strike", "guard", "meditate", FirstOf[p.Natures[0]], FirstOf[p.Natures[1]]}
+	shop := ShopTechniques()
+	for i := len(shop) - 1; i >= 0; i-- { // the dearest they can have
+		t := shop[i]
+		if t.ReqLevel < level && t.ReqGoal == "" && t.Gems == 0 && t.Attack && t.Hits > 0 && len(t.Needs()) > 0 && p.NatureLock(t.Needs()) == "" && len(ids) < MaxSlots-1 && !contains(ids, t.ID) {
+			ids = append(ids, t.ID)
+		}
+	}
+	for _, id := range []string{"purify", "shuriken", "smoke"} {
+		if Techniques[id].ReqLevel < level && len(ids) < MaxSlots && p.NatureLock(Techniques[id].Needs()) == "" && !contains(ids, id) {
 			ids = append(ids, id)
 		}
 	}
@@ -84,6 +93,7 @@ func winRate(t *testing.T, m Mission, h Hero, n int) (rate, turns int) {
 	t.Helper()
 	wins := 0
 	for seed := 1; seed <= n; seed++ {
+		h.Moves = kitFor(h.Level, uint64(seed))
 		s := playOut(t, m, h, uint64(seed))
 		turns += s.Turn
 		if s.Winner == "p" {
@@ -94,9 +104,10 @@ func winRate(t *testing.T, m Mission, h Hero, n int) (rate, turns int) {
 }
 
 func TestMissionsAreWinnable(t *testing.T) {
+	t.Parallel()
 	for _, m := range Missions {
 		level := m.ReqLevel + 1
-		rate, turns := winRate(t, m, hero(level, kitFor(level)), 300)
+		rate, turns := winRate(t, m, hero(level, nil), 300)
 		t.Logf("%-9s level %2d: won %3d%%, %d turns", m.ID, level, rate, turns)
 		if rate < 25 || rate > 97 && m.Rank < "C" || rate > 97 && m.Rank == "S" {
 			t.Errorf("mission %s is won %d%% of the time", m.ID, rate)
@@ -106,7 +117,7 @@ func TestMissionsAreWinnable(t *testing.T) {
 		m, _ := HuntFor(x.Enemy)
 		base, _ := MissionByID(x.Enemy)
 		level := base.ReqLevel + 3
-		rate, turns := winRate(t, m, hero(level, kitFor(level)), 300)
+		rate, turns := winRate(t, m, hero(level, nil), 300)
 		t.Logf("hunt %-9s level %2d: won %3d%%, %d turns", x.Enemy, level, rate, turns)
 		if rate < 12 {
 			t.Errorf("hunt %s is won only %d%% of the time", x.Enemy, rate)
@@ -114,7 +125,7 @@ func TestMissionsAreWinnable(t *testing.T) {
 	}
 	for _, f := range []int{1, 3, 5, 8, 10, 15, 20, 25, 30} {
 		level := min(12, 2+f/2)
-		rate, turns := winRate(t, TowerFloor(f), hero(level, kitFor(level)), 200)
+		rate, turns := winRate(t, TowerFloor(f), hero(level, nil), 200)
 		t.Logf("tower %2d level %2d: won %3d%%, %d turns", f, level, rate, turns)
 	}
 }
@@ -300,7 +311,7 @@ func TestTechniquesAreSane(t *testing.T) {
 		}
 		if x.Shop {
 			n++
-			if x.Attack && x.ID != "strike" && len(x.Effects) == 0 {
+			if x.Attack && x.ID != "strike" && len(x.Effects) == 0 && !x.Pass {
 				t.Errorf("%s does nothing special to the opponent", id)
 			}
 			if x.ReqGoal != "" {
@@ -316,7 +327,7 @@ func TestTechniquesAreSane(t *testing.T) {
 		for _, it := range Wardrobe {
 			owned[it.ID] = true
 		}
-		if err := e.Look.Check(owned); err != nil {
+		if err := e.Look.Check(owned, e.Look); err != nil {
 			t.Errorf("%s wears something that does not exist: %+v", id, e.Look)
 		}
 		for _, m := range e.Moves {
@@ -325,7 +336,7 @@ func TestTechniquesAreSane(t *testing.T) {
 			}
 		}
 	}
-	if DefaultLook.Check(nil) != nil {
+	if DefaultLook.Check(nil, Look{}) != nil {
 		t.Error("the default look should be free")
 	}
 }
@@ -392,7 +403,7 @@ func TestPetsActOnTheirOwn(t *testing.T) {
 	for id, pet := range Pets {
 		b := ring(t, 23, "guard")
 		p, e := &b.S.P, &b.S.E
-		p.Look.Pet, p.PetIn = id, PetEvery
+		p.Look.Pet, p.PetIn, p.Boons = id, PetEvery, nil
 		for i, do := range []Skill{pet.Skill, pet.Big, pet.Skill} {
 			b.Events, p.HP, p.Energy, p.Status, e.HP, e.Status = nil, 50, 20, Status{"weak": 2}, e.MaxHP, Status{}
 			for range PetEvery {
@@ -419,14 +430,14 @@ func TestLegendsWearRealPieces(t *testing.T) {
 		owned[it.ID] = true
 	}
 	for _, l := range Legends {
-		if err := l.Look.Check(owned); err != nil {
+		if err := l.Look.Check(owned, Look{}); err != nil {
 			t.Errorf("%s wears something that does not exist: %+v", l.ID, l.Look)
 		}
 		if seen[l.ID] || l.Name == "" || l.Title == "" || l.Text == "" {
 			t.Errorf("%s is listed twice or incomplete", l.ID)
 		}
 		seen[l.ID] = true
-		if l.Look.Check(nil) == nil {
+		if l.Look.Check(nil, l.Look) == nil {
 			t.Errorf("%s has nothing to earn", l.ID)
 		}
 	}

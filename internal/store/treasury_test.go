@@ -24,9 +24,60 @@ type keeper interface {
 	Stipend(ctx context.Context, playerID int64) (game.Purse, error)
 	Keep(ctx context.Context, p *Player, n int, ids []string) error
 	Record(ctx context.Context, playerID int64) (*game.Progress, error)
+	Techniques(ctx context.Context, playerID int64) (map[string]Owned, error)
+	Deal(ctx context.Context, playerID int64, reason, ref string, fn func(p *Player, rec *game.Progress, owned map[string]Owned) (Change, error)) error
+}
+
+// testDeal changes purse, techniques and record together, or nothing at all.
+func testDeal(t *testing.T, s keeper) {
+	ctx := context.Background()
+	p, err := s.CreatePlayer(ctx, fmt.Sprintf("dealer_%d", time.Now().UnixNano()%1e9), "x", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	look := func() (*Player, *game.Progress, map[string]Owned) {
+		v, err1 := s.PlayerByID(ctx, p.ID)
+		rec, err2 := s.Record(ctx, p.ID)
+		owned, err3 := s.Techniques(ctx, p.ID)
+		if err := errors.Join(err1, err2, err3); err != nil {
+			t.Fatal(err)
+		}
+		return v, rec, owned
+	}
+	deal := func(c Change, end error) error {
+		return s.Deal(ctx, p.ID, "test", "x", func(v *Player, rec *game.Progress, owned map[string]Owned) (Change, error) {
+			if v.ID != p.ID || owned["strike"].Rank != 1 {
+				t.Errorf("the deal sees %+v %+v", v, owned)
+			}
+			rec.Natures = []string{"fire", "storm"}
+			return c, end
+		})
+	}
+	for _, x := range []struct {
+		c   Change
+		end error
+	}{{Change{Pay: game.Purse{Tokens: 40}, Drop: []string{"shuriken"}}, nil}, {Change{Get: game.Purse{Ryo: 40}, Add: []string{"bolt"}}, errors.New("no")}} {
+		if deal(x.c, x.end) == nil {
+			t.Error("a deal that can't go through")
+		}
+		if v, rec, owned := look(); v.Ryo != game.StartingRyo || len(rec.Natures) != 0 || len(owned) != len(game.StarterLoadout) {
+			t.Errorf("half a deal: %+v %+v %+v", v, rec, owned)
+		}
+	}
+	if err := deal(Change{Pay: game.Purse{Ryo: 50}, Get: game.Purse{Ryo: 20, Tokens: 3}, Drop: []string{"shuriken"}, Add: []string{"fireball", "bolt", "strike"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	v, rec, owned := look()
+	if v.Ryo != game.StartingRyo-30 || v.Tokens != 3 || len(rec.Natures) != 2 || len(owned) != 5 || owned["shuriken"].ID != "" {
+		t.Errorf("after the deal: %+v %+v %+v", v, rec, owned)
+	}
+	if a, b := owned["fireball"].Slot, owned["bolt"].Slot; a == nil || b == nil || *a != 1 || *b != 4 {
+		t.Errorf("new techniques go to the first free places: %v %v", a, b)
+	}
 }
 
 func testTreasury(t *testing.T, s keeper, rich func(id int64, gems int)) {
+	testDeal(t, s)
 	ctx, tag := context.Background(), fmt.Sprintf("%d", time.Now().UnixNano()%1e9)
 	p, err := s.CreatePlayer(ctx, "guest_"+tag, "", true)
 	if err != nil {

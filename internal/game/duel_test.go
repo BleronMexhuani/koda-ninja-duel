@@ -2,7 +2,10 @@ package game
 
 import (
 	"math/rand/v2"
+	"runtime"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -78,7 +81,7 @@ func TestDuelTargeting(t *testing.T) {
 	if _, err := d.Move("b1", "springrain", ""); err != nil {
 		t.Fatal(err)
 	}
-	if d.Fighter("b1").HP != 72 {
+	if d.Fighter("b1").HP != 73 { // 22, and a little more thanks to the coat
 		t.Fatalf("team heal left b1 at %d", d.Fighter("b1").HP)
 	}
 	d.Fighter("a2").Energy = 100
@@ -105,6 +108,7 @@ func TestDuelConcede(t *testing.T) {
 
 // Bots play many full duels with every technique; the rules must hold throughout.
 func TestDuelBotsAlwaysFinish(t *testing.T) {
+	t.Parallel()
 	var all []string
 	for _, tech := range ShopTechniques() {
 		all = append(all, tech.ID)
@@ -158,6 +162,7 @@ func TestDuelBotsAlwaysFinish(t *testing.T) {
 // Every technique should pull its weight: a duel between two equal random
 // loadouts must not be decided by one of them alone.
 func TestTechniqueBalance(t *testing.T) {
+	t.Parallel()
 	var all []string
 	for _, x := range ShopTechniques() {
 		if x.ID != "strike" {
@@ -222,36 +227,48 @@ func contest(t *testing.T, n int, one, two func(*DuelEntry)) int {
 			all = append(all, x.ID)
 		}
 	}
-	wins := 0
-	for seed := range uint64(n) {
-		r := rnd(seed + 77)
-		e := testEntries(2)
-		r.Shuffle(len(all), func(x, y int) { all[x], all[y] = all[y], all[x] })
-		for i := range e {
-			e[i].Moves = slots(1, append([]string{"strike"}, all[:7]...)...)
-		}
-		me := int(seed % 2)
-		one(&e[me])
-		two(&e[1-me])
-		d, _, err := NewDuel("1v1", e, r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for d.Phase == "play" {
-			id, target := d.BotMove(d.Active)
-			if _, err := d.Move(d.Active, id, target); err != nil {
-				t.Fatal(err)
+	var wins atomic.Int64
+	var crew sync.WaitGroup
+	hands := max(1, runtime.NumCPU()-2) // the duels don't depend on each other
+	for hand := range hands {
+		crew.Add(1)
+		go func() {
+			defer crew.Done()
+			for seed := uint64(hand); seed < uint64(n); seed += uint64(hands) {
+				r, kit := rnd(seed+77), slices.Clone(all)
+				e := testEntries(2)
+				r.Shuffle(len(kit), func(x, y int) { kit[x], kit[y] = kit[y], kit[x] })
+				for i := range e {
+					e[i].Moves = slots(1, append([]string{"strike"}, kit[:7]...)...)
+				}
+				me := int(seed % 2)
+				one(&e[me])
+				two(&e[1-me])
+				d, _, err := NewDuel("1v1", e, r)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				for d.Phase == "play" {
+					id, target := d.BotMove(d.Active)
+					if _, err := d.Move(d.Active, id, target); err != nil {
+						t.Error(err)
+						return
+					}
+				}
+				if d.Winner == []string{"a", "b"}[me] {
+					wins.Add(1)
+				}
 			}
-		}
-		if d.Winner == []string{"a", "b"}[me] {
-			wins++
-		}
+		}()
 	}
-	return wins * 100 / n
+	crew.Wait()
+	return int(wins.Load()) * 100 / n
 }
 
 // No nature may be the obvious choice, alone or against an even split.
 func TestNatureTrainingIsFair(t *testing.T) {
+	t.Parallel()
 	for _, id := range natures {
 		rate := contest(t, 3000, func(e *DuelEntry) { e.Paths = Paths{id: 1} }, func(e *DuelEntry) { e.Paths = nil })
 		t.Logf("all points in %-5s against an even split: %d%%", id, rate)
@@ -263,6 +280,7 @@ func TestNatureTrainingIsFair(t *testing.T) {
 
 // Pets differ in what they do, not in how much they are worth.
 func TestPetsAreFair(t *testing.T) {
+	t.Parallel()
 	for _, id := range petIDs[1:] {
 		rate := contest(t, 3000, func(e *DuelEntry) { e.Look.Pet = id }, func(e *DuelEntry) { e.Look.Pet = "cat" })
 		t.Logf("%-6s against the cat: %d%%", id, rate)

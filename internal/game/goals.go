@@ -34,6 +34,9 @@ func Tally(events []Event, side string) Counters {
 		c["cast"]++
 		c["school:"+t.School]++
 		c["element:"+t.Element]++
+		if t.With != "" {
+			c["bond"]++
+		}
 		total := 0
 		for _, h := range e.Hits {
 			if h.Target == side {
@@ -99,6 +102,10 @@ var Goals = []Goal{
 	{ID: "hunter", Name: "Hunter", Text: "Bring down 3 marks", Stat: "win:hunt", Need: 3, Ryo: 500, Tokens: 4},
 	{ID: "hunter10", Name: "Demon hunter", Text: "Bring down 10 marks", Stat: "win:hunt", Need: 10, Ryo: 1500, Tokens: 10, Gems: 25, Hard: true},
 	{ID: "crowhunter", Name: "Crow hunter", Text: "Bring down Kuro on a hunt, 3 times", Stat: "hunt:kuro", Need: 3, Ryo: 2000, Tokens: 15, Gems: 30, Hard: true},
+	{ID: "chunin", Name: "Chunin", Text: "Pass the Chunin exam", Stat: "exam:chunin", Need: 1, Ryo: 2000, Tokens: 15, Gems: 40, Hard: true},
+	{ID: "jonin", Name: "Jonin", Text: "Pass the Jonin exam", Stat: "exam:jonin", Need: 1, Ryo: 5000, Tokens: 40, Gems: 100, Hard: true},
+	{ID: "bond", Name: "Two rivers, one sea", Text: "Use 40 techniques made of two natures", Stat: "bond", Need: 40, Ryo: 900, Tokens: 7},
+	{ID: "forms", Name: "My own way", Text: "Learn 6 forms of techniques", Stat: "form", Need: 6, Ryo: 800, Tokens: 6, Gems: 15, Hard: true},
 	{ID: "week", Name: "Discipline", Text: "Play 7 days in a row", Stat: "best:streak", Need: 7, Ryo: 700, Tokens: 7, Gems: 20},
 }
 
@@ -137,6 +144,11 @@ type Progress struct {
 	Paid    int             `json:"paid"`            // highest floor that has paid its first-time reward
 	Paths   map[string]int  `json:"paths,omitempty"` // nature training
 	Sets    [][]string      `json:"sets,omitempty"`  // loadouts to switch between
+
+	Natures []string            `json:"natures,omitempty"` // the natures the player masters
+	Forms   map[string][]string `json:"forms,omitempty"`   // forms learned, by technique
+	Form    map[string]string   `json:"form,omitempty"`    // and the one in use
+	Exam    *Sitting            `json:"exam,omitempty"`    // an exam that is under way
 }
 
 // Today turns a time into the key a day is stored under.
@@ -184,6 +196,8 @@ func (p *Progress) Enter(m Mission, member bool) error {
 			return ErrHunts
 		}
 		p.Hunts++
+	case "exam":
+		return p.examDoor(m)
 	}
 	return nil
 }
@@ -193,6 +207,9 @@ func (p *Progress) Enter(m Mission, member bool) error {
 func (p *Progress) Abandon(mission string) {
 	if strings.HasPrefix(mission, "tower:") {
 		p.Floor, p.TowerHP = p.Floor/5*5, 0
+	}
+	if strings.HasPrefix(mission, "exam:") {
+		p.Exam = nil
 	}
 }
 
@@ -328,6 +345,9 @@ func MissionByID(id string) (Mission, bool) {
 	if e, ok := strings.CutPrefix(id, "hunt:"); ok {
 		return HuntFor(e)
 	}
+	if e, ok := strings.CutPrefix(id, "exam:"); ok {
+		return examFight(e)
+	}
 	for _, m := range Missions {
 		if m.ID == id {
 			return m, true
@@ -350,6 +370,7 @@ type Reward struct {
 	LevelFrom  int      `json:"levelFrom"`
 	LevelTo    int      `json:"levelTo"`
 	Floor      int      `json:"floor,omitempty"`
+	Grade      int      `json:"grade,omitempty"` // the grade an exam just gave
 	Goals      []string `json:"goals,omitempty"` // achievements this fight completed
 }
 
@@ -391,6 +412,12 @@ func (p *Progress) Settle(m Mission, s *State, firstClear bool, xpBefore int) Re
 			}
 		case "hunt":
 			c["win:hunt"], c["hunt:"+m.Enemy] = 1, 1
+		case "exam":
+			if passed := p.examWon(m, s); passed != "" {
+				c["exam:"+passed] = 1
+				e, _ := ExamByID(passed)
+				r.Grade = e.Grade
+			}
 		default:
 			if s.P.HP*10 >= s.P.MaxHP*9 {
 				c["flawless"] = 1

@@ -312,18 +312,21 @@ func (s *Save) DeleteSession(_ context.Context, tokenHash []byte) error {
 	})
 }
 
-func (s *Save) Techniques(_ context.Context, playerID int64) (map[string]Owned, error) {
+func (p *savePlayer) owned() map[string]Owned {
 	out := map[string]Owned{}
-	err := s.read(playerID, func(p *savePlayer) {
-		for id, t := range p.Techniques {
-			o := Owned{ID: id, Rank: t.Rank}
-			if t.Slot != nil {
-				v := *t.Slot
-				o.Slot = &v
-			}
-			out[id] = o
+	for id, t := range p.Techniques {
+		o := Owned{ID: id, Rank: t.Rank}
+		if t.Slot != nil {
+			v := *t.Slot
+			o.Slot = &v
 		}
-	})
+		out[id] = o
+	}
+	return out
+}
+
+func (s *Save) Techniques(_ context.Context, playerID int64) (out map[string]Owned, err error) {
+	err = s.read(playerID, func(p *savePlayer) { out = p.owned() })
 	return out, err
 }
 
@@ -352,22 +355,30 @@ func (s *Save) Buy(_ context.Context, playerID int64, t game.Technique, cost gam
 		if err := p.spend(cost); err != nil {
 			return err
 		}
-		used := map[int]bool{}
-		for _, o := range p.Techniques {
-			if o.Slot != nil {
-				used[*o.Slot] = true
-			}
-		}
-		n := &saveTech{Rank: 1}
-		for i := range game.MaxSlots {
-			if !used[i] {
-				n.Slot = &i
-				break
-			}
-		}
-		p.Techniques[t.ID] = n
+		p.teach(t.ID)
 		return nil
 	})
+}
+
+// teach adds a technique and equips it in the first free slot, if there is one.
+func (p *savePlayer) teach(id string) {
+	if p.Techniques[id] != nil {
+		return
+	}
+	used := map[int]bool{}
+	for _, o := range p.Techniques {
+		if o.Slot != nil {
+			used[*o.Slot] = true
+		}
+	}
+	n := &saveTech{Rank: 1}
+	for i := range game.MaxSlots {
+		if !used[i] {
+			n.Slot = &i
+			break
+		}
+	}
+	p.Techniques[id] = n
 }
 
 func (s *Save) Upgrade(_ context.Context, playerID int64, t game.Technique) (rank int, err error) {
@@ -573,7 +584,7 @@ func (s *Save) Leaderboard(_ context.Context, limit int) ([]LeaderRow, error) {
 	defer s.mu.Unlock()
 	var out []LeaderRow
 	for _, p := range s.d.Players {
-		r := LeaderRow{Username: p.Username, XP: p.XP, Wins: p.Wins, Rating: p.Rating, Duels: p.DuelWins, Floor: p.Progress.Paid, Member: p.view(0).Member}
+		r := LeaderRow{Username: p.Username, XP: p.XP, Wins: p.Wins, Rating: p.Rating, Duels: p.DuelWins, Floor: p.Progress.Paid, Member: p.view(0).Member, Grade: p.Progress.Grade()}
 		for _, c := range p.Clears {
 			if c.Clears > 0 {
 				r.Clears++

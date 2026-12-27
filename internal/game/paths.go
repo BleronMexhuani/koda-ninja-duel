@@ -26,7 +26,7 @@ var PathList = []PathInfo{
 	{"wind", "Wind", []string{"+0.7% chance to dodge", "+1% damage with wind techniques"}, "Slipstream", "Every blow you dodge gives you 15 energy."},
 	{"storm", "Storm", []string{"+1% chance of a critical hit", "+2% critical damage", "+1% damage with storm techniques"}, "Overcharge", "Critical hits also burn 10 of the target's energy."},
 	{"earth", "Earth", []string{"+0.3% health", "+1% chance to throw 30% of a blow back", "+1% damage with earth techniques"}, "Bedrock", "Below a third of your health you take 12% less damage."},
-	{"water", "Water", []string{"+1 energy each turn for every 5 points", "+1% chance to wash a condition off each turn", "+1% damage with water techniques"}, "Deep Well", "Washing a condition off also heals you for 6."},
+	{"water", "Water", []string{"+1 energy each turn for every 5 points", "+0.7% chance to wash a condition off each turn", "+1% damage with water techniques"}, "Deep Well", "Washing a condition off also heals you for 6."},
 }
 
 // ErrPoints is returned for a split a player can't afford.
@@ -82,5 +82,5 @@ func (p Paths) ForDuel() Paths {
 // mastered allows for rounding after scaling.
 func (f *Fighter) mastered(id string) bool { return f.Paths[id] > Mastery-.01 }
 
-// toughen adds the health earth training gives.
-func toughen(hp int, p Paths) int { return int(float64(hp)*(1+.003*p["earth"]) + .5) }
+// toughen adds the health earth training and clothes give.
+func toughen(hp int, p Paths, b Boons) int { return int(float64(hp)*(1+.003*p["earth"]+b["hp"]) + .5) }

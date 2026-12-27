@@ -195,6 +195,11 @@ type techniqueView struct {
 	Ask         game.Purse `json:"ask"` // what it costs this player
 	Locked      bool       `json:"locked"`
 	LockReason  string     `json:"lockReason,omitempty"`
+	Closed      bool       `json:"closed,omitempty"` // needs a nature the player doesn't master
+	Forms       []string   `json:"forms"`            // every form it can take
+	Learned     []string   `json:"learned,omitempty"`
+	Form        string     `json:"form,omitempty"` // the one in use
+	FormCost    int        `json:"formCost"`
 }
 
 type missionView struct {
@@ -243,6 +248,16 @@ func (s standing) lock(level int, mission, goal string) string {
 	return ""
 }
 
+// item says why a piece of the wardrobe can't be bought yet, or "".
+func (s standing) item(it game.Item) string {
+	if it.Nature != "" {
+		if reason := s.rec.NatureLock([]string{it.Nature}); reason != "" {
+			return reason
+		}
+	}
+	return s.lock(it.ReqLevel, "", it.ReqGoal)
+}
+
 func (s standing) mission(m game.Mission) missionView {
 	foe, _ := m.Foe()
 	v := missionView{Mission: m, EnemyInfo: foe, Clears: s.clears[m.ID].Clears, BestTurns: s.clears[m.ID].BestTurns}
@@ -282,12 +297,14 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 	}
 	techs := []techniqueView{}
 	for _, t := range game.ShopTechniques() {
-		v := techniqueView{Technique: t, Ask: t.Ask(p.Member)}
+		v := techniqueView{Technique: t, Ask: t.Ask(p.Member), Forms: game.FormsOf(t.ID), FormCost: game.FormCost(t), Learned: at.rec.Forms[t.ID], Form: at.rec.Form[t.ID]}
 		if o, ok := owned[t.ID]; ok {
 			v.Owned, v.Rank, v.Slot = true, o.Rank, o.Slot
 			if o.Rank < game.MaxRank {
 				v.UpgradeCost = game.UpgradeCost(t, o.Rank)
 			}
+		} else if reason := at.rec.NatureLock(t.Needs()); reason != "" {
+			v.Locked, v.LockReason, v.Closed = true, reason, true
 		} else if reason := at.lock(t.ReqLevel, t.ReqMission, t.ReqGoal); reason != "" {
 			v.Locked, v.LockReason = true, reason
 		}
@@ -306,7 +323,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 	for _, it := range game.Wardrobe {
 		v := itemView{Item: it, Owned: it.Free() || items[it.ID]}
 		if !v.Owned {
-			v.LockReason = at.lock(it.ReqLevel, "", it.ReqGoal)
+			v.LockReason = at.item(it)
 		}
 		wardrobe = append(wardrobe, v)
 	}
@@ -344,6 +361,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		"hunts": map[string]any{"list": hunts, "left": max(0, game.HuntLimit(p.Member)-rec.Hunts)},
 		"paths": map[string]any{"points": game.PointsFor(p.Level), "split": rec.Paths, "list": game.PathList, "mastery": game.Mastery, "duel": game.DuelPoints},
 		"pets":  game.Pets, "treasury": s.treasury(p, rec),
+		"natures": s.natures(rec), "exams": s.exams(at), "grade": rec.Grade(), "forms": game.Forms, "formRank": game.FormRank,
 		"stats": rec.Stats, "conditions": game.Conditions, "allTechniques": game.Techniques,
 		"maxSlots": game.MaxSlots, "maxRank": game.MaxRank,
 	})
@@ -382,7 +400,7 @@ func (s *Server) buyItem(w http.ResponseWriter, r *http.Request, p *store.Player
 		s.internal(w, err)
 		return
 	}
-	if reason := at.lock(it.ReqLevel, "", it.ReqGoal); reason != "" {
+	if reason := at.item(it); reason != "" {
 		writeErr(w, http.StatusForbidden, "locked: "+reason)
 		return
 	}
@@ -400,7 +418,7 @@ func (s *Server) setLook(w http.ResponseWriter, r *http.Request, p *store.Player
 		s.internal(w, err)
 		return
 	}
-	if err := look.Check(items); err != nil {
+	if err := look.Check(items, p.Look); err != nil {
 		writeErr(w, http.StatusForbidden, err.Error())
 		return
 	}
@@ -443,7 +461,11 @@ func (s *Server) buy(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		s.internal(w, err)
 		return
 	}
-	if reason := at.lock(t.ReqLevel, t.ReqMission, t.ReqGoal); reason != "" {
+	reason := at.rec.NatureLock(t.Needs())
+	if reason == "" {
+		reason = at.lock(t.ReqLevel, t.ReqMission, t.ReqGoal)
+	}
+	if reason != "" {
 		writeErr(w, http.StatusForbidden, "locked: "+reason)
 		return
 	}
@@ -543,10 +565,13 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 	var b *game.Battle
 	var refused error
 	id, err := s.st.StartBattle(ctx, p.ID, func(rec *game.Progress) (*game.State, error) {
-		hero := game.Hero{Name: p.Username, Level: p.Level, Look: p.Look, Moves: loadout, Paths: rec.Training(), Member: p.Member}
+		hero := game.Hero{Name: p.Username, Level: p.Level, Look: p.Look, Moves: rec.Kit(loadout), Paths: rec.Training(), Member: p.Member, Grade: rec.Grade()}
 		if refused = rec.Enter(m, p.Member); refused == nil {
-			if m.Mode == "tower" {
+			switch m.Mode {
+			case "tower":
 				hero.HP = rec.TowerHP
+			case "exam":
+				hero.HP = rec.Exam.HP
 			}
 			b, refused = game.NewBattle(m, hero, newRNG())
 		}

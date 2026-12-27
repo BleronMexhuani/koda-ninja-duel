@@ -34,6 +34,7 @@ type Data interface {
 	Record(ctx context.Context, playerID int64) (*game.Progress, error)
 	Claim(ctx context.Context, playerID int64, kind, id string) (game.Purse, error)
 	Train(ctx context.Context, p *store.Player, split map[string]int) error
+	Deal(ctx context.Context, playerID int64, reason, ref string, fn func(p *store.Player, rec *game.Progress, owned map[string]store.Owned) (store.Change, error)) error
 
 	Swap(ctx context.Context, playerID int64, x game.Swap) error
 	Join(ctx context.Context, playerID int64, p game.Plan) (time.Time, error)

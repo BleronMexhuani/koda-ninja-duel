@@ -267,7 +267,15 @@ type Owned struct {
 }
 
 func (s *Store) Techniques(ctx context.Context, playerID int64) (map[string]Owned, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT technique_id, rank, slot FROM player_techniques WHERE player_id = $1`, playerID)
+	return techniques(ctx, s.DB, playerID)
+}
+
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func techniques(ctx context.Context, q querier, playerID int64) (map[string]Owned, error) {
+	rows, err := q.QueryContext(ctx, `SELECT technique_id, rank, slot FROM player_techniques WHERE player_id = $1`, playerID)
 	if err != nil {
 		return nil, err
 	}
@@ -363,14 +371,19 @@ func (s *Store) Buy(ctx context.Context, playerID int64, t game.Technique, cost 
 		if err := spend(ctx, tx, playerID, cost, "buy technique", t.ID); err != nil {
 			return err
 		}
-		var free sql.NullInt64
-		if err := tx.QueryRowContext(ctx, `SELECT s FROM generate_series(0, $2::int - 1) s
-			WHERE s NOT IN (SELECT slot FROM player_techniques WHERE player_id = $1 AND slot IS NOT NULL) ORDER BY s LIMIT 1`, playerID, game.MaxSlots).Scan(&free); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO player_techniques (player_id, technique_id, slot) VALUES ($1, $2, $3)`, playerID, t.ID, free)
-		return err
+		return teach(ctx, tx, playerID, t.ID)
 	})
+}
+
+// teach adds a technique and equips it in the first free slot, if there is one.
+func teach(ctx context.Context, tx *sql.Tx, playerID int64, id string) error {
+	var free sql.NullInt64
+	if err := tx.QueryRowContext(ctx, `SELECT s FROM generate_series(0, $2::int - 1) s
+		WHERE s NOT IN (SELECT slot FROM player_techniques WHERE player_id = $1 AND slot IS NOT NULL) ORDER BY s LIMIT 1`, playerID, game.MaxSlots).Scan(&free); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO player_techniques (player_id, technique_id, slot) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, playerID, id, free)
+	return err
 }
 
 // Upgrade raises a technique's rank by one and returns the new rank.
@@ -599,11 +612,12 @@ type LeaderRow struct {
 	Duels    int    `json:"duelWins"`
 	Floor    int    `json:"floor"`
 	Member   bool   `json:"member,omitempty"`
+	Grade    int    `json:"grade,omitempty"`
 }
 
 func (s *Store) Leaderboard(ctx context.Context, limit int) ([]LeaderRow, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT p.username, p.xp, p.wins, p.rating, p.duel_wins, COALESCE((p.progress->>'paid')::int, 0),
-			(SELECT count(*) FROM mission_progress mp WHERE mp.player_id = p.id AND mp.clears > 0), COALESCE(p.member_until > now(), FALSE)
+			(SELECT count(*) FROM mission_progress mp WHERE mp.player_id = p.id AND mp.clears > 0), COALESCE(p.member_until > now(), FALSE), p.progress
 		FROM players p WHERE NOT p.guest ORDER BY p.rating DESC, p.xp DESC, p.wins DESC, p.id LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
@@ -612,9 +626,15 @@ func (s *Store) Leaderboard(ctx context.Context, limit int) ([]LeaderRow, error)
 	var out []LeaderRow
 	for rows.Next() {
 		var r LeaderRow
-		if err := rows.Scan(&r.Username, &r.XP, &r.Wins, &r.Rating, &r.Duels, &r.Floor, &r.Clears, &r.Member); err != nil {
+		var body []byte
+		if err := rows.Scan(&r.Username, &r.XP, &r.Wins, &r.Rating, &r.Duels, &r.Floor, &r.Clears, &r.Member, &body); err != nil {
 			return nil, err
 		}
+		rec, err := readRecord(body)
+		if err != nil {
+			return nil, err
+		}
+		r.Grade = rec.Grade()
 		r.Level, _, _ = game.LevelFromXP(r.XP)
 		out = append(out, r)
 	}

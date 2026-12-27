@@ -10,6 +10,7 @@ import (
 type MoveSlot struct {
 	ID   string `json:"id"`
 	Rank int    `json:"rank"`
+	Form string `json:"form,omitempty"` // how it is performed
 }
 
 // Fighter is one participant in a battle.
@@ -32,6 +33,8 @@ type Fighter struct {
 	PetIn     int            `json:"petIn,omitempty"` // turns until its pet acts
 	PetBig    bool           `json:"petBig,omitempty"` // and whether it will be the big one
 	Member    bool           `json:"member,omitempty"` // wears the crest of the Storm Circle
+	Boons     Boons          `json:"boons,omitempty"`  // what its eyes and clothes give
+	Grade     int            `json:"grade,omitempty"`  // Genin, Chunin or Jonin
 }
 
 // Hit is one landed (or missed) blow, in the order the client should animate it.
@@ -59,6 +62,11 @@ type Hit struct {
 	Spirit      bool     `json:"spirit,omitempty"`   // struck by the giant around the attacker
 	Dream       int      `json:"dream,omitempty"`    // health the target gained, because the blow was only butterflies
 	Moth        bool     `json:"moth,omitempty"`     // the blow was only butterflies
+	Echo        bool     `json:"echo,omitempty"`     // the second strike of an echo
+	Parry       int      `json:"parry,omitempty"`    // damage a waiting blade dealt first
+	Stolen      bool     `json:"stolen,omitempty"`   // what was stripped went to the attacker
+	Saved       bool     `json:"saved,omitempty"`    // the last candle kept the target standing
+	Nature      string   `json:"nature,omitempty"`   // the nature a turning wheel stopped on
 }
 
 // Heal restores health to one side.
@@ -131,11 +139,13 @@ const (
 	warlordBlow                                = 8
 	tagBlast                                   = 18
 	dreamHeal                                  = 16
+	parryLo, parryHi                           = 17, 21
+	echoShare                                  = .5
 )
 
 // wards end at the start of their owner's turn. Everything else counts the
 // owner's turns and drops at the end of each.
-var wards = map[string]bool{"guard": true, "smoke": true, "veil": true, "mirror": true}
+var wards = map[string]bool{"guard": true, "smoke": true, "veil": true, "mirror": true, "candle": true, "poised": true}
 
 // fuse burns down at the start of its owner's turn and goes off when it is over.
 const fuse = "tag"
@@ -167,9 +177,23 @@ func (f *Fighter) ready() {
 }
 
 func (f *Fighter) hurt(n int) int {
-	n = min(n, f.HP)
+	if f.Status["candle"] > 0 {
+		n = min(n, f.HP-1)
+	}
+	n = max(0, min(n, f.HP))
 	f.HP -= n
 	return n
+}
+
+// move finds a technique in the form a fighter performs it, and its rank.
+// Techniques nobody taught them come back as they are.
+func (f *Fighter) move(id string) (t Technique, rank int, ok bool) {
+	for _, m := range f.Moves {
+		if m.ID == id {
+			return In(id, m.Form), max(1, m.Rank), true
+		}
+	}
+	return Techniques[id], 1, id == Focus // everyone can always catch their breath
 }
 
 // CostOf is the energy a technique takes from a fighter right now.
@@ -182,8 +206,8 @@ func CostOf(f *Fighter, t Technique) int {
 
 // CanUse reports whether a fighter can use a technique right now.
 func CanUse(f *Fighter, id string) bool {
-	t, ok := Techniques[id]
-	if !ok || f.Energy < CostOf(f, t) || f.Cooldowns[id] > 0 {
+	t, _, _ := f.move(id)
+	if t.ID == "" || f.Energy < CostOf(f, t) || f.Cooldowns[id] > 0 {
 		return false
 	}
 	if f.Status["seal"] > 0 && t.Cost >= sealCost || f.Status["root"] > 0 && t.Melee {
@@ -192,23 +216,11 @@ func CanUse(f *Fighter, id string) bool {
 	return t.Blood == 0 || f.HP > t.Blood
 }
 
-func rankOf(f *Fighter, id string) (int, bool) {
-	for _, m := range f.Moves {
-		if m.ID == id {
-			return m.Rank, true
-		}
-	}
-	if id == Focus { // everyone can always catch their breath
-		return 1, true
-	}
-	return 0, false
-}
-
 // begin starts a fighter's turn: wards end, energy returns, conditions bite.
 func (c *core) begin(f *Fighter) {
 	f.ready()
 	ev := Event{Kind: "turnStart", Actor: f.Side}
-	for _, id := range []string{"guard", "smoke", "veil", "mirror"} {
+	for _, id := range []string{"guard", "smoke", "veil", "mirror", "candle", "poised"} {
 		if f.Status[id] > 0 {
 			if f.Status[id]--; f.Status[id] == 0 {
 				delete(f.Status, id)
@@ -216,7 +228,7 @@ func (c *core) begin(f *Fighter) {
 			}
 		}
 	}
-	gain := 12 + int(f.Paths["water"]/5+.001)
+	gain := 12 + int(f.Paths["water"]/5+.001) + int(f.Boons["energy"])
 	if f.Status["haste"] > 0 {
 		gain += 10
 	}
@@ -236,7 +248,7 @@ func (c *core) begin(f *Fighter) {
 			ev.Ticks = append(ev.Ticks, Tick{id, n})
 		}
 	}
-	if w := f.Paths["water"]; w > 0 && c.rng.Float64() < .01*w {
+	if w := .007*f.Paths["water"] + f.Boons["wash"]; w > 0 && c.rng.Float64() < w {
 		if id := worst(f); id != "" {
 			delete(f.Status, id)
 			ev.Washed = id
@@ -312,6 +324,7 @@ func (c *core) lost(f *Fighter) bool {
 }
 
 func (c *core) heal(f *Fighter, n int) Heal {
+	n = int(math.Round(float64(n) * (1 + f.Boons["heal"])))
 	if f.Status["poison"] > 0 {
 		n /= 2
 	}
@@ -331,6 +344,9 @@ func (c *core) put(f, actor *Fighter, e Effect) bool {
 			return false
 		}
 	}
+	if f != actor && illusion(e.ID) && f.Boons["will"] > 0 && c.rng.Float64() < f.Boons["will"] {
+		return false
+	}
 	n := e.Turns
 	if f == actor && !wards[e.ID] && e.ID != fuse {
 		n++
@@ -348,6 +364,42 @@ func cleanse(f *Fighter) bool {
 		}
 	}
 	return any
+}
+
+// shed takes every condition off a fighter that can be handed on.
+func (f *Fighter) shed() Status {
+	out := Status{}
+	for id, n := range f.Status {
+		if !Conditions[id].Good && id != "blackfire" {
+			out[id] = n
+			delete(f.Status, id)
+		}
+	}
+	return out
+}
+
+// pass leaves the conditions somebody shed on a target. A guard keeps them off.
+func (c *core) pass(a, d *Fighter, burden Status, h *Hit) {
+	if d.HP <= 0 || h.Guarded || h.Miss != "" || h.Reflect > 0 {
+		return
+	}
+	for _, id := range sorted(burden) {
+		e := Effect{ID: id, Turns: burden[id]}
+		if c.put(d, a, e) {
+			h.Effects = append(h.Effects, e)
+		} else {
+			h.Resisted = append(h.Resisted, id)
+		}
+	}
+}
+
+func sorted(s Status) []string {
+	var out []string
+	for id := range s {
+		out = append(out, id)
+	}
+	slices.Sort(out)
+	return out
 }
 
 // combo works out what a technique sets off on a target: how much stronger it
@@ -382,6 +434,10 @@ func power(a, d *Fighter, t Technique, rank int) float64 {
 		v *= 1.3
 	}
 	v *= (1 + .006*a.Paths["fire"]) * (1 + .01*a.Paths[t.Element])
+	v *= (1 + t.Might) * (1 + a.Boons["might"]) * (1 - d.Boons["tough"])
+	if natureOf(t.Element) >= 0 {
+		v *= (1 + a.Boons[t.Element]) * (1 - d.Boons["no:"+t.Element])
+	}
 	if d.Status["expose"] > 0 {
 		v *= 1.25
 	}
@@ -400,21 +456,29 @@ func power(a, d *Fighter, t Technique, rank int) float64 {
 	return v
 }
 
-// agility is a fighter's own chance to dodge.
-func agility(d *Fighter) float64 {
+// agility is a fighter's own chance to dodge what somebody does.
+func agility(a, d *Fighter) float64 {
 	if d.Status["root"] > 0 {
 		return 0
 	}
-	p := .007 * d.Paths["wind"]
+	p := .007*d.Paths["wind"] + d.Boons["dodge"]
 	if d.Status["evasion"] > 0 {
 		p += .35
 	}
-	return p
+	return max(0, p-a.Boons["aim"])
+}
+
+// wheel turns a technique that adapts to the nature that beats the target.
+func (t Technique) wheel(d *Fighter) Technique {
+	if n := natureOf(d.Stance); t.Adapt && n >= 0 {
+		t.Element = natures[(n+4)%5]
+	}
+	return t
 }
 
 // critical is the chance of a critical hit and how much it multiplies.
 func critical(a *Fighter) (chance, mult float64) {
-	chance, mult = .1+.01*a.Paths["storm"], 1.5+.02*a.Paths["storm"]
+	chance, mult = .1+.01*a.Paths["storm"]+a.Boons["crit"], 1.5+.02*a.Paths["storm"]
 	if a.Status["keen"] > 0 {
 		chance += .25
 	}
@@ -432,12 +496,12 @@ func (c *core) dodge(a, d *Fighter, t Technique) string {
 	case veil:
 		c.put(a, a, Effect{ID: "blind", Turns: 1})
 		return "veil"
-	case smoke && c.rng.Float64() < .7:
+	case smoke && c.rng.Float64() < .7-a.Boons["aim"]:
 		return "smoke"
-	case a.Status["blind"] > 0 && c.rng.Float64() < .5:
+	case a.Status["blind"] > 0 && c.rng.Float64() < .5-a.Boons["aim"]:
 		return "blind"
 	}
-	if p := agility(d); p > 0 && c.rng.Float64() < p {
+	if p := agility(a, d); p > 0 && c.rng.Float64() < p {
 		if d.mastered("wind") {
 			d.Energy = min(100, d.Energy+15)
 		}
@@ -453,6 +517,9 @@ func (c *core) strikeAt(a, d *Fighter, mates []*Fighter, t Technique, rank int) 
 		return []Hit{{Target: d.Side, Miss: "down"}}, 0
 	}
 	effects := t.Effects
+	if t = t.wheel(d); t.Adapt && natureOf(t.Element) >= 0 {
+		a.Stance = t.Element
+	}
 	mul := power(a, d, t, rank)
 	drain, weapon := t.Drain, Weapon{}
 	if t.ID == "strike" {
@@ -508,9 +575,21 @@ func (c *core) strikeAt(a, d *Fighter, mates []*Fighter, t Technique, rank int) 
 		}
 		return []Hit{h}, 0
 	}
+	parry := 0
+	if d.Status["poised"] > 0 { // the waiting blade is faster
+		delete(d.Status, "poised")
+		parry = a.hurt(int(math.Round(float64(parryLo+c.rng.IntN(parryHi-parryLo+1)) * d.Power)))
+		mul *= .5
+	}
 
 	for i := range n {
 		h := Hit{Target: d.Side, Crit: crit}
+		if i == 0 {
+			h.Parry = parry
+			if t.Adapt && natureOf(t.Element) >= 0 {
+				h.Nature = t.Element
+			}
+		}
 		if d.HP <= 0 {
 			hits = append(hits, Hit{Target: d.Side, Miss: "down"})
 			continue
@@ -533,9 +612,17 @@ func (c *core) strikeAt(a, d *Fighter, mates []*Fighter, t Technique, rank int) 
 				v += float64(6 + 5*d.Status["poison"])
 				delete(d.Status, "poison")
 			}
-			if t.Disperse {
+			if t.Disperse || t.Steal {
 				for id := range Conditions { // steady hands can't be blown away, nor a storm that is already falling
 					if Conditions[id].Good && d.Status[id] > 0 && id != "steady" && id != "charging" {
+						if t.Steal {
+							left := d.Status[id]
+							if !wards[id] { // the turn it is taken in doesn't count
+								left++
+							}
+							a.Status[id] = max(a.Status[id], left)
+							h.Stolen = true
+						}
 						delete(d.Status, id)
 						h.Stripped = append(h.Stripped, id)
 					}
@@ -571,7 +658,9 @@ func (c *core) strikeAt(a, d *Fighter, mates []*Fighter, t Technique, rank int) 
 				d.Energy -= h.Flow
 				v -= float64(h.Flow)
 			}
-			h.Amount = d.hurt(max(1, int(math.Round(v))))
+			blow := max(1, int(math.Round(v)))
+			h.Amount = d.hurt(blow)
+			h.Saved = d.Status["candle"] > 0 && h.Amount < blow
 			dealt += h.Amount
 		}
 		if i == n-1 && dealt > 0 && a.HP > 0 && (d.Status["thorns"] > 0 || d.Paths["earth"] > 0 && c.rng.Float64() < .01*d.Paths["earth"]) {
@@ -606,7 +695,7 @@ func (c *core) strikeAt(a, d *Fighter, mates []*Fighter, t Technique, rank int) 
 // leave applies a technique's conditions and the aftermath of its combo.
 func (c *core) leave(a, d *Fighter, mates []*Fighter, effects []Effect, name string, h *Hit) {
 	try := func(f *Fighter, e Effect) {
-		if e.Self || e.Chance > 0 && c.rng.Float64() >= e.Chance {
+		if e.Self || e.Chance > 0 && c.rng.Float64() >= e.Chance+a.Boons["luck"] {
 			return
 		}
 		e.Chance = 0
@@ -640,11 +729,7 @@ func (c *core) leave(a, d *Fighter, mates []*Fighter, effects []Effect, name str
 // act resolves a technique. targets holds the opponents it reaches (the chosen
 // one first), foes the whole opposing side and team the caster's, itself included.
 func (c *core) act(a *Fighter, targets, foes, team []*Fighter, id string) {
-	t := Techniques[id]
-	rank, ok := rankOf(a, id)
-	if !ok {
-		rank = 1
-	}
+	t, rank, _ := a.move(id)
 	if t.Attack && a.Status["confuse"] > 0 && c.rng.Float64() < 1.0/3 {
 		n := a.hurt(int(math.Round((8 + float64(c.rng.IntN(5))) * a.Power)))
 		c.finish(a)
@@ -664,10 +749,29 @@ func (c *core) act(a *Fighter, targets, foes, team []*Fighter, id string) {
 		bleeding, static, kindled := a.Status["bleed"] > 0, a.Status["static"] > 0, a.Status["kindled"] > 0
 		dreaming := a.Status["dream"] > 0 && t.Hits > 0
 		total := 0
+		var burden Status
+		if t.Pass {
+			burden = a.shed()
+		}
+		echoes := a.Status["echo"] > 0 && t.Hits > 0 && !dreaming
 		for _, d := range targets {
 			hits, dealt := c.strikeAt(a, d, foes, t, rank)
+			if len(burden) > 0 {
+				c.pass(a, d, burden, &hits[len(hits)-1])
+			}
 			ev.Hits = append(ev.Hits, hits...)
 			total += dealt
+			if echoes && dealt > 0 && d.HP > 0 && a.HP > 0 {
+				n := d.hurt(max(1, int(math.Round(float64(dealt)*echoShare))))
+				ev.Hits = append(ev.Hits, Hit{Target: d.Side, Amount: n, Echo: true})
+				total += n
+			}
+		}
+		if len(burden) > 0 {
+			ev.Cleansed = append(ev.Cleansed, a.Side)
+		}
+		if echoes {
+			delete(a.Status, "echo")
 		}
 		if kindled && t.Hits > 0 {
 			delete(a.Status, "kindled")
@@ -686,7 +790,7 @@ func (c *core) act(a *Fighter, targets, foes, team []*Fighter, id string) {
 			c.put(a, a, Effect{ID: "kindled", Turns: 2})
 			ev.Kindled = true
 		}
-		leech := t.Leech
+		leech := t.Leech + a.Boons["leech"]
 		if id == "strike" {
 			leech += Weapons[a.Look.Weapon].Leech
 		}
@@ -719,7 +823,7 @@ func (c *core) act(a *Fighter, targets, foes, team []*Fighter, id string) {
 			ev.Cleansed = append(ev.Cleansed, f.Side)
 		}
 		if t.Heal > 0 {
-			ev.Heals = append(ev.Heals, c.heal(f, int(math.Round(float64(t.Heal)*RankMultiplier(rank)))))
+			ev.Heals = append(ev.Heals, c.heal(f, int(math.Round(float64(t.Heal)*RankMultiplier(rank)*(1+t.Might)))))
 		}
 		for _, e := range t.Effects {
 			if e.Self && c.put(f, a, e) {

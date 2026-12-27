@@ -3,6 +3,7 @@ package game
 import (
 	"errors"
 	"math/rand/v2"
+	"slices"
 )
 
 // Duel is a fight between two teams of one or two fighters, each controlled by
@@ -28,8 +29,9 @@ type DuelEntry struct {
 	Look  Look
 	Moves []MoveSlot
 	Paths Paths
-	// Member shows the crest. Duels are the same for everybody.
+	// Member shows the crest. It changes nothing in the fight.
 	Member bool
+	Grade  int
 }
 
 var (
@@ -62,8 +64,13 @@ func NewDuel(mode string, entries []DuelEntry, rng *rand.Rand) (*Duel, []Event, 
 			energy = 28
 		}
 		paths := e.Paths.ForDuel()
-		hp := toughen(DuelHP, paths)
-		f := &Fighter{Side: sides[i], Team: sides[i][:1], Kind: "player", Name: e.Name, Look: e.Look, MaxHP: hp, HP: hp, Energy: energy, Power: 1, Moves: e.Moves, Paths: paths, PetIn: PetEvery - 1, Member: e.Member}
+		boons := e.Look.Boons()
+		hp := toughen(DuelHP, paths, boons)
+		moves := slices.Clone(e.Moves)
+		for i := range moves { // ranks are for missions: here everybody's techniques are equally strong
+			moves[i].Rank = 1
+		}
+		f := &Fighter{Side: sides[i], Team: sides[i][:1], Kind: "player", Name: e.Name, Look: e.Look, MaxHP: hp, HP: hp, Energy: energy + int(boons["start"]), Power: 1, Moves: moves, Boons: boons, Grade: e.Grade, Paths: paths, PetIn: PetEvery - 1, Member: e.Member}
 		f.ready()
 		d.Fighters = append(d.Fighters, f)
 	}
@@ -121,7 +128,8 @@ func (d *Duel) Move(side, id, target string) ([]Event, error) {
 		return nil, ErrNotYourTurn
 	}
 	a := d.Fighter(side)
-	if _, ok := rankOf(a, id); !ok {
+	t, _, ok := a.move(id)
+	if !ok {
 		return nil, ErrUnknownMove
 	}
 	if !CanUse(a, id) {
@@ -129,7 +137,7 @@ func (d *Duel) Move(side, id, target string) ([]Event, error) {
 	}
 	foes := d.team(otherTeam(a.Team), true)
 	pick := 0
-	if target != "" && Techniques[id].Attack {
+	if target != "" && t.Attack {
 		pick = -1
 		for i, f := range foes {
 			if f.Side == target {
@@ -141,7 +149,7 @@ func (d *Duel) Move(side, id, target string) ([]Event, error) {
 		}
 	}
 	targets := []*Fighter{foes[pick]}
-	if Techniques[id].Area == "enemies" {
+	if t.Area == "enemies" {
 		for i, f := range foes {
 			if i != pick {
 				targets = append(targets, f)
