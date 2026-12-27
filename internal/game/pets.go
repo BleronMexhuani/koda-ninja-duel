@@ -2,12 +2,10 @@ package game
 
 import "math"
 
-// Pet is a companion that fights beside its owner. It acts by itself on every
-// third turn, even when its owner can't. All of them are worth the same.
-type Pet struct {
-	Name    string   `json:"name"`
+// Skill is one thing a pet can do.
+type Skill struct {
+	Move    string   `json:"move"` // its name
 	Text    string   `json:"text"`
-	Move    string   `json:"move"` // what it does, for the log
 	Lo      int      `json:"-"`
 	Hi      int      `json:"-"`
 	Hits    int      `json:"-"`
@@ -17,19 +15,44 @@ type Pet struct {
 	Cleanse bool     `json:"-"`
 }
 
+// Pet is a companion that fights beside its owner. It acts by itself on every
+// third turn, even when its owner can't. Every second time it does something
+// bigger. All of them are worth the same.
+type Pet struct {
+	Name string `json:"name"`
+	Skill
+	Big Skill `json:"big"`
+}
+
 // PetEvery is how many turns lie between two actions of a pet.
 const PetEvery = 3
 
 // Pets by id.
 var Pets = map[string]Pet{
-	"cat":    {Name: "Ash Cat", Text: "Scratches three times for 3 to 5.", Move: "Three Claws", Lo: 3, Hi: 5, Hits: 3},
-	"fox":    {Name: "Snow Fox", Text: "Dashes through the target for 8 to 10 and chills it.", Move: "White Dash", Lo: 8, Hi: 10, Hits: 1, Effects: []Effect{fx("chill", 1)}},
-	"crow":   {Name: "Night Crow", Text: "Goes for the eyes: 6 to 8 damage, and the target is blind for a turn.", Move: "Eye Peck", Lo: 6, Hi: 8, Hits: 1, Effects: []Effect{fx("blind", 1)}},
-	"wolf":   {Name: "Grey Wolf", Text: "Bites for 7 to 9 and the wound bleeds.", Move: "Hold and Shake", Lo: 7, Hi: 9, Hits: 1, Effects: []Effect{fx("bleed", 1)}},
-	"toad":   {Name: "Marsh Toad", Text: "Its tongue does 4 to 6 damage. The poison does the rest.", Move: "Bitter Tongue", Lo: 4, Hi: 6, Hits: 1, Effects: []Effect{fx("poison", 2)}},
-	"turtle": {Name: "River Turtle", Text: "Heals you for 11 and gives you 5 energy.", Move: "Old Water", Heal: 11, Energy: 5},
-	"owl":    {Name: "Dawn Owl", Text: "Takes one condition off you, heals you for 5 and gives you 15 energy.", Move: "First Light", Heal: 5, Energy: 15, Cleanse: true},
-	"dragon": {Name: "Cinder Whelp", Text: "Breathes on the target: 6 to 8 damage and a small fire.", Move: "Little Breath", Lo: 6, Hi: 8, Hits: 1, Effects: []Effect{fx("burn", 1)}},
+	"cat": {Name: "Ash Cat",
+		Skill: Skill{Move: "Three Claws", Text: "Scratches three times for 3 to 5.", Lo: 3, Hi: 5, Hits: 3},
+		Big:   Skill{Move: "Nine Lives", Text: "All nine of its lives leap at the target: five hits for 3 to 4.", Lo: 3, Hi: 4, Hits: 5}},
+	"fox": {Name: "Snow Fox",
+		Skill: Skill{Move: "White Dash", Text: "Dashes through the target for 8 to 10 and chills it.", Lo: 8, Hi: 10, Hits: 1, Effects: []Effect{fx("chill", 1)}},
+		Big:   Skill{Move: "Winter Circle", Text: "Runs a ring of frost that closes into a flower of ice: 11 to 13, two turns of chill and a small chance to freeze.", Lo: 11, Hi: 13, Hits: 1, Effects: []Effect{fx("chill", 2), fx("freeze", 1, .15)}}},
+	"crow": {Name: "Night Crow",
+		Skill: Skill{Move: "Eye Peck", Text: "Goes for the eyes: 6 to 8 damage, and the target is blind for a turn.", Lo: 6, Hi: 8, Hits: 1, Effects: []Effect{fx("blind", 1)}},
+		Big:   Skill{Move: "Feather Storm", Text: "Its feathers turn into knives: four hits for 3, and the target is blind for a turn.", Lo: 3, Hi: 3, Hits: 4, Effects: []Effect{fx("blind", 1)}}},
+	"wolf": {Name: "Grey Wolf",
+		Skill: Skill{Move: "Hold and Shake", Text: "Bites for 7 to 9 and the wound bleeds.", Lo: 7, Hi: 9, Hits: 1, Effects: []Effect{fx("bleed", 1)}},
+		Big:   Skill{Move: "Call of the Pack", Text: "Howls, and a pack of spirits runs the target down: three hits for 4 to 5. The howl gives you Fury.", Lo: 4, Hi: 5, Hits: 3, Effects: []Effect{own("fury", 1)}}},
+	"toad": {Name: "Marsh Toad",
+		Skill: Skill{Move: "Bitter Tongue", Text: "Its tongue does 4 to 6 damage. The poison does the rest.", Lo: 4, Hi: 6, Hits: 1, Effects: []Effect{fx("poison", 2)}},
+		Big:   Skill{Move: "Mountain Drop", Text: "Grows as big as a cart and falls out of the sky: 11 to 13 damage, poison and a soaking.", Lo: 11, Hi: 13, Hits: 1, Effects: []Effect{fx("poison", 2), fx("wet", 2)}}},
+	"turtle": {Name: "River Turtle",
+		Skill: Skill{Move: "Old Water", Text: "Heals you for 11 and gives you 5 energy.", Heal: 11, Energy: 5},
+		Big:   Skill{Move: "Shell of the River", Text: "Puts a shell of water around you: Guard until your next turn, and 6 health.", Heal: 6, Effects: []Effect{own("guard", 1)}}},
+	"owl": {Name: "Dawn Owl",
+		Skill: Skill{Move: "First Light", Text: "Takes one condition off you, heals you for 5 and gives you 15 energy.", Heal: 5, Energy: 15, Cleanse: true},
+		Big:   Skill{Move: "Night Watch", Text: "A great owl of light folds its wings around you: 8 health, and two turns of Evasion.", Heal: 8, Effects: []Effect{own("evasion", 2)}}},
+	"dragon": {Name: "Cinder Whelp",
+		Skill: Skill{Move: "Little Breath", Text: "Breathes on the target: 6 to 8 damage and a small fire.", Lo: 6, Hi: 8, Hits: 1, Effects: []Effect{fx("burn", 1)}},
+		Big:   Skill{Move: "Cinder Comet", Text: "Rolls itself into a ball of fire and falls on the target: 10 to 12 damage and two turns of burning.", Lo: 10, Hi: 12, Hits: 1, Effects: []Effect{fx("burn", 2)}}},
 }
 
 // companion counts a pet's turns and lets it act when it is ready.
@@ -45,8 +68,12 @@ func (c *core) companion(f *Fighter, foes []*Fighter) {
 		f.PetIn--
 		return
 	}
-	ev := Event{Kind: "pet", Actor: f.Side, Move: f.Look.Pet}
-	if pet.Hits > 0 {
+	do := pet.Skill
+	if f.PetBig {
+		do = pet.Big
+	}
+	ev := Event{Kind: "pet", Actor: f.Side, Move: f.Look.Pet, Big: f.PetBig}
+	if do.Hits > 0 {
 		var d *Fighter
 		for _, x := range foes { // the weakest, but it lets sleepers lie
 			if x.HP > 0 && x.Status["sleep"] == 0 && (d == nil || x.HP < d.HP) {
@@ -57,20 +84,20 @@ func (c *core) companion(f *Fighter, foes []*Fighter) {
 			return
 		}
 		ev.Target = d.Side
-		for i := range pet.Hits {
+		for i := range do.Hits {
 			if d.HP <= 0 {
 				break
 			}
 			h := Hit{Target: d.Side}
-			v := float64(pet.Lo+c.rng.IntN(pet.Hi-pet.Lo+1)) * f.Power
+			v := float64(do.Lo+c.rng.IntN(do.Hi-do.Lo+1)) * f.Power
 			if d.Status["guard"] > 0 {
 				h.Guarded = true
 				v *= .3
 			}
 			h.Amount = d.hurt(max(1, int(math.Round(v))))
-			if i == pet.Hits-1 && !h.Guarded && d.HP > 0 {
-				for _, e := range pet.Effects {
-					if c.put(d, f, e) {
+			if i == do.Hits-1 && !h.Guarded && d.HP > 0 {
+				for _, e := range do.Effects {
+					if !e.Self && (e.Chance == 0 || c.rng.Float64() < e.Chance) && c.put(d, f, e) {
 						h.Effects = append(h.Effects, e)
 					}
 				}
@@ -78,21 +105,26 @@ func (c *core) companion(f *Fighter, foes []*Fighter) {
 			ev.Hits = append(ev.Hits, h)
 		}
 	}
-	if pet.Cleanse {
+	if do.Cleanse {
 		if id := worst(f); id != "" {
 			delete(f.Status, id)
 			ev.Washed = id
 		}
 	}
-	if pet.Heal > 0 {
-		ev.Heals = append(ev.Heals, c.heal(f, pet.Heal))
+	if do.Heal > 0 {
+		ev.Heals = append(ev.Heals, c.heal(f, do.Heal))
 	}
-	if pet.Energy > 0 {
+	if do.Energy > 0 {
 		before := f.Energy
-		f.Energy = min(100, f.Energy+pet.Energy)
+		f.Energy = min(100, f.Energy+do.Energy)
 		ev.Gain = f.Energy - before
 	}
-	f.PetIn = PetEvery
+	for _, e := range do.Effects {
+		if e.Self && c.put(f, f, e) {
+			ev.Buffs = append(ev.Buffs, Buff{f.Side, e.ID, e.Turns})
+		}
+	}
+	f.PetIn, f.PetBig = PetEvery, !f.PetBig
 	c.push(ev)
 }
 

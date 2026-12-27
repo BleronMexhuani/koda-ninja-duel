@@ -316,13 +316,32 @@ def tail(h, at_, d, n, length, width=.046, spread=.013, grav=1.5, wave=.03, fan=
         h.lock(at_ + o * .6, unit(d) + o * fan, length * lerp(1.0, .74, f) * R(.94, 1.04), width * R(.85, 1.1), **{**dict(segs=14, grav=grav, stiff=.5, clear=.018, wave=wave, thick=.46, kids=2, belly=.40, point=1.5, root=.7, neck=.42, col=R(.88, 1.04)), **k})
 
 
-def fall(h, length, part=0., layers=((.93, 26, .70), (.70, 24, .86), (.44, 18, 1.0), (.18, 9, 1.0)), a0=.66, width=.052, tip=0., point=1.5, wave=.02, **k):
+def fall(h, length, part=0., layers=((.93, 26, .70), (.70, 24, .86), (.44, 18, 1.0), (.18, 9, 1.0)), a0=.66, width=.052, tip=0., point=1.5, wave=.02, crown=.03, **k):
     """Long hair hanging from the parting, inner layers first."""
     R = h.r.uniform; h.coat(80, lambda a, p, n: comb(a, n, part), .42, width=.040)
     for j, (p, n, c) in enumerate(layers):
         for i in range(n):
             a = lerp(a0 if j < 2 else .30, TAU - (a0 if j < 2 else .30), (i + .5 * (j % 2) + .25 + R(-.2, .2)) / n); b, nn = scalp(a, p * hairline(a)); L = length * lerp(1, .82, j / 3) * R(.92, 1.05)
-            h.lock(b - nn * .003, comb(a, nn, part) + nn * .02, L, width * R(.88, 1.12), **{**dict(segs=15, hug=1.60, grav=3.2, stiff=.68, clear=.005 + .0045 * j, thick=.26, col=c * R(.93, 1.05), tip=tip, point=point, belly=.42, kids=2, wave=wave, root=.62, soft=.62, neck=.7), **k})
+            top = max(0, j - 1)   # the upper layers stand off the skull, so the crown is round and not flat
+            h.lock(b - nn * .003, comb(a, nn, part) + nn * (.02 + crown * top), L, width * R(.88, 1.12), **{**dict(segs=15, hug=1.60, grav=3.2, stiff=.68, clear=.005 + .0045 * j + .002 * top, thick=.26 + .04 * top, col=c * R(.93, 1.05), tip=tip, point=point, belly=.42, kids=2, wave=wave, root=.62, soft=.62, neck=.7), **k})
+
+
+def whorl(h, length, n=12, width=.046, p=.07, **k):
+    """The top of the head without a parting: locks that spread from one point and close the crown."""
+    R = h.r.uniform
+    for j, q in enumerate((p * 2.6, p)):
+        for i in range(n):
+            a = TAU * (i + .5 * j + R(-.15, .15)) / n
+            at(h, a, q, (0, V(math.sin(a), math.cos(a), -.4), 1), (.150 if math.cos(a) > .30 else length * (.6 if math.cos(a) > -.1 else 1)) * R(.95, 1.05), width * R(.9, 1.1), **{**dict(segs=15, hug=1.56, grav=3.4, stiff=.45, clear=.007 + .003 * j, thick=.34, kids=2, belly=.42, soft=.6, root=.75, neck=.7, col=R(.95, 1.05)), **k})
+
+
+def parting(h, length, width=.034, rows=9, front=.97, slant=.12, **k):
+    """Both sides of a middle parting, from the forehead to the crown: closed, with one fine line between them."""
+    R = h.r.uniform
+    for q in (1, -1):
+        for i in range(rows):
+            t = i / (rows - 1); p = lerp(front, .10, t); a = .06 + q * lerp(.035, .30, t ** 2)
+            at(h, a, p, (.24 - .16 * t, V(q, lerp(slant, -.20, t), -.35 * t), 1), length * lerp(.62, 1, min(1, t * 1.6)) * R(.94, 1.05), width * R(.92, 1.1), **{**dict(segs=15, hug=1.56, grav=3.4, stiff=.50, clear=.010 + .003 * t, thick=.30, kids=2, belly=.36, soft=.55, root=.72, neck=.7, col=R(.95, 1.05)), **k})
 
 
 def spiky(h):
@@ -359,10 +378,10 @@ def swept(h):
 
 def long(h):
     """Parted in the middle, smooth and heavy down to the waist."""
-    h.cap(line=-.02); fall(h, .54, .06, a0=.13)
+    h.cap(line=.01); fall(h, .54, .06, a0=.13); parting(h, .50)
     for q in (1, -1):
         for i, (a, l) in enumerate(((.20, .30), (.42, .34), (.64, .38))):
-            at(h, .06 + q * a, .50 + .12 * i, (.36, V(q, .55, .0), .9), l, .036, grav=2.8, stiff=.56, segs=14, clear=.013, thick=.32, kids=2, belly=.4, soft=.55)
+            at(h, .06 + q * a, .50 + .12 * i, (.36, V(q, .55, .0), .9), l, .036, grav=3.0, stiff=.56, segs=14, hug=1.57, clear=.014, thick=.32, kids=2, belly=.4, soft=.55)
 
 
 def ponytail(h):
@@ -481,7 +500,7 @@ def halfup(h):
 
 def princess(h):
     """Straight-cut bangs and cheek locks over long, smooth hair."""
-    h.cap(line=-.02); fall(h, .60, 0., wave=.008, tip=.30, point=3.0)
+    h.cap(line=-.02); fall(h, .60, 0., wave=.008, tip=.30, point=3.0); whorl(h, .60, tip=.30, point=3.0)
     fringe(h, 9, .094, None, .028, 1.9, tip=.55, point=5.0, w=.86, rise=.26, p=(.56, .74), spread=.35, thick=.28)
     for q in (1, -1):
         for a, p in ((.86, .66), (1.04, .74), (1.20, .82)):

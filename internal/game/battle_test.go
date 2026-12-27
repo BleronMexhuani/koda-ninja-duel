@@ -392,17 +392,23 @@ func TestPetsActOnTheirOwn(t *testing.T) {
 	for id, pet := range Pets {
 		b := ring(t, 23, "guard")
 		p, e := &b.S.P, &b.S.E
-		p.Look.Pet, p.PetIn, p.HP, p.Energy, p.Status = id, PetEvery, 50, 20, Status{"poison": 0, "weak": 2}
-		delete(p.Status, "poison")
-		hp := e.HP
-		for range PetEvery {
-			b.companion(p, []*Fighter{e})
-		}
-		if len(b.Events) != 1 || b.last().Kind != "pet" || b.last().Move != id || p.PetIn != PetEvery {
-			t.Fatalf("the %s should act once in %d turns: %+v", id, PetEvery, b.Events)
-		}
-		if pet.Hits > 0 && e.HP >= hp || pet.Hits == 0 && p.HP == 50 && p.Energy == 20 {
-			t.Errorf("the %s did nothing", id)
+		p.Look.Pet, p.PetIn = id, PetEvery
+		for i, do := range []Skill{pet.Skill, pet.Big, pet.Skill} {
+			b.Events, p.HP, p.Energy, p.Status, e.HP, e.Status = nil, 50, 20, Status{"weak": 2}, e.MaxHP, Status{}
+			for range PetEvery {
+				b.companion(p, []*Fighter{e})
+			}
+			if len(b.Events) != 1 || b.last().Kind != "pet" || b.last().Move != id || b.last().Big != (i == 1) || p.PetIn != PetEvery {
+				t.Fatalf("the %s should act once in %d turns: %+v", id, PetEvery, b.Events)
+			}
+			if len(b.last().Hits) != do.Hits || do.Hits > 0 && e.HP >= e.MaxHP || do.Heal > 0 && p.HP != 50+do.Heal || do.Cleanse && p.Status["weak"] > 0 {
+				t.Errorf("%s: %+v", do.Move, b.last())
+			}
+			for _, x := range do.Effects {
+				if x.Self && p.Status[x.ID] == 0 || !x.Self && x.Chance == 0 && e.Status[x.ID] == 0 {
+					t.Errorf("%s should leave %s", do.Move, x.ID)
+				}
+			}
 		}
 	}
 }

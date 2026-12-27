@@ -101,7 +101,8 @@ func init() {
 			Wardrobe[i].Text = Weapons[Wardrobe[i].Part].Text
 		}
 		if Wardrobe[i].Kind == "pet" {
-			Wardrobe[i].Text = Pets[Wardrobe[i].Part].Text
+			p := Pets[Wardrobe[i].Part]
+			Wardrobe[i].Text = p.Text + " Every second time, " + p.Big.Move + ": " + p.Big.Text
 		}
 	}
 }

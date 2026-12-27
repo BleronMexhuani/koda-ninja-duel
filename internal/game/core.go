@@ -30,6 +30,7 @@ type Fighter struct {
 	Moves     []MoveSlot     `json:"moves"`
 	Paths     Paths          `json:"paths,omitempty"` // nature training
 	PetIn     int            `json:"petIn,omitempty"` // turns until its pet acts
+	PetBig    bool           `json:"petBig,omitempty"` // and whether it will be the big one
 }
 
 // Hit is one landed (or missed) blow, in the order the client should animate it.
@@ -84,6 +85,7 @@ type FighterSnap struct {
 	Status    Status         `json:"status"`
 	Cooldowns map[string]int `json:"cooldowns"`
 	PetIn     int            `json:"petIn,omitempty"`
+	PetBig    bool           `json:"petBig,omitempty"`
 }
 
 // Event is something the client plays back, in order.
@@ -94,6 +96,7 @@ type Event struct {
 	Move     string   `json:"move,omitempty"`
 	Target   string   `json:"target,omitempty"`
 	Why      string   `json:"why,omitempty"` // the condition that cost a turn
+	Big      bool     `json:"big,omitempty"` // a pet did the second, bigger thing it can do
 	Gain     int      `json:"gain,omitempty"`
 	Ticks    []Tick   `json:"ticks,omitempty"`
 	Ended    []string `json:"ended,omitempty"` // conditions that wore off
@@ -143,7 +146,7 @@ func snapOf(f *Fighter) FighterSnap {
 			cd[k] = v
 		}
 	}
-	return FighterSnap{HP: f.HP, Energy: f.Energy, Stance: f.Stance, Status: f.Status.copy(), Cooldowns: cd, PetIn: f.PetIn}
+	return FighterSnap{HP: f.HP, Energy: f.Energy, Stance: f.Stance, Status: f.Status.copy(), Cooldowns: cd, PetIn: f.PetIn, PetBig: f.PetBig}
 }
 
 func (f *Fighter) ready() {

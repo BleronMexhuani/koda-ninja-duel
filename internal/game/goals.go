@@ -294,7 +294,11 @@ func HuntFor(enemy string) (Mission, bool) {
 			continue
 		}
 		e := Enemies[enemy]
-		e.MaxHP = e.MaxHP * 11 / 10
+		if h.Twist == "regen" { // he already heals himself and brings an owl that heals him too
+			e.MaxHP = e.MaxHP * 8 / 10
+		} else {
+			e.MaxHP = e.MaxHP * 11 / 10
+		}
 		e.Title = "Marked: " + e.Title
 		return Mission{ID: "hunt:" + enemy, Mode: "hunt", Rank: "S", Name: "Hunt: " + e.Name, Brief: h.Text, Enemy: enemy, foe: &e, Ryo: 260 + 50*h.Tokens, XP: 200 + 40*h.Tokens, Tokens: h.Tokens, ReqMission: enemy}, true
 	}

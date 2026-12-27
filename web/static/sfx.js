@@ -60,6 +60,8 @@ const BANK = {
   bell: () => [1318, 2637, 3951, 5587].forEach((f, i) => tone({ f0: f, f1: f * .998, a: .004, dur: 1.8 - i * .35, vol: .12 / (i + 1) })),
   tick: () => { tone({ type: "triangle", f0: 1900, f1: 1500, dur: .035, vol: .12 }); noise({ f0: 3400, f1: 2600, q: 5, dur: .03, vol: .12 }); },
   growl: () => { tone({ type: "sawtooth", f0: 88, f1: 64, a: .08, dur: .7, vol: .16 }); noise({ type: "lowpass", f0: 340, f1: 180, a: .1, dur: .7, vol: .35 }); },
+  howl: () => { for (const [k, v] of [[1, .15], [2.01, .05], [.5, .05]]) { tone({ type: k === 1 ? "triangle" : "sine", f0: 265 * k, f1: 520 * k, a: .16, dur: .55, vol: v }); tone({ type: k === 1 ? "triangle" : "sine", f0: 520 * k, f1: 505 * k, a: .12, dur: .75, vol: v, delay: .34 }); tone({ type: k === 1 ? "triangle" : "sine", f0: 505 * k, f1: 300 * k, a: .20, dur: .9, vol: v * .8, delay: .82 }); } noise({ f0: 700, f1: 1100, q: 3, a: .3, dur: 1.3, vol: .05 }); },
+  hoot: () => { for (const [d, l] of [[0, .22], [.30, .16], [.48, .60]]) { tone({ f0: 340, f1: 318, a: .05, dur: l + .15, vol: .24, delay: d }); tone({ f0: 682, f1: 640, a: .05, dur: l + .1, vol: .05, delay: d }); } },
   click: () => tone({ type: "triangle", f0: 620, f1: 820, dur: .07, vol: .12 }),
   turn: () => { tone({ type: "triangle", f0: 660, dur: .3, vol: .15 }); tone({ type: "triangle", f0: 990, dur: .4, vol: .12, delay: .08 }); },
 };

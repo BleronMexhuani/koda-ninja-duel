@@ -40,7 +40,7 @@ export const cond = id => (S.me && S.me.conditions[id]) || { name: id, good: fal
 export const COMBOS = [["Shatter", "freeze", ["steel", "earth"], 1.5], ["Conduct", "wet", ["storm"], 1.25], ["Blast", "poison", ["fire"], 1], ["Wildfire", "burn", ["wind"], 1.1], ["Steam", "burn", ["water"], 1]];
 export const comboFor = (t, status) => (t.hits && status && (COMBOS.find(([, on, by]) => status[on] > 0 && by.includes(t.element)) || [])[0]) || "";
 export const costOf = (f, t) => (f?.status?.wither > 0 ? Math.floor((t.cost * 3 + 1) / 2) : t.cost);
-export const petOf = id => (S.me && S.me.pets[id]) || { name: "The pet", text: "", move: "" };
+export const petOf = id => (S.me && S.me.pets[id]) || { name: "The pet", text: "", move: "", big: { move: "", text: "" } };
 // What an attack would do right now, before dodges, critical hits and training against it
 export function forecast(a, d, t, rank = 1) {
   if (!t.lo || !a || !d) return null; const A = a.status || {}, D = d.status || {}, P = a.paths || {}, e = edge(t.element, d.stance), c = COMBOS.find(k => k[0] === comboFor(t, D));

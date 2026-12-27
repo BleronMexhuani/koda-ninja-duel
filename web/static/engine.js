@@ -12,6 +12,7 @@ import { OutputPass } from "./vendor/OutputPass.js";
 import { Effects, NOISE, rnd, pick, clamp, smooth, easeOut, easeIn, v3, col, TAU } from "./fx.js";
 import { SLOT, fullLook, FEMALE, STAVES, dress, loadLook, part, quality as parts, surfaceMaterial } from "./look.js";
 import { Pet, ACTS } from "./pets.js";
+import { ARTS } from "./petarts.js";
 import { Spirit, SPIRITS } from "./spirits.js";
 import { Blend, MOVED } from "./blend.js";
 import { makeMirror } from "./mirror.js";
@@ -31,6 +32,7 @@ let renderer, scene, camera, composer, bloom, warp, ink, fx, canvas, wrap, overl
 let assets = null, loading = null, running = false, last = 0, myTeam = "p", mode = "none";
 let giants = [], fighters = [], selectable = null, hovered = null, target = null, targetRing = null, quality = 3, sharp = 1, edges = null, glass = null, inset = { top: 0, bottom: 0, left: 0, right: 0, now: 0, side: 0 }, home = "dusk";
 let hooks = { hud() {}, log() {}, moveName: x => x, condition: x => ({ name: x, good: false }), acting() {}, target() {}, petLine: (id, name) => `${name}'s ${id} helps.`, petting() {}, petMove: id => id };
+const TINT = { cat: "#ff9a4a", fox: "#bfe8ff", wolf: "#a8cdff", crow: "#aab6ff", toad: "#b8e06a", turtle: "#8fe2ff", owl: "#ffe2a0", dragon: "#ff8a3a" }; // the colour of a companion's big moment
 
 /* ---------- loading ---------- */
 function load(onProgress = () => {}) {
@@ -100,7 +102,7 @@ class Fighter {
   // The companion keeps its own place beside its owner
   async call(id) { const p = await Pet.make(id, { scene, fx, sfx, wait }); if (this.left) return p.dispose(); this.pet?.dispose(); this.pet = p; p.others = () => fighters; p.place(this.den(), this.dir > 0 ? 1.1 : -1.1); }
   den() { const s = spread(), back = this.home.z < -.5, big = clamp(this.pet?.size || .5, .3, 1.1); if (mode !== "show" && !this.home.z) return s < 1 ? v3(this.home.x + this.dir * .40, 0, -.80 - .30 * big) : v3(this.home.x - this.dir * (.74 + .34 * big), 0, -.38 - .42 * big); return mode === "show" ? v3(this.home.x + .74, 0, this.home.z + .34) : v3(this.home.x - this.dir * (back ? .66 : .80) * s, 0, this.home.z + (back ? .42 : .52)); }
-  sync(s) { this.hp = s.hp; this.energy = s.energy; this.stance = s.stance || ""; this.status = { ...s.status }; this.cooldowns = { ...(s.cooldowns || {}) }; this.petIn = s.petIn || 0; }
+  sync(s) { this.hp = s.hp; this.energy = s.energy; this.stance = s.stance || ""; this.status = { ...s.status }; this.cooldowns = { ...(s.cooldowns || {}) }; this.petIn = s.petIn || 0; this.petBig = !!s.petBig; }
   get monk() { return STAVES.has(this.wears.weapon); }
   get pos() { return this.root.position; }
   rearm() { this.arm(this.monk || mode === "fight"); }
@@ -448,7 +450,7 @@ function applySnap(ev) {
 }
 
 /* ---------- event playback ---------- */
-const ctx = { get fx() { return fx; }, G, wait, shake, lines, impact, hitstop, slowmo, flash, title, letterbox, floater, applyHit, applyHeal, wide, shot, closeup, handshot, over, on, cam, sfx, foesOf, teamOf: f => fighters.filter(x => x.team === f.team), world: World, clips: () => assets.clips, get scene() { return scene; }, get camera() { return camera; }, skyOrb() {},
+const ctx = { get fx() { return fx; }, G, wait, shake, lines, impact, hitstop, slowmo, flash, title, letterbox, floater, applyHit, applyHeal, wide, shot, closeup, handshot, over, on, track, cam, sfx, foesOf, teamOf: f => fighters.filter(x => x.team === f.team), world: World, clips: () => assets.clips, get scene() { return scene; }, get camera() { return camera; }, skyOrb() {},
   prop: (n, mat) => { const m = new THREE.Mesh(assets.props[n], mat || (n === "IceLance" ? iceMat : propMat)); m.userData.shared = true; m.castShadow = true; return m; } };
 // The stone fist is a real hand: a fighter's own closed fist, taken from the skin and carved rough
 let fistGeo = null;
@@ -503,9 +505,9 @@ async function playEvent(ev) {
     letterbox(false); G.dimT = 0; G.warp = 0; G.paper = 0; if (World.state.name !== was) World.setTheme(was); if (a.pos.distanceTo(a.home) > .05 && a.hp > 0) a.pos.copy(a.home); a.faceHome(); if (!a.once) a.idle(); wide();
   } else if (ev.kind === "pet") {
     const a = bySide(ev.actor), p = a.pet, hits = (ev.hits || []).map(h => ({ ...h })), heals = (ev.heals || []).map(h => ({ ...h })), d = bySide(hits[0]?.target || ev.target) || nearestFoe(a), m = { a, ev, d };
-    const help = () => { heals.forEach(applyHeal); if (ev.gain) floater(a, `+${ev.gain} energy`, "note blue"); if (ev.washed) { a.status[ev.washed] = 0; floater(a, `${label(ev.washed).name} washed off`, "note good"); } hooks.hud(); };
-    const hit = o => { const h = hits.find(h => !h.done); if (h) applyHit(m, h, o); }; hooks.log(hooks.petLine(ev.move, a.name), a.team === myTeam ? "p" : "e"); hooks.petting(a, ev.move);
-    if (p) { p.busy = p.poised = true; p.act_ = null; const home = a.den(), ahead = Math.sign(d.pos.x - p.pos.x) || a.dir, k = Math.max(.75, p.size / .5); p.face(d.pos); try { shot(v3(p.pos.x + ahead * (p.pos.z < a.pos.z && (p.pos.x - a.pos.x) * a.dir < 0 ? -.80 : 1.25) * k, .55 * k, p.pos.z + 1.75 * k), v3(p.pos.x + ahead * .12, p.size * .72, p.pos.z), { cut: true, fov: 32, k: 2 }); floater({ head: o => p.head(o || v3()).add(v3(0, .1, 0)), scale: 1 }, hooks.petMove(ev.move), "note good"); await wait(.42); await ACTS[ev.move]({ fx, sfx, wait, track, shake, cam }, { p, a, d, hit, help, home }); } catch (e) { if (e === ABORT) throw e; console.error("pet", e); } p.busy = p.poised = p.glide = false; p.flyT = 0; if (!p.gone) { p.pos.copy(home); p.face(d.pos); p.glad = G.time + 1.2; } }
+    let helped = false; const help = () => { if (helped) return; helped = true; heals.forEach(applyHeal); for (const b of ev.buffs || []) { a.status[b.id] = b.turns; floater(a, label(b.id).name, "note good"); } if (!a.busy && !a.once && a.hp > 0) a.idle(); if (ev.gain) floater(a, `+${ev.gain} energy`, "note blue"); if (ev.washed) { a.status[ev.washed] = 0; floater(a, `${label(ev.washed).name} washed off`, "note good"); } hooks.hud(); };
+    const hit = o => { const h = hits.find(h => !h.done); if (h) applyHit(m, h, o); }; hooks.log(hooks.petLine(ev.move, a.name, ev.big), a.team === myTeam ? "p" : "e"); hooks.petting(a, ev.move, ev.big);
+    if (p) { p.busy = p.poised = true; p.act_ = null; const home = a.den(), ahead = Math.sign(d.pos.x - p.pos.x) || a.dir, k = Math.max(.75, p.size / .5); p.face(d.pos); try { shot(v3(p.pos.x + ahead * (p.pos.z < a.pos.z && (p.pos.x - a.pos.x) * a.dir < 0 ? -.80 : 1.25) * k, .55 * k, p.pos.z + 1.75 * k), v3(p.pos.x + ahead * .12, p.size * .72, p.pos.z), { cut: true, fov: 32, k: 2 }); const S = Object.create(ctx, { help: { value: help } }), act = { p, a, d, hit, help, home }; if (ev.big) { letterbox(true); title(hooks.petMove(ev.move, true), TINT[ev.move] || "#ffffff"); p.shine(TINT[ev.move], 1.2); await wait(.62); await ARTS[ev.move](S, act); } else { floater({ head: o => p.head(o || v3()).add(v3(0, .1, 0)), scale: 1 }, hooks.petMove(ev.move), "note good"); await wait(.42); await ACTS[ev.move](S, act); } } catch (e) { if (e === ABORT) throw e; console.error("pet", e); } letterbox(false); G.dimT = 0; p.busy = p.poised = p.glide = false; p.flyT = p.howlT = p.spin = 0; p.root.visible = true; p.root.scale.setScalar(1); p.others = () => fighters; if (!p.gone) { p.pos.copy(home); p.face(d.pos); p.glad = G.time + 1.2; } }
     for (const h of hits) if (!h.done) applyHit(m, h, { soft: true }); help(); await wait(.35); wide();
   } else if (ev.kind === "end") {
     applySnap(ev); const team = ev.winner, win = fighters.filter(f => f.team === team), lose = fighters.filter(f => f.team !== team);
@@ -532,7 +534,7 @@ function bramble(seed, r, h, turns, w, phase = 0) {
 // A shoot along any curve: bark, thorns and small leaves in one mesh that can be drawn from root to tip
 function thorny(curve, w, n = 90, side = 7) {
   const F = curve.computeFrenetFrames(n, false), pos = [], nor = [], colr = [], idx = [], P = v3(), put = (p, m, c) => { pos.push(p.x, p.y, p.z); nor.push(m.x, m.y, m.z); colr.push(...c); return pos.length / 3 - 1; }, rings = []; const bark = SLOT.K;
-  for (let i = 0; i <= n; i++) { const t = i / n; curve.getPointAt(t, P); const k = w * (1 - .82 * t * t) * (1 + .12 * Math.sin(i * 1.7)), ring = []; for (let j = 0; j < side; j++) { const a = j / side * TAU, m = F.normals[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(F.binormals[i], Math.sin(a)), v = 105 + 26 * Math.sin(j * 2.1 + i * .9); ring.push(put(P.clone().addScaledVector(m, k), m, [v * .92, v * .80, v * .52, bark])); } rings.push(ring); }
+  for (let i = 0; i <= n; i++) { const t = i / n; curve.getPointAt(t, P); const k = w * (1 - .82 * t * t) * (1 + .12 * Math.sin(i * 1.7)), ring = []; for (let j = 0; j < side; j++) { const a = j / side * TAU, m = F.normals[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(F.binormals[i], Math.sin(a)), v = 118 + 24 * Math.sin(j * 2.1 + i * .9); ring.push(put(P.clone().addScaledVector(m, k), m, [v * (.78 + .22 * Math.sin(i * .31)), v * .98, v * .46, bark])); } rings.push(ring); }
   for (let i = 0; i < n; i++) { for (let j = 0; j < side; j++) { const a = rings[i][j], b = rings[i][(j + 1) % side], c = rings[i + 1][j], d = rings[i + 1][(j + 1) % side]; idx.push(a, c, b, b, c, d); }
     if (i % 3 === 1 && i < n - 2) { const a = i * 2.4, m = F.normals[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(F.binormals[i], Math.sin(a)), T = F.tangents[i], k = w * (1 - .82 * (i / n) ** 2); curve.getPointAt(i / n, P); const B = P.clone().addScaledVector(m, k * .8), X = v3().crossVectors(m, T).normalize(), tip = B.clone().addScaledVector(m, w * 2.3).addScaledVector(T, w * 1.1), c1 = [150, 96, 60, bark], c2 = [226, 190, 150, bark], q = [[T, 1], [X, 1], [T, -1], [X, -1]].map(([d, s]) => put(B.clone().addScaledVector(d, s * w * .5), d.clone().multiplyScalar(s).add(m).normalize(), c1)), e = put(tip, m, c2); for (let j = 0; j < 4; j++) idx.push(q[j], q[(j + 1) % 4], e); }
     if (i % 9 === 5 && w > .012) { const a = i * 1.3, m = F.normals[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(F.binormals[i], Math.sin(a)), T = F.tangents[i], X = v3().crossVectors(m, T).normalize(), s = w * 4.2; curve.getPointAt(i / n, P); const B = P.clone().addScaledVector(m, w * .6), g1 = [88, 118, 48, bark], g2 = [138, 160, 66, bark], N = v3().crossVectors(X, m).normalize(), q = [put(B, N, g1), put(B.clone().addScaledVector(m, s * .5).addScaledVector(X, s * .30), N, g2), put(B.clone().addScaledVector(m, s).addScaledVector(T, s * .3), N, g1), put(B.clone().addScaledVector(m, s * .5).addScaledVector(X, -s * .30), N, g2)]; idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); } }

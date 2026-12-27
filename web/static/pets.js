@@ -1,6 +1,7 @@
 // The companions: fur, a small skeleton moved by rules instead of clips, and what each one does in a fight.
 import * as THREE from "./vendor/three.module.js";
 import { part, surfaceMaterial, quality, wind } from "./look.js";
+import { NOISE } from "./fx.js";
 
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = t => t * t * (3 - 2 * t);
 const WHITE = new THREE.Color(1, 1, 1), T = { a: v3(), b: v3(), c: v3(), q: new THREE.Quaternion() };
@@ -45,21 +46,38 @@ function furMaterial(k) {
   m.customProgramCacheKey = () => "koda-fur"; return m;
 }
 
+/* ---------- a likeness: the skin only, made of ash, light or water. c is its edge, b its body ---------- */
+const spectre = ({ c, b, solid = 0, sharp = 1.7 }) => new THREE.ShaderMaterial({ transparent: true, uniforms: { uC: { value: new THREE.Color(c) }, uB: { value: new THREE.Color(b) }, uA: { value: 1 }, uT: { value: Math.random() * 20 }, uGone: { value: 0 }, uSolid: { value: solid }, uSharp: { value: sharp } },
+  vertexShader: `#include <common>
+    #include <skinning_pars_vertex>
+    varying vec3 vN, vV, vR;
+    void main(){
+      #include <beginnormal_vertex>
+      #include <skinbase_vertex>
+      #include <skinnormal_vertex>
+      #include <begin_vertex>
+      #include <skinning_vertex>
+      vR = position; vec4 q = modelViewMatrix * vec4(transformed, 1.); vN = normalMatrix * objectNormal; vV = -q.xyz; gl_Position = projectionMatrix * q; }`,
+  fragmentShader: NOISE + `varying vec3 vN, vV, vR; uniform vec3 uC, uB; uniform float uA, uT, uGone, uSolid, uSharp;
+    void main(){ float f = 1. - abs(dot(normalize(vN), normalize(vV))), rim = pow(f, uSharp), n = sn(vR * 9. - vec3(0., uT * 1.3, -uT * .5)), left = .5 + .5 * sn(vR * 13. + 4.) - uGone * 1.12 + .06; if (left < 0.) discard;
+      float burn = uGone > .01 ? smoothstep(.16, 0., left) : 0.; vec3 c = mix(uB, uC, clamp(rim * .9 + .16 * n, 0., 1.)) + uC * (rim * .75 + burn * 1.05 + .10 * max(0., n)); gl_FragColor = vec4(c, clamp(max(uSolid, .26) + rim * .85 + .14 * n + burn, 0., 1.) * uA); }` });
+
 /* ---------- the animal ---------- */
 export class Pet {
   /* env: scene, fx, sfx, wait (all from the engine) */
   static async make(id, env) { const g = await petFile(id); return new Pet(id, g, env); }
-  constructor(id, g, env) {
-    const K = this.K = KIND[id]; Object.assign(this, { id, env }); this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
+  // as: { c, b, solid } makes a likeness of it instead of the animal itself
+  constructor(id, g, env, as = null) {
+    const K = this.K = KIND[id]; Object.assign(this, { id, env, geo: g, as }); this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
     this.b = {}; this.rest = {}; const list = [], byName = {};
     for (const [n, p, x, y, z] of g.userData.head.bones) { const b = new THREE.Bone(); b.name = n; const P = byName[p]; b.position.set(x, y, z); if (P) { b.position.sub(P.at); P.b.add(b); } else this.body.add(b); byName[n] = { b, at: v3(x, y, z) }; this.b[n] = b; this.rest[n] = b.position.clone(); list.push(b); }
     this.at = Object.fromEntries(Object.entries(byName).map(([n, o]) => [n, o.at])); this.body.updateMatrixWorld(true); const skel = this.skel = new THREE.Skeleton(list);
-    this.hide = surfaceMaterial({ scale: 16 }); this.mats = [this.hide]; this.mesh = {};
+    this.hide = as ? spectre(as) : surfaceMaterial({ scale: 16 }); this.mats = [this.hide]; this.mesh = {};
     for (const geo of g.userData.all) {
       const N = geo.attributes.normal; if (!geo.userData.sound) { geo.userData.sound = true; for (let i = 0; i < N.count; i++) if (Math.abs(N.getX(i)) + Math.abs(N.getY(i)) + Math.abs(N.getZ(i)) < .1) N.setXYZ(i, 0, 1, 0); } // folded skin at the tip of a tail has no direction of its own
-      let G = geo, M = this.hide; if (geo.name === "body" && K.len) { G = furry(geo, quality.lite ? 7 : 16); M = this.fur = furMaterial(K); this.mats.push(M); this.own = G; }
-      const m = new THREE.SkinnedMesh(G, M); m.bind(skel, new THREE.Matrix4()); m.frustumCulled = false; m.receiveShadow = true; this.body.add(m); this.mesh[geo.name] = m;
-      if (G !== geo) { const s = new THREE.SkinnedMesh(geo, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); s.bind(skel, new THREE.Matrix4()); s.frustumCulled = false; s.castShadow = true; this.mats.push(s.material); this.body.add(s); } else m.castShadow = true; // sixteen coats of fur need only one shadow
+      let G = geo, M = this.hide; if (geo.name === "body" && K.len && !as) { G = furry(geo, quality.lite ? 7 : 16); M = this.fur = furMaterial(K); this.mats.push(M); this.own = G; }
+      const m = new THREE.SkinnedMesh(G, M); m.bind(skel, new THREE.Matrix4()); m.frustumCulled = false; m.receiveShadow = !as; if (as) m.renderOrder = 8; this.body.add(m); this.mesh[geo.name] = m;
+      if (G !== geo) { const s = new THREE.SkinnedMesh(geo, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); s.bind(skel, new THREE.Matrix4()); s.frustumCulled = false; s.castShadow = true; this.mats.push(s.material); this.body.add(s); } else m.castShadow = !as || as.solid > .5; // sixteen coats of fur need only one shadow
     }
     this.size = this.at.head?.y || .4; this.reach = (this.at.head?.z || .2) + (K.kind === "bird" ? .10 : .16); env.scene.add(this.root); // reach: from the middle of the body to the nose
     Object.assign(this, { yaw: 0, yawT: 0, speed: 0, phase: Math.random() * 9, t: Math.random() * 20, fly: 0, flyT: 0, look: v3(), gaze: { x: 0, y: 0 }, blink: rnd(1, 4), habit: rnd(3, 9), act_: null, down: 0, joy: 0, flap: 0, hop: 0, pose: {}, v: v3(), last: v3(), sway: v3(), open: 0, bite: 0, tense: 0 });
@@ -89,7 +107,7 @@ export class Pet {
     if (dt <= 0) return; this.t += dt; const W = this.way, B = this.b, t = this.t;
     if (W) { W.t += dt; const u = clamp(W.t / W.d, 0, 1), e = W.curve(u); this.pos.lerpVectors(W.a, W.b, e); this.pos.y += W.arc * 4 * u * (1 - u); for (const q of W.bow) { const k = ease(clamp(1 - Math.abs(e - q.u) / (e < q.u ? q.w0 : q.w1), 0, 1)); this.pos.x += q.x * k; this.pos.z += q.z * k; } if (W.turn && W.bow.length && u < .95) { const x = this.pos.x - this.last.x, z = this.pos.z - this.last.z; if (x * x + z * z > 1e-6) this.yawT = Math.atan2(x, z); } if (u >= 1) { this.way = null; W.res(); } }
     this.v.subVectors(this.pos, this.last).divideScalar(dt); if (this.v.lengthSq() > 900) this.v.set(0, 0, 0); this.last.copy(this.pos); const fast = Math.hypot(this.v.x, this.v.z); this.speed += (fast - this.speed) * Math.min(1, dt * 14);
-    let dy = this.yawT - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.yaw += dy * (1 - Math.exp(-dt * (this.speed > 1 ? 14 : 7))); this.turning = dy; this.root.rotation.y = this.yaw;
+    let dy = this.yawT - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.yaw += dy * (1 - Math.exp(-dt * (this.speed > 1 ? 14 : 7))); this.turning = dy; this.root.rotation.y = this.yaw + (this.spin || 0);
     this.fly += (this.flyT - this.fly) * Math.min(1, dt * 7); this.down += ((down ? 1 : 0) - this.down) * Math.min(1, dt * 3); this.joy += ((joy ? 1 : 0) - this.joy) * Math.min(1, dt * 4); this.tense += ((this.poised ? 1 : 0) - this.tense) * Math.min(1, dt * 12);
     for (const n in B) { B[n].rotation.set(0, 0, 0); B[n].position.copy(this.rest[n]); } this.body.position.set(0, 0, 0); this.body.rotation.set(0, 0, 0); B.eyeL.scale.set(1, 1, 1); B.eyeR.scale.set(1, 1, 1);
     // where it looks, in quick glances rather than one smooth turn
@@ -130,6 +148,7 @@ export class Pet {
     B.neck.rotation.y += this.gaze.x * .38; B.head.rotation.y += this.gaze.x * .55 + headY; B.neck.rotation.x += -this.gaze.y * .3; B.head.rotation.x += -this.gaze.y * .5 + headX + .02 * br; B.head.rotation.z += this.gaze.x * .10 + .05 * Math.sin(t * .9);
     B.head.rotation.x += -.30 * g * .6; if (this.bite > 0) { const w = Math.sin(this.t * 38) * this.bite; B.head.rotation.y += w * .5; B.neck.rotation.y += w * .25; this.bite = Math.max(0, this.bite - dt * 1.6); }
     this.open = Math.max(0, this.open - dt * 2.5); B.jaw.rotation.x += this.open * .55;
+    this.howl = (this.howl || 0) + ((this.howlT || 0) - (this.howl || 0)) * Math.min(1, dt * 9); if (this.howl > .01) { const z = this.howl; B.neck.rotation.x += -.62 * z; B.head.rotation.x += -.80 * z + .03 * Math.sin(t * 24) * z; B.jaw.rotation.x += .34 * z; B.chest.rotation.x += -.12 * z; for (const s of "LR") B["ear" + s].rotation.x += -.7 * z; }
     if ((this.ear = (this.ear ?? 1) - dt) < -.18) { this.ear = rnd(.6, 3.5); this.earS = Math.random() < .5 ? "L" : "R"; } if (this.ear < 0) B["ear" + (this.earS || "L")].rotation.y += Math.sin(this.ear * 35) * .5; for (const s of "LR") B["ear" + s].rotation.x += -.55 * run - .35 * this.tense - .5 * this.down;
     const wave = this.id === "cat" ? 1.7 : this.id === "fox" ? 2.6 : 2.2; for (let i = 1; i <= 5; i++) { const T_ = B["tail" + i]; T_.rotation.y += wag * (.10 + .04 * i) * Math.sin(t * wave * (1 + this.joy * 3.2) - i * .75) * (1 - .6 * run) * (1 + this.joy) - clamp(this.turning, -1, 1) * .2; T_.rotation.x += .05 * Math.sin(t * 1.3 - i * .6) - .10 * run - .05 * this.tense + (this.id === "cat" ? .30 * run : 0) + .12 * this.down; }
     if (this.K.wings) { const f = Math.sin(this.flap += dt * (9 + 5 * air)), rest = 1 - air, br2 = .05 * Math.sin(t * 1.6); for (const [s, q] of [["L", 1], ["R", -1]]) { B["wingA" + s].rotation.z += q * (air * (.10 + .62 * f) + rest * (.22 + br2)); B["wingA" + s].rotation.y += q * rest * .55; B["wingB" + s].rotation.z += q * (air * .45 * Math.sin(this.flap - .9) + rest * .15); B["wingB" + s].rotation.y += q * rest * .95; } this.body.position.y += air * (.46 + .035 * Math.sin(this.flap + 1.2)); this.body.rotation.x += -.18 * air + run * air * .3; }
@@ -142,7 +161,7 @@ export class Pet {
   bird(dt, t, B, still) {
     const a = this.fly, v = this.speed, k = this.size / .45, rest = 1 - a, br = Math.sin(t * 2.6); this.flap += dt * (a > .1 ? (this.glide ? 2 : this.id === "owl" ? 13 : 17) + 5 * Math.max(0, this.v.y) : 0); const f = Math.sin(this.flap), f2 = Math.sin(this.flap - .75), f3 = Math.sin(this.flap - 1.5), g = this.glide ? .15 : 1;
     B.chest.scale.setScalar(1 + .015 * br * rest);
-    for (const [s, q] of [["L", 1], ["R", -1]]) { B["wingA" + s].rotation.z += q * (.12 + .72 * f * g); B["wingB" + s].rotation.z += q * (.42 * f2 * g - .06); B["wingC" + s].rotation.z += q * (.48 * f3 * g - .05); B["wingA" + s].rotation.x += .22 * Math.cos(this.flap) * g; B["wingA" + s].rotation.y += q * .10; B["leg" + s].rotation.x += a * 1.15; }
+    for (const [s, q] of [["L", 1], ["R", -1]]) { B["wingA" + s].rotation.z += q * (.12 + .72 * f * g); B["wingB" + s].rotation.z += q * (.42 * f2 * g - .06); B["wingC" + s].rotation.z += q * (.48 * f3 * g - .05); B["wingA" + s].rotation.x += .22 * Math.cos(this.flap) * g; B["wingA" + s].rotation.y += q * .10; B["leg" + s].rotation.x += a * 1.15; if (this.hug) { const z = this.hug; B["wingA" + s].rotation.y += -q * 1.05 * z; B["wingB" + s].rotation.y += -q * .95 * z; B["wingC" + s].rotation.y += -q * .60 * z; B["wingA" + s].rotation.z += -q * .30 * z; } }
     this.body.position.y += a * (.035 * k * -f * g) + rest * .003 * br; this.body.rotation.x += a * clamp(.62 + v * .06 - this.v.y * .12, .1, 1.25); this.body.rotation.z += -clamp(this.turning, -1, 1) * .5 * a; B.tail1.rotation.x += -.35 * a + .06 * rest * br; B.neck.rotation.x += -.50 * a; B.head.rotation.x += -.28 * a;
     // on the ground: small hops, pecking, a shuffle of the feathers
     if (rest > .9 && !this.busy && this.down < .1 && !still) { if ((this.habit -= dt) < 0) { this.act_ = { n: ["peck", "hop", "ruffle", "tilt"][Math.random() * 4 | 0], t: 0, d: rnd(.9, 1.7) }; this.habit = rnd(3, 8); } } else if (rest <= .9) this.act_ = null;
@@ -175,7 +194,7 @@ export class Pet {
 
 /* ---------- what they do in a fight ---------- */
 // S: the stage tools of moves.js. p: the pet, a: its owner, d: the target, hit(o): lands the next hit, help(): what it gives its owner
-const beside = (p, d, gap) => { const v = T.a.set(p.pos.x - d.pos.x, 0, p.pos.z - d.pos.z).normalize(); return v3(d.pos.x + v.x * gap, 0, d.pos.z + v.z * gap); };
+export const beside = (p, d, gap) => { const v = T.a.set(p.pos.x - d.pos.x, 0, p.pos.z - d.pos.z).normalize(); return v3(d.pos.x + v.x * gap, 0, d.pos.z + v.z * gap); };
 export const ACTS = {
   async cat(S, { p, d, hit, home }) {
     p.poised = true; S.track(p, d); await S.wait(.10); p.poised = false; S.sfx("dash", .5); await p.go(beside(p, d, .95)); const at = d.chest(); S.fx.puff(v3(p.pos.x, .06, p.pos.z), 3, ["#a59c92"], .4);

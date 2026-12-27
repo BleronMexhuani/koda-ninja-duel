@@ -13,7 +13,7 @@ const inBattle = () => document.body.dataset.view === "battle";
 export function log(text, kind = "n") { const L = $("log"); L.append(el("div", kind, text)); while (L.childNodes.length > 300) L.firstChild.remove(); L.scrollTop = L.scrollHeight; }
 function say(text, kind = "") { $("prompt").className = "prompt " + kind; $("prompt").textContent = text; }
 Engine.setHooks({ hud: updateHud, log, moveName: id => tech(id).name, condition: cond, acting: (f, move) => { if (inBattle()) say(`${f.name || "You"}: ${tech(move).name}`); }, target: s => setTarget(s),
-  petLine: (id, name) => `${name}'s ${petOf(id).name} uses ${petOf(id).move}.`, petting: (f, id) => { if (inBattle()) say(`${petOf(id).name}: ${petOf(id).move}`); }, petMove: id => petOf(id).move });
+  petLine: (id, name, big) => `${name}'s ${petOf(id).name} uses ${doing(id, big)}.`, petting: (f, id, big) => { if (inBattle()) say(`${petOf(id).name}: ${doing(id, big)}`); }, petMove: doing });
 
 /* ---------- names, health and conditions ---------- */
 function buildHud() {
@@ -46,7 +46,8 @@ function scout(side) {
   const ul = el("ul", "known"); for (const m of f.moves) { const t = tech(m.id), cd = f.cooldowns[m.id]; ul.append(el("li", cd > 0 || f.energy < costOf(f, t) ? "off" : "", img(`img/t/${m.id}.webp`), el("b", "", t.name + (m.rank > 1 ? " " + roman(m.rank) : "")), el("span", "dim", cd > 0 ? `in ${plural(cd, "turn")}` : energyText(t)))); } if (f.moves.length) box.append(ul);
   if (f.wears.pet) box.append(...petCard(f).childNodes); return box;
 }
-const petCard = f => { const p = petOf(f.wears.pet); return el("div", "", el("h3", "", p.name), el("p", "", p.text), el("p", "dim", f.petIn > 0 ? `Acts in ${plural(f.petIn, "turn")}.` : "")); };
+const doing = (id, big) => (big ? petOf(id).big : petOf(id)).move;
+const petCard = f => { const p = petOf(f.wears.pet), next = f.petBig ? p.big : p; return el("div", "", el("h3", "", p.name), el("p", "", el("b", "", p.move + ". "), p.text), el("p", "", el("b", "", p.big.move + ". "), p.big.text), el("p", "dim", f.petIn > 0 ? `${next.move} in ${plural(f.petIn, "turn")}.` : "")); };
 
 /* ---------- a card that explains what you point at or hold ---------- */
 let holdT = 0, heldAt = 0;
