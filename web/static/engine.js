@@ -34,7 +34,7 @@ let renderer, scene, camera, composer, bloom, warp, ink, fx, canvas, wrap, overl
 let assets = null, loading = null, running = false, last = 0, myTeam = "p", mode = "none";
 let giants = [], fighters = [], selectable = null, hovered = null, target = null, targetRing = null, quality = 3, sharp = 1, edges = null, glass = null, inset = { top: 0, bottom: 0, left: 0, right: 0, now: 0, side: 0 }, home = "dusk";
 let hooks = { hud() {}, log() {}, moveName: x => x, condition: x => ({ name: x, good: false }), acting() {}, target() {}, petLine: (id, name) => `${name}'s ${id} helps.`, petting() {}, petMove: id => id };
-const TINT = { cat: "#ff9a4a", fox: "#bfe8ff", wolf: "#a8cdff", crow: "#aab6ff", toad: "#b8e06a", turtle: "#8fe2ff", owl: "#ffe2a0", dragon: "#ff8a3a" }; // the colour of a companion's big moment
+const TINT = { hare: "#ff8a6a", lion: "#ffd27a", cat: "#ff9a4a", fox: "#bfe8ff", wolf: "#a8cdff", crow: "#aab6ff", toad: "#b8e06a", turtle: "#8fe2ff", owl: "#ffe2a0", dragon: "#ff8a3a" }; // the colour of a companion's big moment
 
 /* ---------- loading ---------- */
 function load(onProgress = () => {}) {
@@ -96,7 +96,7 @@ class Fighter {
   }
   async build() {
     this.mat = surfaceMaterial({ scale: 13 }); const d = this.doll = await dress(assets.rig, this.wears, cloneSkinned, this.mat);
-    this.model = d.root; this.model.scale.setScalar(this.scale); this.root.add(this.model); this.bones = d.bones; this.u = this.mat.userData.u; this.u.uRim.value.set(this.look.glow); this.arm(this.monk);
+    this.model = d.root; this.model.scale.setScalar(this.scale); this.root.add(this.model); this.bones = d.bones; this.u = this.mat.userData.u; this.u.uRim.value.set(this.look.glow); this.rearm();
     this.rest = {}; for (const [n, k] of TAILS) for (let i = 1; i <= k; i++) if (this.bones[n + i]) this.rest[n + i] = this.bones[n + i].quaternion.clone();
     this.mixer = new THREE.AnimationMixer(this.model); this.flow = new Blend(MOVED.map(n => this.bones[n]).filter(Boolean)); this.idle(0); this.root.visible = true; if (this.status.guard) this.raiseWard();
     if (this.wears.pet) await this.call(this.wears.pet).catch(e => console.warn("pet", e));
@@ -107,7 +107,7 @@ class Fighter {
   sync(s) { this.hp = s.hp; this.energy = s.energy; this.stance = s.stance || ""; this.status = { ...s.status }; this.cooldowns = { ...(s.cooldowns || {}) }; this.petIn = s.petIn || 0; this.petBig = !!s.petBig; }
   get monk() { return STAVES.has(this.wears.weapon); }
   get pos() { return this.root.position; }
-  rearm() { this.arm(this.monk || mode === "fight"); }
+  rearm() { this.arm(this.monk || mode === "fight" || (this.wears.pose || "swagger") !== "perch"); }
   arm(v) { if (this.armed === v && this.drawn) return; if (this.drawn && mode === "fight" && !this.monk && v !== this.armed) { const p = this.hand(); fx.flare(p, this.edgeColour(), .42, .16); if (v) sfx("star", .25); } this.drawn = !!this.doll; this.armed = v; if (!this.doll) return; const on = v || this.monk; for (const m of this.doll.held) m.visible = on; for (const m of this.doll.worn) m.visible = !on; }
   bone(n, out = v3()) { return this.doll ? this.bones[n].getWorldPosition(out) : out.copy(this.pos).setY(1.1); }
   chest() { return this.bone("chest").add(tmpV.set(0, .16 * this.scale, 0)); }
@@ -655,7 +655,7 @@ async function showcase(look, { theme: th = home, shift = 0, zoom = 0, clip = nu
   if (World.state.name !== th) World.setTheme(th); await loadLook(look).catch(() => {}); if (turn !== dressing || mode !== "show") return;
   const f = new Fighter({ side: "p", name: "", look, maxHp: 1, hp: 1, energy: 0 }, v3(0, 0, 0), 1); f.yaw = f.yawT = cam.turn; f.faceHome = () => { f.yawT = cam.turn; }; await f.ready;
   if (turn !== dressing || mode !== "show") { f.dispose(); return; }
-  for (const o of fighters) o.dispose(); fighters = [f]; cam.shift = shift; cam.zoom = zoom; wide(); if (fresh) { cam.pos.copy(cam.posT); cam.look.copy(cam.lookT); cam.fov = cam.fovT; } if (clip) { f.arm(true); f.play(clip).then(() => { f.arm(f.monk); f.idle(); }).catch(() => {}); } return f;
+  for (const o of fighters) o.dispose(); fighters = [f]; cam.shift = shift; cam.zoom = zoom; wide(); if (fresh) { cam.pos.copy(cam.posT); cam.look.copy(cam.lookT); cam.fov = cam.fovT; } if (clip) { f.arm(true); f.play(clip).then(() => { f.rearm(); f.idle(); }).catch(() => {}); } return f;
 }
 function frameShow({ shift = cam.shift, zoom = cam.zoom } = {}) { cam.shift = shift; cam.zoom = zoom; if (mode === "show" && fighters[0]) wide(); }
 
