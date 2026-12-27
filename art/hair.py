@@ -50,7 +50,7 @@ def skull():
 
 
 SK = None
-HD = False
+HD = LITE = False  # LITE: for phones, the same locks from half as many rings
 
 
 def radius(d):
@@ -144,9 +144,9 @@ class Hair:
                 k = S((1.50 - p[2]) / .09); ax, ay = lerp(.066, .118, k), lerp(.072, .129, k); q = math.hypot(p[0] / ax, (p[1] - .005) / ay)
                 if q < 1:
                     p[0] /= max(q, .3); p[1] = .005 + (p[1] - .005) / max(q, .3)
-                x = abs(p[0]); k = S((1.470 - .42 * max(0, x - .05) - p[2]) / .10) * S((x - .035) / .06)   # falls over the shoulder in front or behind, never into it
+                x = abs(p[0]); k = S((1.492 - .36 * max(0, x - .05) - p[2]) / .085) * S((x - .030) / .05)   # falls over the shoulder in front or behind, never into it
                 if k and x < .225:
-                    y = (.134 if p[1] > -.02 else .124) * math.sqrt(1 - (x / .235) ** 2) * k
+                    y = (.142 if p[1] > -.02 else .146) * math.sqrt(1 - (x / .250) ** 2) * k
                     if abs(p[1]) < y:
                         p[1] = y if p[1] > -.02 else -y
             d = unit(p - pts[-1]); pts.append(p.copy())
@@ -185,7 +185,10 @@ class Hair:
             v = S_[i] / l[i] if l[i] > .12 else last if last is not None else unit(np.cross(T[i], V(1, .2, .1))); v = -v if last is not None and v @ last < 0 else v; v = unit(v * .55 + last * .45) if last is not None else v; v = unit(v - T[i] * (v @ T[i])); S_[i] = last = v
         U_ = np.cross(S_, T); f = np.sign((U_ * O).sum()) or 1; U_ *= f; S_ = S_
         ang = roll + turn * t; ca, sa = np.cos(ang)[:, None], np.sin(ang)[:, None]; S_, U_ = S_ * ca + U_ * sa, U_ * ca - S_ * sa
-        w = width / 2 * np.where(t < belly, neck + (1 - neck) * np.sin(np.minimum(1, t / belly) * PI / 2), 1 - (1 - tip) * np.maximum(0, (t - belly) / (1 - belly)) ** point); w = np.maximum(w, .0006)
+        w = width / 2 * np.where(t < belly, neck + (1 - neck) * np.sin(np.minimum(1, t / belly) * PI / 2), 1 - (1 - tip) * np.maximum(0, (t - belly) / (1 - belly)) ** point); w = np.maximum(w, .0010); full_, all_ = (S_, U_), n
+        if LITE and n > 4:
+            i = np.unique(np.r_[np.arange(0, n - 2, 2), n - 2, n - 1]); P, t, T, O, S_, U_, w, n = P[i], t[i], T[i], O[i], S_[i], U_[i], w[i], len(i)
+            top = {5: 3, 7: 5, 9: 5, 11: 7}.get(top, top); under = 1
         x = np.sin(np.linspace(-1, 1, top) * PI / 2); u = np.linspace(0, 1, top); ph = self.r.uniform(0, 1); g = 1 - np.abs(np.sin(PI * (u * ridges + ph))) ** .55; g = g * np.sqrt(np.maximum(0, 1 - x ** 2)); under_ = np.array([.55, 0, -.55]) if under == 3 else np.array([0.])
         X = np.concatenate([x, under_]); Zt = np.sqrt(np.maximum(0, 1 - x ** 2)); fade = np.minimum(1, t / .15) * np.minimum(1, (1 - t) / .10); Z = np.concatenate([np.repeat(Zt[None], n, 0) - deep * 1.6 * g[None] * fade[:, None], np.repeat([np.array([-.30, -.42, -.30] if under == 3 else [-.36]) * lerp(1, 2.1, S((thick - .40) / .15))], n, 0)], 1)
         G = P[:, None] + S_[:, None] * (X[None] * w[:, None])[..., None] + U_[:, None] * (Z * (w * thick * 2 * .5 * 1.0)[:, None])[..., None] * 1.0
@@ -198,7 +201,7 @@ class Hair:
         for a, b in zip(rows, rows[1:]):
             for j in range(m):
                 self.quad(a[j], a[(j + 1) % m], b[(j + 1) % m], b[j])
-        return S_, U_
+        return full_
 
     def lock(self, p, d, length, width, thick=.42, tip=0., belly=.28, point=1.7, col=1., root=.45, soft=.45, roll=0., kids=2, segs=9, deep=.20, ridges=None, spread=1., neck=.30, turn=0., loose=0, **k):
         """A lock with thinner ones riding on it, each ending a little differently."""
@@ -206,10 +209,10 @@ class Hair:
         R = self.r.uniform; S_, U_ = self.shape(pts, width, thick, tip, belly, point, col, root, soft, roll, ridges or max(2, round(width / .013)), deep, (7 if flat else 11) if HD else (5 if flat else 7), neck, turn, 0., 1 if flat or not HD else 3); n = len(pts); t = np.linspace(0, 1, n)[:, None]; Q = np.array(pts)
         for i in range(kids):
             a = ((i + .5) / kids * 2 - 1) * .62 + R(-.15, .15) if kids > 1 else R(-.4, .4); go = (a * .55 + R(-.35, .35)) * spread; e = R(.80, 1.0) if i % 2 else R(.94, 1.06); wd = width * R(.34, .50); prof = np.sin(np.minimum(1, t / .3) * PI / 2)
-            q = Q + S_ * width * .5 * (a * prof * (1 - .5 * t) + go * t ** 2.2) + U_ * width * thick * .5 * (.55 * (1 - a * a) * prof * (1 - t) ** .5 + .10 + R(.0, .5) * t ** 2 * spread)
+            q = Q + S_ * width * .5 * (a * prof * (1 - .5 * t) + go * t ** 2.2) + U_ * width * thick * .5 * (.55 * (1 - a * a) * prof * (1 - t) ** .5 + .42 * prof + R(.0, .5) * t ** 2 * spread)
             m = max(5, int(round(n * min(1, e)))); q = q[:m]
-            if e > 1:
-                q = np.concatenate([q, q[-1:] + (q[-1:] - q[-2:-1]) * (e - 1) * n])
+            if e > 1:  # reaches a little further, all along its way: one long last step would be a loose thread
+                q = q + (q[-1] - q[0]) * (e - 1) * t ** 2
             self.shape(list(q), wd, .55, tip, belly, point, col * R(.90, 1.14), root * 1.05, soft, roll, 2, deep, 5, .3, 0., 0., 1)
         for i in range(loose if HD else 0):  # single hairs
             a, y = R(-.6, .6), R(-1, 1); out = [q + S_[j] * width * (a + y * (j / n) ** 2 * .6) + U_[j] * width * thick * .7 for j, q in enumerate(pts)]; self.card(out, width * .5, "wispy", col * 1.05, .3, roll=R(-.6, .6), root=root, bow=.05)
@@ -219,7 +222,7 @@ class Hair:
 
     def cap(self, col=.55, lift=.0022, line=0.0, fade=.16):
         """The roots: a thin skin of short hair that fades out at the hairline."""
-        x0, x1 = COLS["cap"]; n, m = (96, 22) if not HD else (192, 40); rows = []
+        x0, x1 = COLS["cap"]; n, m = (192, 40) if HD else (56, 12) if LITE else (96, 22); rows = []
         for j in range(m + 1):
             row = []
             for i in range(n + 1):
@@ -345,17 +348,19 @@ def parting(h, length, width=.034, rows=9, front=.97, slant=.12, **k):
 
 
 def spiky(h):
-    """Heavy spikes that burst from the crown in every direction."""
-    h.cap(line=-.02); R = h.r.uniform; h.coat(120, lambda a, p, n: V(.5 * math.sin(a), -.4 if math.cos(a) < .3 else .5, -.4), .32, width=.046)
+    """Thick wild hair: it grows up and back off the forehead, breaks into points, and the front falls to both sides."""
+    h.cap(line=-.02); R = h.r.uniform; h.coat(120, lambda a, p, n: V(.4 * math.sin(a), -.6, -.35), .42, width=.046)
     def f(a, p, n):
         c, x = math.cos(a), math.sin(a)
-        if c > .55 and p > .55:
+        if c > .52 and p > .50:
             return None
-        return dict(d=n * .85 + V((.62 - .2 * p) * x, -.30 + .95 * max(0, c) * (1 - .3 * p), .38 - .66 * p), length=lerp(.138, .098, p) * R(.88, 1.14), width=lerp(.064, .046, p) * R(.92, 1.08), root=lerp(.78, .55, p), grav=lerp(-.05, .75, p), stiff=.42, flow=V(R(-.22, .22) + .15 * x, -.08, 0), clear=.010, thick=.62, kids=2, segs=7, point=1.35, belly=.26, loose=1 if R(0, 1) < .3 else 0)
-    h.rows([(.94, 17), (.74, 15), (.55, 14), (.37, 11), (.20, 8), (.06, 4)], f)
-    for a, l, w in ((-.95, .120, .032), (-.66, .125, .036), (-.36, .118, .036), (-.08, .128, .038), (.22, .112, .035), (.52, .126, .036), (.84, .122, .034)):
-        at(h, a, .70, (.85, V(.75 * a + R(-.1, .1), .9, .1), .7), l, w, grav=2.2, stiff=.46, segs=8, clear=.012, thick=.46, kids=2)
-    sidelocks(h, .105, 2, .027, grav=1.3)
+        return dict(d=n * lerp(.62, .50, p) + V(.50 * x, -.62 + .30 * max(0, c), .62 - 1.12 * p), length=lerp(.138, .112, p) * R(.84, 1.16), width=lerp(.060, .044, p) * R(.92, 1.10), root=lerp(.72, .58, p), grav=lerp(.10, 1.0, p), stiff=.42, flow=V(R(-.14, .14) + .16 * x, -.10, 0), clear=.010 + .006 * (1 - p), thick=.54, kids=2, segs=8, point=1.32, belly=.30)
+    h.rows([(.94, 16), (.75, 14), (.56, 12), (.37, 10), (.19, 7), (.05, 4)], f)
+    for a, p, l, w, s in ((-.98, .60, .150, .036, -1), (-.74, .54, .158, .040, -1), (-.48, .48, .160, .042, -1), (-.24, .45, .150, .038, -.7), (-.02, .43, .168, .040, .35), (.24, .45, .160, .042, .8), (.50, .49, .165, .042, 1), (.76, .55, .158, .040, 1), (.98, .62, .145, .036, 1)):
+        at(h, a, p, (.80, V(.48 * s, .80, .22), .85), l * R(.95, 1.05), w, grav=2.05, stiff=.47, flow=V(.05 * s, .02, 0), segs=11, clear=.013, thick=.44, kids=2, belly=.36, point=1.38, root=.62)
+    for a, l in ((-.36, .098), (.10, .092), (.38, .100)):  # shorter ones between them
+        at(h, a, .66, (.70, V(.40 * (1 if a > -.1 else -1), .85, .05), .8), l, .028, grav=2.0, stiff=.47, segs=8, clear=.008, thick=.38, kids=1, point=1.4)
+    sidelocks(h, .112, 1, .022, grav=1.5)
 
 
 def crop(h):
@@ -1038,3 +1043,5 @@ if __name__ == "__main__":
         HD = True; todo.remove("hd"); out = os.path.join(out, "hd"); os.makedirs(out, exist_ok=True); strands(4, .62).save(os.path.join(out, "strands.webp"), quality=84, alpha_quality=92, method=6); todo = todo or list(STYLES)
     for n in todo:
         h = Hair(3); STYLES[n](h); print("HAIR", n, h.save(out, n), flush=True)
+        if not HD:
+            LITE = True; h = Hair(3); STYLES[n](h); print("  lite", h.save(os.path.join(out, "lite"), n), flush=True); LITE = False

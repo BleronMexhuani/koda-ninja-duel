@@ -311,6 +311,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
             vec3 T = normalize(vHairT), V = normalize(vViewPosition); outgoingLight -= totalSpecular * .85;
             for (int i = 0; i < min(2, NUM_DIR_LIGHTS); i++) { vec3 H = normalize(directionalLights[i].direction + V); float a = dot(normalize(T + normal * (hh - .5) * .5), H), b = dot(normalize(T + normal * (.25 + (hh - .5) * .6)), H), k = clamp(dot(normal, directionalLights[i].direction) * .7 + .4, 0., 1.);
               outgoingLight += directionalLights[i].color * k * (pow(max(0., 1. - a * a), 90.) * (.020 + .055 * hh * hh) * mix(.80, 1., clamp(dot(diffuseColor.rgb, vec3(2.2)), 0., 1.)) + diffuseColor.rgb * pow(max(0., 1. - b * b), 24.) * .55); }
+            outgoingLight += (diffuseColor.rgb * 1.5 + .010) * vec3(.62, .58, .64) * (.45 + .55 * hh) * (.55 + .45 * normal.y) * .55 / (1. + 6. * dot(diffuseColor.rgb, vec3(.3, .55, .15))); // light from all around: hair never sinks into a black lump
             float L = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (L > .62) outgoingLight *= (.62 + .40 * (1. - exp((.62 - L) * 1.6))) / L; // fair hair shines, it does not glow
           }
         #endif
@@ -397,7 +398,16 @@ async function build(how, it) {
   g.setIndex(new THREE.BufferAttribute(I, 1)); g.userData = { keep: true, head: {}, share: 1 }; g.userData.all = [g]; return g;
 }
 function full(name) {
-  return get(name + ".bin", url => raw(url).then(b => { const p = parsePart(b), g = p.geos[0]; g.userData.head = p.head; g.userData.all = p.geos; p.geos.forEach((x, i) => { x.userData.share = p.head.meshes[i].share || 1; }); if (name.startsWith("face_")) wideEyes(g); return g; }));
+  return get(name + ".bin", url => raw(url).then(b => { const p = parsePart(b), g = p.geos[0]; g.userData.head = p.head; g.userData.all = p.geos; p.geos.forEach((x, i) => { x.userData.share = p.head.meshes[i].share || 1; }); if (name.startsWith("face_")) wideEyes(g); if (/^(outfit|add)_.*_f$/.test(name)) p.geos.forEach(slim); return g; }));
+}
+
+/* Women's sleeves lie closer to the shoulder and the upper arm: cloth that stands far from the arm comes nearer, and the shoulder line falls softly. */
+function slim(g) {
+  const P = g.attributes.position; for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), s = x < 0 ? -1 : 1, a = Math.abs(x) - .160, b = y - 1.375, c = z + .005, t = Math.max(-.02, Math.min(.30, a * .6428 - b * .766)); if (y < 1.12 || a < -.085) continue;
+    const dx = a - t * .6428, dy = b + t * .766, d = Math.hypot(dx, dy, c), k = Math.min(1, Math.max(0, (a + .085) / .085)) * Math.min(1, (y - 1.12) / .10); if (d < .046) continue;
+    const f = 1 + ((.046 + (d - .046) * .50) / d - 1) * k * k * (3 - 2 * k); P.setXYZ(i, s * (.160 + t * .6428 + dx * f), 1.375 - t * .766 + dy * f, -.005 + t * 0 + c * f);
+  }
 }
 
 /* Drawn heroes have larger eyes than people: everything around the two eyes grows a little, lids, lashes and their blink included. The bridge of the nose stays where it is, or it would fold over itself. */
@@ -745,7 +755,7 @@ export async function dress(rig, look, clone, mat) {
       const src = quality.ultra && g0.attributes.uv ? rounder(g0) : g0, k4 = src === g0 ? 1 : 4; g = new THREE.BufferGeometry(); Object.assign(g, { attributes: src.attributes, morphAttributes: src.morphAttributes, morphTargetsRelative: true }); g.userData.keep = true;
       const ix = []; for (const z in info.zones) if (zones.has(z)) { const [a, n] = info.zones[z]; for (let k = 0; k < n * k4; k++) ix.push(src.index.array[a * k4 + k]); } g.setIndex(ix);
     }
-    const m = new THREE.SkinnedMesh(g, i === 0 ? skinMat : g.attributes.uv ? hairMat : mat); if (i === 0) m.updateMorphTargets(); m.name = names[i]; m.bind(skeleton, base.bindMatrix); m.frustumCulled = false; m.castShadow = m.receiveShadow = true;
+    const m = new THREE.SkinnedMesh(g, i === 0 ? skinMat : g.attributes.uv ? hairMat : mat); if (i === 0) m.updateMorphTargets(); m.name = names[i]; m.bind(skeleton, base.bindMatrix); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = !(i && g.attributes.uv); /* the grid of the shadow map shows on thin strands */
     if (m.material === hairMat) m.receiveShadow = false, m.castShadow = !MASKED.has(L.gear), m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: strands, alphaTest: .4, side: THREE.DoubleSide });
     base.parent.add(m); meshes.push(m); if (i === 0) head = m; if (m.name.startsWith("hold_")) held.push(m); if (m.name.startsWith("worn_")) worn.push(m);
   });
