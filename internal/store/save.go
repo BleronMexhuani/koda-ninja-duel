@@ -303,6 +303,9 @@ func (s *Save) PlayerBySession(ctx context.Context, tokenHash []byte) (*Player, 
 	return s.PlayerByID(ctx, x.Player)
 }
 
+// RenewSession has nothing to do on this computer: sessions here do not run out.
+func (s *Save) RenewSession(context.Context, []byte, time.Duration) (bool, error) { return false, nil }
+
 // DeleteSession logs a player out, and the app then asks who is playing.
 func (s *Save) DeleteSession(_ context.Context, tokenHash []byte) error {
 	return s.change(func(d *saveData) error {

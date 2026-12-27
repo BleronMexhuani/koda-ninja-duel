@@ -20,6 +20,7 @@ type Data interface {
 	CreateSession(ctx context.Context, tokenHash []byte, playerID int64, ttl time.Duration) error
 	PlayerBySession(ctx context.Context, tokenHash []byte) (*store.Player, error)
 	DeleteSession(ctx context.Context, tokenHash []byte) error
+	RenewSession(ctx context.Context, tokenHash []byte, ttl time.Duration) (bool, error)
 
 	Techniques(ctx context.Context, playerID int64) (map[string]store.Owned, error)
 	Loadout(ctx context.Context, playerID int64) ([]game.MoveSlot, error)

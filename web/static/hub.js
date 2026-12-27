@@ -9,7 +9,7 @@ const V = { tab: "village", fight: "duels", school: "all", open: "", kind: "outf
 let on = {}; export const wire = h => { on = h; }; // battle and room actions, handed over by app.js
 
 export async function loadMe() { S.me = await api("GET", "/api/me"); return S.me; }
-export async function enterHub(tab) { S.fight = null; await loadMe(); V.try = null; V.open = ""; show("hub"); select(tab || V.tab); }
+export async function enterHub(tab) { await loadMe(); S.fight = null; V.try = null; V.open = ""; show("hub"); select(tab || V.tab); }
 export async function refresh() { await loadMe(); render(); }
 S.reload = refresh; export const startExam = (e, b) => on.mission({ id: `exam:${e.id}:${e.stage}` }, b);
 // Asks before something is spent. go is the button, so that a deal can hold it down
@@ -74,7 +74,7 @@ const stick = (...k) => el("div", "stick", ...k);
 // Another category starts at its first entry, without sending somebody who has scrolled all the way back up
 function toTabs() { const p = $("panel"), s = p.querySelector(".stick"); if (!s) return; s.style.position = "static"; const y = s.offsetTop + s.offsetParent.offsetTop * (s.offsetParent !== p ? 1 : 0) - 8; s.style.position = ""; p.scrollTop = Math.min(p.scrollTop, y); }
 // Runs one purchase or claim, then shows the new state
-export async function deal(b, call, said, after) { b.disabled = true; try { const r = await call(); await loadMe(); after?.(r); render(); Engine.sfx("gong"); toast(said(r)); } catch (e) { fail(e); b.disabled = false; } }
+export async function deal(b, call, said, after) { b.disabled = true; try { const r = await call(); await loadMe(); after?.(r); render(); Engine.sfx("gong"); toast(said(r)); } catch (e) { fail(e); b.disabled = false; await loadMe().then(render).catch(() => {}); } }
 const shortBy = t => lacks(askOf(t));
 
 /* ---------- a guest keeps the fighter ---------- */
@@ -101,7 +101,7 @@ function story() {
 }
 const meter = k => { const m = el("span", "meter"), i = el("i"); i.style.width = `${Math.round(k * 100)}%`; m.append(i); m.setAttribute("aria-hidden", "true"); return m; };
 function contract() {
-  const c = S.me.contract, e = c.enemyInfo, left = el("b", ""), tick = () => { const m = Math.max(0, Math.ceil((Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1) - Date.now()) / 6e4)); left.textContent = m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; if (!left.dataset.on || left.isConnected) { left.dataset.on = 1; setTimeout(tick, 15000); } }; tick();
+  const c = S.me.contract, e = c.enemyInfo, left = el("b", ""), day = new Date().getUTCDate(), tick = () => { if (new Date().getUTCDate() !== day) { if (left.isConnected) refresh().catch(fail); return; } const m = Math.max(0, Math.ceil((Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1) - Date.now()) / 6e4)); left.textContent = m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; if (!left.dataset.on || left.isConnected) { left.dataset.on = 1; setTimeout(tick, 15000); } }; tick();
   const pay = el("div", "prize", coin("ryo", c.ryo), c.tokens ? coin("tokens", c.tokens) : "", c.gems ? coin("gems", c.gems) : ""), b = btn(c.done ? "soft big" : "primary big", c.done ? "Done today" : `Fight ${e.name}`, () => on.mission(c, b)); b.disabled = c.done || !c.unlocked || !!S.me.activeBattle || !!S.room;
   const poster = el("article", "poster" + (c.done ? " done" : ""), img(`img/e/${c.enemy}.webp`), el("div", "", el("span", "rank " + c.rank, c.rank), el("h3", "", e.name), el("p", "dim", `${e.maxHp} health`), el("h4", "", "The catch"), el("p", "", c.brief), el("h4", "", "It pays"), pay, c.unlocked ? b : el("span", "lock", c.lockReason)));
   return [scene("img/vista-storm-m.webp", "Today's contract", "One a day, made out to you. If you lose, you can try again.", el("p", "left", c.done ? "The next one comes in " : "Open for another ", left)), poster];
@@ -314,7 +314,7 @@ function shelve() {
   box.style.gridTemplateColumns = `repeat(${cols},1fr)`; box.style.minHeight = rows * tileH + (rows - 1) * gap + "px"; box.replaceChildren(...tiles.slice(V.page * per, V.page * per + per).map(f => f()));
   const go = d => { const to = V.page + d; if (to < 0 || to >= pages) return; V.page = to; Engine.sfx("click"); shelve(); const nb = document.querySelector(".pieces"); nb.animate?.([{ transform: `translateX(${d * 36}px)`, opacity: .2 }, { transform: "none", opacity: 1 }], { duration: 190, easing: "cubic-bezier(.2,.8,.3,1)" }); };
   const a = btn("soft", "‹", () => go(-1)), b = btn("soft", "›", () => go(1)); a.setAttribute("aria-label", "Page before"); b.setAttribute("aria-label", "Next page"); a.disabled = !V.page; b.disabled = V.page >= pages - 1; pager.replaceChildren(a, el("b", "", `${V.page + 1} / ${pages}`), b); pager.hidden = pages < 2; V.turn = go;
-  if (!box.dataset.swipe) { box.dataset.swipe = 1; let x = null, moved = false; box.addEventListener("pointerdown", e => { x = e.clientX; moved = false; }); box.addEventListener("pointermove", e => { if (x !== null && Math.abs(e.clientX - x) > 46) { const d = e.clientX < x ? 1 : -1; x = null; moved = true; V.turn(d); } }); addEventListener("pointerup", () => { x = null; }); box.addEventListener("click", e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true); }
+  if (!box.dataset.swipe) { box.dataset.swipe = 1; let x = null, moved = false; box.addEventListener("pointerdown", e => { x = e.clientX; moved = false; }); box.addEventListener("pointermove", e => { if (x !== null && Math.abs(e.clientX - x) > 46) { const d = e.clientX < x ? 1 : -1; x = null; moved = true; V.turn(d); } }); for (const k of ["pointerup", "pointercancel", "pointerleave"]) box.addEventListener(k, () => { x = null; }); box.addEventListener("click", e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true); }
 }
 document.addEventListener("keydown", e => { if (inHub() && V.tab === "wardrobe" && V.kind !== "colours" && !e.target.closest?.("input,textarea,dialog") && (e.key === "ArrowLeft" || e.key === "ArrowRight")) V.turn?.(e.key === "ArrowRight" ? 1 : -1); });
 // Everything you are trying on, and one price for all of it

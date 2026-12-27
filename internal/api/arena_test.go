@@ -144,7 +144,7 @@ func TestLeavingForfeits(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := wait(t, out)
-	if s.winner != "b" || s.seats[0].Ryo != 0 || s.seats[0].Rating >= 0 || s.seats[1].Ryo != 140 {
+	if s.winner != "b" || s.seats[0].Ryo != 0 || s.seats[0].Rating >= 0 || s.seats[1].Ryo != 0 || s.seats[1].Rating != 0 {
 		t.Fatalf("settled %+v", s)
 	}
 	told := false
@@ -211,4 +211,98 @@ func TestSeatNews(t *testing.T) {
 			t.Errorf("since %d should ask for a fresh start", n)
 		}
 	}
+}
+
+func TestLeavingLatePays(t *testing.T) {
+	a, out := testArena(t)
+	a.turn = time.Hour
+	a.locked(func() {
+		a.quick("1v1", testSeat(1))
+		r, _ := a.quick("1v1", testSeat(2))
+		r.duel.Turn = earlyTurns
+	})
+	if err := a.leave(1); err != nil {
+		t.Fatal(err)
+	}
+	if s := wait(t, out); s.seats[1].Ryo != 140 || s.seats[1].Rating <= 0 || s.seats[0].Rating >= 0 {
+		t.Fatalf("settled %+v", s)
+	}
+}
+
+func TestSamePairStopsCounting(t *testing.T) {
+	a, out := testArena(t)
+	a.turn = time.Hour
+	for i := 1; i <= pairLimit+1; i++ {
+		a.locked(func() {
+			a.quick("1v1", testSeat(1))
+			r, _ := a.quick("1v1", testSeat(2))
+			r.duel.Turn = earlyTurns
+		})
+		_ = a.leave(1)
+		if s := wait(t, out); s.ranked != (i <= pairLimit) {
+			t.Fatalf("duel %d ranked: %v", i, s.ranked)
+		}
+		_ = a.leave(2)
+	}
+}
+
+func TestNobodyFightsAnEmptyChair(t *testing.T) {
+	a, _ := testArena(t)
+	a.locked(func() {
+		old, _ := a.quick("1v1", testSeat(1))
+		old.seats[0].asked = time.Now().Add(-2 * goneAfter)
+		r, err := a.quick("1v1", testSeat(2))
+		if err != nil || r == old || r.state != "lobby" || a.where[1] != nil {
+			t.Fatalf("matched with somebody who has gone: %v %v", r.state, err)
+		}
+	})
+}
+
+func TestRematchAndBack(t *testing.T) {
+	a, out := testArena(t)
+	a.turn = time.Hour
+	var r *room
+	a.locked(func() {
+		a.quick("1v1", testSeat(1))
+		r, _ = a.quick("1v1", testSeat(2))
+		r.seatOf(1).bot = true
+	})
+	if err := a.back(1); err != nil || r.seatOf(1).bot {
+		t.Fatal("the bot kept the seat", err)
+	}
+	if a.again(1) == nil {
+		t.Fatal("a rematch in the middle of a duel")
+	}
+	a.locked(func() { r.duel.Fighter("b1").HP = 1 })
+	for i := 0; i < 400; i++ {
+		var over bool
+		var who int64
+		a.locked(func() {
+			over = r.state == "over"
+			who = map[string]int64{"a": 1, "b": 2}[r.duel.Active[:1]]
+		})
+		if over {
+			break
+		}
+		if a.move(who, "strike", "") != nil {
+			_ = a.move(who, game.Focus, "")
+		}
+	}
+	wait(t, out)
+	if err := a.again(1); err != nil {
+		t.Fatal(err)
+	}
+	a.locked(func() {
+		if r.state != "over" {
+			t.Fatal("one is not enough for a rematch")
+		}
+	})
+	if err := a.again(2); err != nil {
+		t.Fatal(err)
+	}
+	a.locked(func() {
+		if r.state != "play" || r.duel.Turn != 1 || !r.private {
+			t.Fatalf("no rematch: %s", r.state)
+		}
+	})
 }

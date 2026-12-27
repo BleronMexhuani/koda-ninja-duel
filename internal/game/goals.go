@@ -208,7 +208,10 @@ func (p *Progress) Enter(m Mission, member bool) error {
 	case "exam":
 		return p.examDoor(m)
 	case "contract":
-		if p.Signed || !strings.HasPrefix(m.ID, "contract:"+p.Day+":") {
+		if !strings.HasPrefix(m.ID, "contract:"+p.Day+":") {
+			return ErrOldContract
+		}
+		if p.Signed {
 			return ErrContract
 		}
 	}

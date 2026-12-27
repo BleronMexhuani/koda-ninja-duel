@@ -95,6 +95,8 @@ func New(st Data, cfg Config, static fs.FS, log *slog.Logger) *Server {
 	m.HandleFunc("POST /api/arena/start", s.auth(s.arenaStart))
 	m.HandleFunc("POST /api/arena/switch", s.auth(s.arenaSwitch))
 	m.HandleFunc("POST /api/arena/move", s.auth(s.arenaMove))
+	m.HandleFunc("POST /api/arena/again", s.auth(s.arenaAgain))
+	m.HandleFunc("POST /api/arena/back", s.auth(s.arenaBack))
 	m.HandleFunc("POST /api/arena/leave", s.auth(s.arenaLeave))
 	m.HandleFunc("GET /api/arena/news", s.auth(s.arenaNews))
 	m.HandleFunc("GET /api/arena", s.auth(s.arenaCrowd))

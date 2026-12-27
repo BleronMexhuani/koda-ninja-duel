@@ -15,6 +15,7 @@ type State struct {
 	P         Fighter `json:"p"`
 	E         Fighter `json:"e"`
 	Clock     float64 `json:"clock,omitempty"` // time since the last full round
+	Moves     int     `json:"moves"`           // how many the player has made
 }
 
 // Battle wraps a state with a random source and an event log for one request.
@@ -129,6 +130,7 @@ func (b *Battle) PlayerMove(id string) error {
 	if !CanUse(&s.P, id) {
 		return ErrCannotUse
 	}
+	s.Moves++
 	b.perform(&s.P, &s.E, id)
 	if id == Wait {
 		s.P.Gauge = waitKeeps

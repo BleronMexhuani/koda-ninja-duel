@@ -29,6 +29,9 @@ const (
 	fillAfter    = 40 * time.Second // how long a public room waits for people before bots sit down
 	soloFill     = 2 * time.Second  // the same when nobody else can come
 	roomIdle     = 15 * time.Minute
+	goneAfter    = 30 * time.Second // a waiting player who asks for nothing this long has closed the page
+	earlyTurns   = 4                // whoever walks out before this round leaves nothing to win
+	pairLimit    = 5                // duels a day against the same person that count for the ranking
 	maxMissed    = 2                // turns a player may sleep through before a bot takes over
 	pollTime     = 20 * time.Second // how long a request for news waits, well below what proxies allow
 	keepNews     = 64               // messages a seat remembers for a player who lost the connection for a moment
@@ -45,6 +48,8 @@ type arena struct {
 	settle settleFunc
 	log    *slog.Logger
 	closed bool
+	pairs  map[[2]int64]int // how often two people met today
+	day    string
 
 	turn, anim, bot, fill time.Duration // overridable in tests
 }
@@ -65,6 +70,7 @@ type seat struct {
 	bot      bool // nobody behind it, or its player left or fell asleep
 	left     bool
 	missed   int
+	again    bool // wants a rematch
 	did      game.Counters
 	news     []json.RawMessage // the latest messages, newest last
 	told     int               // how many there were in all
@@ -152,6 +158,8 @@ type seatView struct {
 	Bot    bool      `json:"bot"`
 	Host   bool      `json:"host"`
 	Online bool      `json:"online"`
+	Again  bool      `json:"again,omitempty"`
+	Left   bool      `json:"left,omitempty"`
 }
 
 type roomView struct {
@@ -178,7 +186,7 @@ func (r *room) view(playerID int64) roomView {
 			v.You = s.side
 		}
 		v.Seats = append(v.Seats, &seatView{Side: s.side, Name: s.name, Look: s.look, Level: s.level, Rating: s.rating, Member: s.member, Grade: s.grade,
-			Bot: s.bot, Host: s.playerID != 0 && s.playerID == r.host, Online: s.bell != nil || time.Since(s.asked) < 5*time.Second})
+			Bot: s.bot, Host: s.playerID != 0 && s.playerID == r.host, Online: s.bell != nil || time.Since(s.asked) < 5*time.Second, Again: s.again, Left: s.left})
 	}
 	if r.state == "lobby" && !r.fillAt.IsZero() {
 		v.FillIn = max(1, time.Until(r.fillAt).Milliseconds())
@@ -287,7 +295,7 @@ func (a *arena) create(mode string, private bool, s *seat) (*room, error) {
 }
 
 func (a *arena) sit(r *room, i int, s *seat) {
-	s.side = game.DuelSides(r.mode)[i]
+	s.side, s.asked = game.DuelSides(r.mode)[i], time.Now()
 	r.seats[i] = s
 	if s.playerID != 0 {
 		a.where[s.playerID] = r
@@ -320,12 +328,42 @@ func (r *room) full() bool {
 	return true
 }
 
+// tidy frees the seats of a public lobby whose players have closed the page, so
+// nobody is sent into a duel against an empty chair. The caller holds the lock.
+func (a *arena) tidy(r *room) {
+	if r.private || r.state != "lobby" {
+		return
+	}
+	left, gone := 0, false
+	for i, s := range r.seats {
+		switch {
+		case s == nil || s.playerID == 0:
+		case s.bell == nil && time.Since(s.asked) > goneAfter:
+			r.seats[i], gone = nil, true
+			delete(a.where, s.playerID)
+		default:
+			if left++; left == 1 {
+				r.host = s.playerID
+			}
+		}
+	}
+	switch {
+	case gone && left == 0:
+		a.drop(r)
+	case gone:
+		r.broadcast("room", nil)
+	}
+}
+
 // quick joins the longest-waiting public room of a mode, or opens one.
 func (a *arena) quick(mode string, s *seat) (*room, error) {
 	if a.where[s.playerID] != nil {
 		return nil, errInRoom
 	}
 	var best *room
+	for _, r := range a.rooms {
+		a.tidy(r)
+	}
 	for _, r := range a.rooms {
 		if !r.private && r.state == "lobby" && r.mode == mode && !r.full() && (best == nil || r.touched.Before(best.touched)) {
 			best = r
@@ -493,7 +531,7 @@ func (a *arena) after(r *room, events []game.Event) func() {
 	}
 	r.state = "over"
 	r.step++
-	ranked := !r.private && !r.withBots
+	ranked := !r.private && !r.withBots && !a.tooOften(r)
 	seats := settlement(r, ranked)
 	r.broadcast("events", map[string]any{"events": events})
 	return func() {
@@ -519,6 +557,78 @@ func (a *arena) after(r *room, events []game.Event) func() {
 	}
 }
 
+// tooOften counts the meetings of people on different teams. The caller holds the lock.
+func (a *arena) tooOften(r *room) bool {
+	if day := time.Now().UTC().Format(time.DateOnly); day != a.day {
+		a.day, a.pairs = day, map[[2]int64]int{}
+	}
+	often := false
+	for _, x := range r.seats {
+		for _, y := range r.seats {
+			if x.playerID == 0 || y.playerID == 0 || x.playerID >= y.playerID || x.side[:1] == y.side[:1] {
+				continue
+			}
+			k := [2]int64{x.playerID, y.playerID}
+			a.pairs[k]++
+			often = often || a.pairs[k] > pairLimit
+		}
+	}
+	return often
+}
+
+// again asks for a rematch. It begins when everybody who is still here wants
+// one, and never counts for the ranking.
+func (a *arena) again(playerID int64) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	r := a.where[playerID]
+	if r == nil {
+		return errNotIn
+	}
+	if r.state != "over" {
+		return errLobby
+	}
+	r.seatOf(playerID).again = true
+	people, ready := 0, 0
+	for _, s := range r.seats {
+		if s.playerID == 0 || s.left {
+			continue
+		}
+		people++
+		if s.again {
+			ready++
+		}
+	}
+	if ready < people {
+		r.broadcast("room", nil)
+		return nil
+	}
+	r.state, r.private, r.withBots, r.duel, r.fillAt = "lobby", true, false, nil, time.Time{}
+	for i, s := range r.seats {
+		if s.playerID == 0 || s.left {
+			r.seats[i] = nil
+			continue
+		}
+		s.again, s.bot, s.missed, s.did = false, false, 0, nil
+	}
+	return a.start(r)
+}
+
+// back takes the seat over from the bot that kept it warm.
+func (a *arena) back(playerID int64) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	r := a.where[playerID]
+	if r == nil {
+		return errNotIn
+	}
+	if s := r.seatOf(playerID); s.bot {
+		s.bot, s.missed = false, 0
+		r.broadcast("room", nil)
+	}
+	return nil
+}
+
 // settlement works out who earned what. Only public duels between people move
 // ratings; private and bot duels pay less so they can't be farmed.
 func settlement(r *room, ranked bool) []store.DuelSeat {
@@ -528,13 +638,20 @@ func settlement(r *room, ranked bool) []store.DuelSeat {
 		n[s.side[:1]]++
 	}
 	expectA := 1 / (1 + math.Pow(10, (sum["b"]/n["b"]-sum["a"]/n["a"])/400))
+	early := false // nobody earns anything from a duel that hardly began
+	for _, s := range r.seats {
+		early = early || s.left && r.duel.Turn < earlyTurns
+	}
 	out := make([]store.DuelSeat, len(r.seats))
 	for i, s := range r.seats {
 		won := s.side[:1] == r.duel.Winner
 		p := store.DuelSeat{PlayerID: s.playerID, Name: s.name, Side: s.side, Won: won, Did: game.Counters{}}
 		p.Did.Add(s.did)
-		p.Did.Add(game.DuelCounters(r.mode, won && !s.left, ranked, r.duel.Turn))
+		if !early {
+			p.Did.Add(game.DuelCounters(r.mode, won && !s.left, ranked, r.duel.Turn))
+		}
 		switch {
+		case early:
 		case won && ranked:
 			p.Ryo, p.XP, p.Tokens = 140, 90, 1
 		case won:
@@ -554,6 +671,8 @@ func settlement(r *room, ranked bool) []store.DuelSeat {
 		}
 		if s.left { // walking out forfeits the payout, even if the partner wins
 			p.Ryo, p.XP, p.Tokens, p.Rating = 0, 0, 0, min(p.Rating, 0)
+		} else if early {
+			p.Rating = 0
 		}
 		out[i] = p
 	}
@@ -684,6 +803,22 @@ func (s *Server) arenaEnter(w http.ResponseWriter, r *http.Request, p *store.Pla
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"room": rm.view(p.ID)})
+}
+
+func (s *Server) arenaAgain(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	s.arenaDo(w, s.arena.again(p.ID))
+}
+
+func (s *Server) arenaBack(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	s.arenaDo(w, s.arena.back(p.ID))
+}
+
+func (s *Server) arenaDo(w http.ResponseWriter, err error) {
+	if err != nil {
+		writeErr(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (s *Server) arenaStart(w http.ResponseWriter, r *http.Request, p *store.Player) {
@@ -820,6 +955,9 @@ func (s *Server) arenaNews(w http.ResponseWriter, r *http.Request, p *store.Play
 		me.asked = time.Now()
 		news, ok := me.since(since)
 		if !ok || !known || r.URL.Query().Get("room") != rm.code {
+			if !me.left { // whoever opens the page again is back at the table
+				me.bot, me.missed = false, 0
+			}
 			b, _ := json.Marshal(map[string]any{"type": "sync", "room": rm.view(p.ID)})
 			news = []json.RawMessage{b}
 		}

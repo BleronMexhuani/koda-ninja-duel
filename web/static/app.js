@@ -2,10 +2,10 @@
 import "./engine.js";
 import { $, api, fail, goOnline, show, toast, S } from "./ui.js";
 import { enterHub, loadMe, refresh, wire } from "./hub.js";
-import { startMission, resumeMission, enterRoom, leaveLobby, openStream } from "./battle.js";
+import { startMission, resumeMission, enterRoom, leaveLobby, leaveRoom, openStream } from "./battle.js";
 const Engine = window.KodaEngine, HERO = { face: "calm", hair: "spiky", outfit: "crow", back: "scarf", weapon: "katana", skin: "sand", hairC: "#15131a", eyes: "#c0161a", a: "#1a1b22", b: "#8f1f2c", t: "#b9a26a" };
 wire({ mission: startMission, resume: resumeMission, room: enterRoom, leave: leaveLobby });
-Engine.mount($("stage")); Engine.start();
+try { Engine.mount($("stage")); Engine.start(); } catch (e) { $("bootMsg").textContent = "This browser can't show 3D graphics. Update it, turn on hardware acceleration in its settings, or try another browser."; throw e; }
 // Phones take the graphics away when memory runs short, and the arena would stay white. The page opens again
 // by itself and goes on where it was, a fight included; with fewer details when it keeps happening.
 const shelf = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* storage blocked */ } } };
@@ -40,7 +40,7 @@ $("keepForm").addEventListener("submit", async e => {
 });
 $("logout").addEventListener("click", async () => {
   if (S.me?.player.guest) { document.querySelector(".menu").open = false; $("keepError").textContent = "If you log out as a guest, this fighter is gone. Save it first."; $("keepDialog").showModal(); return; }
-  try { await api("POST", "/api/auth/logout"); document.querySelector(".menu").open = false; showAuth(); } catch (e) { fail(e); }
+  try { if (S.room) await leaveRoom(); await api("POST", "/api/auth/logout"); document.querySelector(".menu").open = false; showAuth(); } catch (e) { fail(e); }
 });
 
 /* ---------- settings ---------- */
@@ -62,6 +62,7 @@ addEventListener("hashchange", () => { const code = invited(); if (!code || !S.m
 (async () => {
   const q = store.get("koda-gfx"); if (q !== null && !location.search.includes("q=")) Engine.setQuality(+q); labels();
   try { await Engine.load(p => { $("bootBar").style.width = Math.round(p * 100) + "%"; }); } catch (e) { console.error(e); $("bootMsg").textContent = "The game could not be loaded. Check your connection and reload the page."; return; }
+  for (let i = 0; ; i++) { try { await loadMe(); break; } catch (e) { if (e.status === 401) break; $("bootMsg").textContent = "The server doesn't answer. Trying again."; await new Promise(r => setTimeout(r, Math.min(8000, 1500 + i * 1000))); } } // never offer a new fighter to somebody who only lost the connection
   S.door = await api("GET", "/api/door").catch(() => null);
   try { await begin(); } catch (e) { showAuth(); if (e.status !== 401) $("authError").textContent = e.message; }
 })();

@@ -22,9 +22,9 @@ export async function api(method, path, body, more) {
   if (path.startsWith("/api/")) path = base + path;
   const opts = { method, credentials: "same-origin", headers: {}, ...more };
   if (method !== "GET") { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body ?? {}); }
-  let res;
-  try { res = await fetch(path, opts); } catch (e) { if (e.name === "AbortError") throw e; throw new Error("Can't reach the server. Check your connection and try again."); }
-  const data = await res.json().catch(() => ({}));
+  let res, late = false; const stop = new AbortController(), wait = setTimeout(() => { late = true; stop.abort(); }, path.includes("/arena/news") ? 32000 : 20000); more?.signal?.addEventListener("abort", () => stop.abort()); opts.signal = stop.signal;
+  try { res = await fetch(path, opts); } catch (e) { clearTimeout(wait); if (e.name === "AbortError" && !late) throw e; throw new Error("Can't reach the server. Check your connection and try again."); }
+  const data = await res.json().catch(() => ({})); clearTimeout(wait);
   if (!res.ok) { const e = new Error(data.error || `Request failed (${res.status})`); e.status = res.status; throw e; }
   return data;
 }

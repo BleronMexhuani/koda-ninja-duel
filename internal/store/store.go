@@ -241,6 +241,16 @@ func (s *Store) PlayerBySession(ctx context.Context, tokenHash []byte) (*Player,
 		FROM sessions s JOIN players ON players.id = s.player_id WHERE s.token_hash = $1 AND s.expires_at > now()`, tokenHash))
 }
 
+// RenewSession prolongs a session that is past its half, and says whether it did.
+func (s *Store) RenewSession(ctx context.Context, tokenHash []byte, ttl time.Duration) (bool, error) {
+	res, err := s.DB.ExecContext(ctx, `UPDATE sessions SET expires_at = $2 WHERE token_hash = $1 AND expires_at > now() AND expires_at < $3`, tokenHash, time.Now().Add(ttl), time.Now().Add(ttl/2))
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 func (s *Store) DeleteSession(ctx context.Context, tokenHash []byte) error {
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = $1`, tokenHash)
 	return err

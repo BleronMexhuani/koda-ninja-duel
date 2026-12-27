@@ -59,6 +59,12 @@ func (s *Server) guest(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "you need a name and a password to play here")
 		return
 	}
+	if c, err := r.Cookie(cookieName); err == nil && c.Value != "" { // a fighter who is already here is never replaced
+		if p, err := s.st.PlayerBySession(r.Context(), tokenHash(c.Value)); err == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"player": p})
+			return
+		}
+	}
 	rng := newRNG()
 	for range 12 {
 		name := fmt.Sprintf("%s_%04d", guestNames[rng.IntN(len(guestNames))], rng.IntN(10000))
@@ -339,6 +345,11 @@ type goalView struct {
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 	ctx := r.Context()
+	if c, err := r.Cookie(cookieName); err == nil && c.Value != "" { // whoever keeps playing stays logged in
+		if ok, err := s.st.RenewSession(ctx, tokenHash(c.Value), sessionTTL); err == nil && ok {
+			s.setSessionCookie(w, c.Value, int(sessionTTL.Seconds()))
+		}
+	}
 	owned, err := s.st.Techniques(ctx, p.ID)
 	if err != nil {
 		s.internal(w, err)
@@ -629,6 +640,11 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 		s.internal(w, err)
 		return
 	}
+	if old, err := s.st.ActiveBattle(ctx, p.ID); err == nil && old.MissionID == m.ID && old.State.Moves == 0 {
+		// the answer to the first request got lost on the way: this is the same fight
+		writeJSON(w, http.StatusOK, map[string]any{"battle": battleView{old.ID, m.Name, &old.State}, "events": []game.Event{}})
+		return
+	}
 	var b *game.Battle
 	var refused error
 	id, err := s.st.StartBattle(ctx, p.ID, func(rec *game.Progress) (*game.State, error) {
@@ -671,15 +687,23 @@ func (s *Server) activeBattle(w http.ResponseWriter, r *http.Request, p *store.P
 	writeJSON(w, http.StatusOK, map[string]any{"battle": battleView{b.ID, missionName(b.MissionID), &b.State}})
 }
 
+var errMoved = errors.New("that move had already arrived")
+
 func (s *Server) turn(w http.ResponseWriter, r *http.Request, p *store.Player) {
 	var body struct {
 		Move string `json:"move"`
+		At   *int   `json:"at"` // how many moves the player had made; an old answer is not played twice
 	}
 	if err := readJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	s.advance(w, r, p, func(b *game.Battle) error { return b.PlayerMove(body.Move) })
+	s.advance(w, r, p, func(b *game.Battle) error {
+		if body.At != nil && *body.At != b.S.Moves {
+			return errMoved
+		}
+		return b.PlayerMove(body.Move)
+	})
 }
 
 func (s *Server) forfeit(w http.ResponseWriter, r *http.Request, p *store.Player) {

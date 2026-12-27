@@ -118,6 +118,9 @@ func (p *Progress) keepVows(m Mission, s *State) (kept []string) {
 
 // ---- the contract of the day ----
 
+// ErrOldContract is the answer to a contract from a day that has passed.
+var ErrOldContract = errors.New("that contract has run out, there is a new one today")
+
 // ErrContract is the answer to a second contract on one day.
 var ErrContract = errors.New("today's contract is done, the next one comes tomorrow")
 

@@ -15,7 +15,7 @@ function ready() {
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
-  if (ac.state === "suspended") ac.resume();
+  if (ac.state !== "running" && ac.state !== "closed") ac.resume().catch(() => {});
   return ac.state !== "closed";
 }
 function env(g, t, a, peak, dur) { g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + dur); }
