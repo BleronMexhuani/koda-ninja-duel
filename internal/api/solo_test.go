@@ -3,15 +3,18 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"net/url"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/BleronMexhuani/koda-ninja-duel/internal/store"
 )
@@ -108,30 +111,156 @@ func TestSoloGame(t *testing.T) {
 	}
 }
 
-func TestRemoteGame(t *testing.T) {
-	far := http.NewServeMux()
-	far.HandleFunc("/api/me", func(w http.ResponseWriter, r *http.Request) {
-		http.SetCookie(w, &http.Cookie{Name: "kd_session", Value: "x", Path: "/", Secure: true, HttpOnly: true})
-		writeJSON(w, 200, map[string]string{"host": r.Host})
-	})
-	server := httptest.NewServer(far)
-	u, _ := url.Parse(server.URL)
-	near := httptest.NewServer(NewRemote(u, fstest.MapFS{"index.html": {Data: []byte("here")}}, quiet))
-	defer near.Close()
+// news asks for what happened in a room, like the browser does.
+type news struct {
+	Room  string
+	Since int
+	News  []struct {
+		Type string
+		Room struct {
+			State string
+			Seats []*seatView
+		}
+	}
+}
 
-	res, err := http.Get(near.URL + "/api/me")
-	if err != nil {
-		t.Fatal(err)
+// Two people meet on one server, one in a browser and one in the app on their own
+// computer, and both hear about it.
+func TestOnlinePlay(t *testing.T) {
+	open := func(cfg Config) *httptest.Server {
+		save, err := store.OpenSave(filepath.Join(t.TempDir(), "save.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := New(save, cfg, fstest.MapFS{"index.html": {Data: []byte("page")}}, quiet)
+		h := httptest.NewServer(s)
+		t.Cleanup(func() { s.Close(); h.Close() })
+		return h
 	}
-	if c := res.Cookies(); len(c) != 1 || c[0].Secure || !c[0].HttpOnly {
-		t.Errorf("cookie: %v", c)
+	shared, solo := open(Config{SecureCookies: true}), open(Config{Solo: true})
+	file := filepath.Join(t.TempDir(), "online.txt")
+	app := httptest.NewServer(&App{Solo: solo.Config.Handler, File: file, Log: quiet})
+	defer app.Close()
+
+	jar := map[string]map[string]string{"web": {}, "app": {}}
+	call := func(who, method, link, body string, out any) int {
+		t.Helper()
+		r, _ := http.NewRequest(method, link, strings.NewReader(body))
+		if method == "POST" {
+			r.Header.Set("Content-Type", "application/json")
+		}
+		for k, v := range jar[who] {
+			r.AddCookie(&http.Cookie{Name: k, Value: v})
+		}
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		for _, c := range res.Cookies() {
+			if who == "app" && (c.Secure || !c.HttpOnly) {
+				t.Errorf("cookie in the app: %v", c)
+			}
+			jar[who][c.Name] = c.Value
+		}
+		if out != nil {
+			_ = json.NewDecoder(res.Body).Decode(out)
+		}
+		return res.StatusCode
 	}
-	if res, _ = http.Get(near.URL + "/"); res.StatusCode != 200 || res.Header.Get("X-Frame-Options") != "DENY" {
-		t.Errorf("client page: %d %v", res.StatusCode, res.Header)
+
+	if got := call("app", "POST", app.URL+"/app/online", `{}`, nil); got != 502 {
+		t.Errorf("no server known: got %d", got)
 	}
-	server.Close()
-	if res, _ = http.Get(near.URL + "/api/me"); res.StatusCode != http.StatusBadGateway {
-		t.Errorf("server away: got %d", res.StatusCode)
+	if got := call("app", "POST", app.URL+"/app/online", `{"link":"http://example.com"}`, nil); got != 400 {
+		t.Errorf("open connection over the internet: got %d", got)
+	}
+	call("app", "POST", app.URL+"/api/auth/guest", `{}`, nil) // the fighter for playing alone
+
+	call("web", "POST", shared.URL+"/api/auth/guest", `{}`, nil)
+	var room struct{ Room struct{ Code string } }
+	call("web", "POST", shared.URL+"/api/arena/enter", `{"mode":"1v1","private":true}`, &room)
+	code := room.Room.Code
+	var first news
+	call("web", "GET", shared.URL+"/api/arena/news", "", &first)
+	if first.Room != code || len(first.News) != 1 || first.News[0].Type != "sync" {
+		t.Fatalf("first look at the room: %+v", first)
+	}
+	heard := make(chan news, 1)
+	go func() {
+		var n news
+		call("web", "GET", fmt.Sprintf("%s/api/arena/news?room=%s&since=%d", shared.URL, code, first.Since), "", &n)
+		heard <- n
+	}()
+
+	var page struct{ Open string }
+	if got := call("app", "POST", app.URL+"/app/online", `{"link":"`+shared.URL+`/#join=`+code+`"}`, &page); got != 200 || page.Open != "/?app#join="+code {
+		t.Fatalf("invite: %d %+v", got, page)
+	}
+	if got := call("app", "GET", app.URL+"/online/api/me", "", nil); got != 401 {
+		t.Errorf("the solo fighter went online: %d", got)
+	}
+	call("app", "POST", app.URL+"/online/api/auth/guest", `{}`, nil)
+	if jar["app"][cookieName] == "" || jar["app"][onlineCookie] == "" || jar["app"][cookieName] == jar["app"][onlineCookie] {
+		t.Errorf("two fighters need two cookies: %v", jar["app"])
+	}
+	if got := call("app", "POST", app.URL+"/online/api/arena/enter", `{"code":"`+code+`"}`, nil); got != 200 {
+		t.Fatalf("join: %d", got)
+	}
+	select {
+	case n := <-heard:
+		if len(n.News) != 1 || n.News[0].Type != "room" || n.News[0].Room.Seats[1] == nil {
+			t.Errorf("news of the guest: %+v", n)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the host never heard of the guest")
+	}
+	var crowd struct{ Online int }
+	call("app", "GET", app.URL+"/online/api/arena", "", &crowd)
+	if crowd.Online != 2 {
+		t.Errorf("online: %d, want 2", crowd.Online)
+	}
+	call("app", "POST", app.URL+"/online/api/arena/leave", `{}`, nil)
+	if got := call("app", "GET", app.URL+"/online/api/arena/news", "", nil); got != 204 {
+		t.Errorf("news outside a room: %d", got)
+	}
+
+	shared.Close()
+	if got := call("app", "GET", app.URL+"/online/api/me", "", nil); got != 502 {
+		t.Errorf("server away: got %d", got)
+	}
+	if got := call("app", "GET", app.URL+"/api/me", "", nil); got != 200 {
+		t.Errorf("playing alone without a connection: got %d", got)
+	}
+	if b, _ := os.ReadFile(file); strings.TrimSpace(string(b)) != shared.URL {
+		t.Errorf("remembered %q", b)
+	}
+}
+
+func TestParseInvite(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                                   " ",
+		"abcde":                              " ABCDE",
+		"https://koda.example/#join=ab2de":   "https://koda.example AB2DE",
+		"koda.example":                       "https://koda.example ",
+		"http://192.168.1.5:8080/x?y#fight":  "http://192.168.1.5:8080 ",
+		"http://koda.example/":               "error",
+		"https://name:secret@koda.example/":  "error",
+		"file:///c:/windows":                 "error",
+		"javascript://koda.example/%0aalert": "error",
+		"hello there":                        "error",
+	} {
+		u, code, err := parseInvite(in)
+		got := "error"
+		if err == nil {
+			got = " " + code
+			if u != nil {
+				got = u.String() + got
+			}
+		}
+		if got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
 	}
 }
 

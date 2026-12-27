@@ -117,7 +117,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:right;padding:9px 6px
 .drawer textarea{flex:1;min-height:120px;resize:none;background:#070a10;border:1px solid #ffffff24;border-radius:9px;padding:11px;font:13px/1.5 ui-monospace,Consolas,monospace}.check{display:flex;gap:9px;align-items:center;font-weight:700}#stratMsg{white-space:pre-line}#stratMsg.error{color:var(--bad)}
 .end{position:absolute;inset:0;display:grid;place-items:center;background:#0a0e1599;z-index:6}.end .card{padding:28px;width:min(430px,92vw);display:grid;gap:16px}.end h2{font-size:52px;color:var(--gold)}.end.lost h2{color:var(--dim)}.end li{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)}.end .row>*{flex:1}
 
-.fill{font-weight:700}.fill b{color:var(--gold);font-variant-numeric:tabular-nums}.note-bar.keep{background:#17283d}
+.mode.wide{width:100%}.join input.link{text-transform:none;letter-spacing:0;font-family:inherit;font-size:15px}.crowd{display:flex;gap:9px;align-items:center}.crowd i{width:9px;height:9px;border-radius:50%;background:#5fd6a0;flex:none}.crowd.on{color:var(--gold);font-weight:700}.crowd.on i{background:var(--gold)}.play #offlineB{margin-top:4px}.fill{font-weight:700}.fill b{color:var(--gold);font-variant-numeric:tabular-nums}.note-bar.keep{background:#17283d}
 
 /* Portrait phones and tablets: the fighters on top, everything to press within reach of a thumb */
 @media (max-width:759px),(max-aspect-ratio:20/21){

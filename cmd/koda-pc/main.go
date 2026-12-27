@@ -1,7 +1,7 @@
 // Command koda-pc is the game as a program for one PC. It carries the whole
 // client, runs the game on this computer and opens it in a window of its own.
-// Nothing has to be installed, and it works without a connection. With -server
-// it plays against other people on a game server instead.
+// Nothing has to be installed, and it works without a connection. "Play online"
+// in the game connects to a shared server, to fight other people.
 package main
 
 import (
@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,13 +22,13 @@ import (
 	"github.com/BleronMexhuani/koda-ninja-duel/web"
 )
 
-// server is the address of the shared game server. Set it when building, with
-// -ldflags "-X main.server=https://…", for an app that plays online by default.
+// server is where "Play online" goes until the player pastes another invite. Set
+// it when building, with -ldflags "-X main.server=https://…".
 var server = ""
 
 func main() {
 	o := options{}
-	flag.StringVar(&o.server, "server", server, "address of a game server, to play against other people")
+	flag.StringVar(&o.server, "server", server, "address of the game server for online play")
 	flag.IntVar(&o.port, "port", 47811, "port the game uses on this computer")
 	flag.BoolVar(&o.window, "window", false, "start in a window instead of full screen")
 	flag.BoolVar(&o.quiet, "no-window", false, "only run the game, and open no window")
@@ -69,9 +68,6 @@ func run(o options) error {
 
 	host := fmt.Sprintf("127.0.0.1:%d", o.port)
 	page := "http://" + host + "/?solo"
-	if o.server != "" {
-		page = "http://" + host + "/?app"
-	}
 	l, err := net.Listen("tcp", host)
 	if err != nil {
 		if !o.quiet && isKoda(host) { // the game is running already: bring up a window for it
@@ -84,24 +80,14 @@ func run(o options) error {
 	}
 	defer l.Close()
 
-	var h http.Handler
-	stop := func() {}
-	if o.server != "" {
-		u, err := url.Parse(o.server)
-		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
-			return fmt.Errorf("%q is not the address of a game server", o.server)
-		}
-		h = api.NewRemote(u, web.Static(), log)
-	} else {
-		save, err := store.OpenSave(filepath.Join(o.dir, "save.json"))
-		if err != nil {
-			return err
-		}
-		game := api.New(save, api.Config{Solo: true}, web.Static(), log)
-		h, stop = game, game.Close
+	save, err := store.OpenSave(filepath.Join(o.dir, "save.json"))
+	if err != nil {
+		return err
 	}
-	srv := &http.Server{Handler: mark(api.OnlyHost(host, h)), ReadHeaderTimeout: 5 * time.Second}
-	srv.RegisterOnShutdown(stop)
+	solo := api.New(save, api.Config{Solo: true}, web.Static(), log)
+	game := &api.App{Solo: solo, Server: o.server, File: filepath.Join(o.dir, "online.txt"), Log: log}
+	srv := &http.Server{Handler: mark(api.OnlyHost(host, game)), ReadHeaderTimeout: 5 * time.Second}
+	srv.RegisterOnShutdown(solo.Close)
 	failed := make(chan error, 1)
 	go func() { failed <- srv.Serve(l) }()
 

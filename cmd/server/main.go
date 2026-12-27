@@ -58,7 +58,7 @@ func run(log *slog.Logger) error {
 		TrustProxy:    os.Getenv("TRUST_PROXY") == "true",
 	}
 	handler := api.New(st, cfg, web.Static(), log)
-	addr := ":" + envOr("PORT", "8080")
+	addr := os.Getenv("HOST") + ":" + envOr("PORT", "8080") // HOST=127.0.0.1 behind a tunnel or proxy on the same machine
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           handler,

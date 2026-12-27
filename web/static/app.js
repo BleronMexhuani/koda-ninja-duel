@@ -1,6 +1,6 @@
 // Starts the game: loading, signing in, and the settings menu.
 import "./engine.js";
-import { $, api, fail, show, toast, S } from "./ui.js";
+import { $, api, fail, goOnline, show, toast, S } from "./ui.js";
 import { enterHub, loadMe, refresh, wire } from "./hub.js";
 import { startMission, resumeMission, enterRoom, leaveLobby, openStream } from "./battle.js";
 const Engine = window.KodaEngine, HERO = { face: "calm", hair: "spiky", outfit: "crow", back: "scarf", weapon: "katana", skin: "sand", hairC: "#15131a", eyes: "#c0161a", a: "#1a1b22", b: "#8f1f2c", t: "#b9a26a" };
@@ -11,6 +11,8 @@ Engine.mount($("stage")); Engine.start();
 // The PC app opens the page with ?app, and with ?solo when the whole game runs on this computer: nobody logs in there.
 const asks = new URLSearchParams(location.search), SOLO = asks.has("solo"), APP = SOLO || asks.has("app");
 if (APP) { $("quit").hidden = false; $("quit").addEventListener("click", () => window.close()); addEventListener("contextmenu", e => { if (!e.target.closest("input, textarea")) e.preventDefault(); }); }
+// Online from the PC app: this computer has the art, the shared server has the duel.
+const ONLINE = APP && !SOLO; if (ONLINE) { goOnline(); api("GET", "/app/online").then(d => { S.server = d.server; }).catch(() => {}); for (const id of ["offline", "offlineB"]) { $(id).hidden = false; $(id).addEventListener("click", () => { location.href = "/?solo"; }); } }
 if (SOLO) { $("account").hidden = $("logout").hidden = document.querySelector("[data-tab=ranking]").hidden = $("keepPass").hidden = document.querySelector("label[for=keepPass]").hidden = true; document.querySelector("#keepDialog h2").textContent = "Name your fighter"; document.querySelector("#keepDialog p").textContent = "3 to 20 letters or numbers."; $("saveMe").textContent = "Name my fighter"; }
 let fresh = false; const invited = () => (location.hash.match(/^#join=([a-z0-9]{4,8})$/i) || [])[1]?.toUpperCase();
 function mode(isNew) { fresh = isNew; $("modeLogin").setAttribute("aria-selected", !isNew); $("modeRegister").setAttribute("aria-selected", isNew); $("authSubmit").textContent = isNew ? "Create my ninja" : "Log in"; $("authHint").textContent = isNew ? "Choose a name with 3 to 20 letters or numbers, and a password with 8 or more characters." : ""; $("password").autocomplete = isNew ? "new-password" : "current-password"; $("authError").textContent = ""; }

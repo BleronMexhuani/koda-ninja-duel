@@ -145,10 +145,13 @@ func (l *limiter) allow(key string) bool {
 	return true
 }
 
+// clientIP is the address the limits count by. Behind a proxy it is the last one
+// in the list, which the proxy itself added; the others are up to the visitor.
 func clientIP(r *http.Request, trustProxy bool) string {
 	if trustProxy {
-		if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
-			return strings.TrimSpace(strings.Split(fwd, ",")[0])
+		if fwd := r.Header.Values("X-Forwarded-For"); len(fwd) > 0 {
+			list := strings.Split(fwd[len(fwd)-1], ",")
+			return strings.TrimSpace(list[len(list)-1])
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)

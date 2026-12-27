@@ -76,7 +76,8 @@ func New(st Data, cfg Config, static fs.FS, log *slog.Logger) *Server {
 	m.HandleFunc("POST /api/arena/switch", s.auth(s.arenaSwitch))
 	m.HandleFunc("POST /api/arena/move", s.auth(s.arenaMove))
 	m.HandleFunc("POST /api/arena/leave", s.auth(s.arenaLeave))
-	m.HandleFunc("GET /api/arena/stream", s.auth(s.arenaStream))
+	m.HandleFunc("GET /api/arena/news", s.auth(s.arenaNews))
+	m.HandleFunc("GET /api/arena", s.auth(s.arenaCrowd))
 	m.HandleFunc("GET /api/leaderboard", s.auth(s.leaderboard))
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeErr(w, http.StatusNotFound, "no such endpoint") })
 
@@ -157,6 +158,7 @@ func (s *Server) auth(next func(http.ResponseWriter, *http.Request, *store.Playe
 			s.internal(w, err)
 			return
 		}
+		s.arena.see(p.ID)
 		next(w, r, p)
 	}
 }
