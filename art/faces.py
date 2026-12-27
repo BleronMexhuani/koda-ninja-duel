@@ -21,7 +21,7 @@ SEX = {"calm": "m", "young": "m", "worn": "m", "stern": "m", "sharp": "f", "gent
        "refined": "m", "fierce": "m", "elder": "m", "steady": "m", "fair": "f", "soft": "f", "wise": "f", "fiery": "f"}
 DARK = ("stern", "bold", "steady", "fiery")
 AW, AH = 1024, 2048
-IRIS = 57.  # its radius in the 250 pixel eye picture
+IRIS = 71.  # its radius in the 250 pixel eye picture
 # source box in the 2048 skin photo -> place in the atlas
 SKIN = {"head": ((1294, 358, 2048, 1772), (0, 0, 754, 1414)), "chest": ((0, 40, 1567, 810), (0, 1420, 784, 1805)), "hand": ((727, 1640, 1577, 2033), (0, 1812, 510, 2048)),
         "mouth": ((1540, 1755, 1910, 2032), (764, 1040, 1014, 1227)), "socket": ((10, 738, 318, 940), (764, 1240, 1014, 1404))}
@@ -69,6 +69,30 @@ def lipstick(c, she, dark):
     return (c * (1 - m) + tone * k[..., None] * m) * (1 + .05 * rim[..., None])
 
 
+def blood(c, she, dark, old):
+    """The colours a painter lays over even skin: warmth where the blood is near, light on the high places, shade under the cheekbones."""
+    sk = Skin(); x0, y0, x1, y1 = SKIN["head"][1]; kx, ky = c.shape[1] / (x1 - x0), c.shape[0] / (y1 - y0); yy, xx = np.mgrid[0:c.shape[0], 0:c.shape[1]]
+    def spot(x, z, rx, rz, turn=0.):
+        g = np.zeros(c.shape[:2])
+        for q in (1, -1) if x else (1,):
+            p, a, b = sk.uv(q * x, z), sk.uv(q * x + .004, z), sk.uv(q * x, z + .004)
+            if p is None or a is None or b is None:
+                continue
+            M = np.array([a - p, b - p]).T / .004; I = np.linalg.inv(M); dx, dy = xx / kx + x0 - p[0], yy / ky + y0 - p[1]; u, v = I[0, 0] * dx + I[0, 1] * dy, I[1, 0] * dx + I[1, 1] * dy
+            u = u * q; u, v = u * math.cos(turn) + v * math.sin(turn), v * math.cos(turn) - u * math.sin(turn); g = np.maximum(g, np.exp(-(u / rx) ** 2 - (v / rz) ** 2))
+        return g[..., None]
+    k = (.62 if dark else 1.) * (.7 if old else 1.); red = np.array([1.10, .80, .80]); cool = np.array([.80, .74, .78]); light = np.array([1.10, 1.09, 1.06])
+    tint = lambda c, g, col, a: c * (1 + (col - 1) * g * a)
+    c = tint(c, spot(.040, 1.578, .021, .014, .45), red, (.78 if she else .42) * k)
+    c = tint(c, spot(0, 1.578, .012, .012), red, (.50 if she else .40) * k)
+    c = tint(c, spot(0, 1.512, .014, .010), red, .30 * k)
+    c = tint(c, spot(.047, 1.553, .024, .009, .60), cool, .42 if she else .52)
+    c = tint(c, spot(.045, 1.598, .017, .006, .30), light, .85)
+    c = tint(c, spot(0, 1.605, .0045, .022), light, .70)
+    c = tint(c, spot(.032, 1.630, .020, .007), np.array([.86, .74, .76]), (.60 if she else .26))
+    return c
+
+
 def atlas(name, r, data):
     """Everything is stored at half brightness so the skin's highlights fit; the shader doubles it."""
     A = np.zeros((AH, AW, 4)); A[..., 3] = 1
@@ -89,7 +113,7 @@ def atlas(name, r, data):
             g = c.mean(-1, keepdims=True); dark = name in DARK
             c = g ** .62 * (1 + (c / np.maximum(g, 1e-3) - 1) * .22) if dark else g + (c - g) * .80  # an even complexion: no red nose, no blotches
         if k == "head":  # lips keep their own colour on every skin tone
-            c = lipstick(c, SEX[name] == "f", name in DARK)
+            c = lipstick(blood(c, SEX[name] == "f", name in DARK, name in ("elder", "worn", "wise")), SEX[name] == "f", name in DARK)
         A[d[1]:d[3], d[0]:d[2], :3] = c * .5
     eye = rgba(os.path.join(data, "eyes", "materials", "brown_eye.png"))
     for n, (bx, at) in enumerate((((16, 420, 592, 996), (764, 0)), ((420, 20, 996, 596), (764, 256)))):
@@ -104,7 +128,7 @@ def atlas(name, r, data):
         fib = sum(np.sin(a * f + p) * w for f, p, w in zip((37, 61, 97, 23), rnd.uniform(0, 6, 4), (.42, .36, .30, .30)))
         g = np.clip(.52 + .42 * fib * smooth((q - .3) / .2), .08, 1.4) * (1.35 - .85 * smooth((q - .60) / .34)) + .38 * np.exp(-((q - .50) / .07) ** 2) * (1 + .5 * fib)
         g *= smooth((q - .36) / .07) * (1 - .62 * smooth((q - .84) / .12))  # pupil, and the dark ring around the iris
-        c = c / np.median(c[q > 1.3], 0) * .74 * (1 - .30 * smooth((q - 1.6) / .9))[..., None]
+        c = c / np.median(c[q > 1.3], 0) * .80 * np.array([1.05, .985, .93]) * (1 - .42 * smooth((q - 1.05) / .85))[..., None]  # a warm white, never blue
         c = c * (1 - iris[..., None]) + g[..., None] * iris[..., None]
         y, x = at[1], at[0]
         A[y:y + 250, x:x + 250, :3] = c * .5; A[y:y + 250, x:x + 250, 3] = 1 - .5 * iris
@@ -188,6 +212,22 @@ def vnormals(P, F):
     return N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
 
 
+def lower(P, F):
+    """Which of the lash points belong to the lower lids."""
+    own = np.arange(len(P))
+    while True:
+        was = own.copy()
+        for k in range(4):
+            np.minimum.at(own, F[:, k], own[F].min(1))
+        if (own == was).all():
+            break
+        own = own[own]
+    side = P[:, 0] > 0; mid = {s: P[side == s, 2].mean() for s in (True, False)}; out = np.zeros(len(P), bool)
+    for c in np.unique(own):
+        m = own == c; out[m] = P[m, 2].mean() < mid[bool(side[m][0])]
+    return out
+
+
 def build(name, out):
     r = np.load(os.path.join(CACHE, name + ".npz")); ref = np.load(os.path.join(CACHE, "body_" + SEX[name] + ".npz")); std = np.load(os.path.join(CACHE, "body_m.npz"))
     data = os.path.dirname(os.path.dirname(os.path.dirname(str(r["skin"]))))
@@ -222,8 +262,9 @@ def build(name, out):
     # the inside of the mouth and the sockets must never come through the skin: what no skin holds on to lies a little deeper
     inner = np.isin(reg, [names.index("mouth"), names.index("socket")]); deep = np.zeros(len(P), bool); deep[F[inner].ravel()] = True; deep[F[~inner].ravel()] = False; P[deep, 1] += .005
     co, no, wt, mor = [P], [N], [W], {k: [r[k] * (1 + (s - 1) * hw)] for k in ("blink", "shout")}
-    lid = H(r["lash_pos"]); near = np.nonzero((P[:, 2] > 1.58) & (P[:, 2] < 1.65) & (P[:, 1] < -.05))[0]  # the dark line where the lashes grow
-    edge = np.min(np.linalg.norm(P[near][:, None] - lid[None], axis=2), 1); lash = np.ones(len(P)); lash[near] = 1 - (.62 if SEX[name] == "f" else .42) * np.exp(-(edge / .0022) ** 2)
+    lashes = H(r["lash_pos"]); LF = r["lash_faces"]; under = lower(r["lash_pos"], LF); lid = lashes[~under]; near = np.nonzero((P[:, 2] > 1.58) & (P[:, 2] < 1.65) & (P[:, 1] < -.05))[0]  # the dark line where the lashes grow
+    edge = np.min(np.linalg.norm(P[near][:, None] - lid[None], axis=2), 1); lash = np.ones(len(P)); lash[near] = 1 - (.80 if SEX[name] == "f" else .60) * np.exp(-(edge / (.0025 if SEX[name] == "f" else .0020)) ** 2)
+    edge = np.min(np.linalg.norm(P[near][:, None] - lashes[under][None], axis=2), 1); lash[near] = np.minimum(lash[near], 1 - .30 * np.exp(-(edge / .0018) ** 2))
     items = []  # (zone, slot, face vertices, uv, vertex shade)
     down = smooth((-N[:, 2] - .1) / .7) * smooth((1.56 - P[:, 2]) / .05) * smooth((P[:, 2] - 1.40) / .04)
     shade = (1 - .42 * down) * lash
@@ -245,9 +286,11 @@ def build(name, out):
             side = np.abs(p[:, 0]) < np.abs(r["lash_pos"][:, 0]).min() - .0005; p[side, 1] += .006  # a large eye must not come through the side of the nose
         co.append(p); no.append(n); w = np.zeros((len(p), len(JOINTS))); w[:, IX["head"]] = 1; wt.append(w)
         for sh in mor:
-            mor[sh].append(np.zeros_like(p) if kind == "eye" else bm[sh] if kind == "brow" else r[kind + "_" + sh] * s)
+            mor[sh].append(np.array([0, .004 if sh == "blink" else 0, 0]) + np.zeros_like(p) if kind == "eye" else bm[sh] if kind == "brow" else r[kind + "_" + sh] * s)
         for g, u in zip(f, uv):
             c = np.ones((4, 3))
+            if kind == "lash" and under[g].all():
+                continue  # from where a player stands, single lower lashes look like stitches
             if kind == "eye":
                 if u[:, 0].min() > .86 and u[:, 1].max() < .14:
                     continue  # the clear cornea shell

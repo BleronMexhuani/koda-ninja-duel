@@ -297,6 +297,8 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
           if (vSlot == 1) for (int i = 0; i < min(2, NUM_DIR_LIGHTS); i++) { vec3 w = vec3(.44, .17, .08); float nl = dot(normal, directionalLights[i].direction); outgoingLight += diffuseColor.rgb * directionalLights[i].color * RECIPROCAL_PI * max(vec3(0.), clamp((vec3(nl) + w) / ((1. + w) * (1. + w)), 0., 1.) - max(nl, 0.)) * .8; } // light goes round the edge of a shadow, red furthest
         #endif
         #ifdef SKINMAP
+          if (vSlot == 9 && vRest.y > 1.585) outgoingLight = (outgoingLight - totalSpecular) * vec3(.34, .22, .20); // the rim inside the lids is moist flesh, not a white line
+          if (vSlot == 8) outgoingLight -= totalSpecular * .88 + reflectedLight.indirectDiffuse * vec3(.0, .04, .12); // the sky does not wash over the white
           if (vSlot == 8) { vec3 R = reflect(-normalize(vViewPosition), normal); outgoingLight += vec3(1., .98, .95) * (smoothstep(.965, .985, dot(R, vec3(-.43, .57, .70))) * .85 + smoothstep(.955, 1., dot(R, vec3(.40, -.38, .83))) * .10); } // the spark in the eye
         #endif
         if (vSlot == ${SLOT.F}) outgoingLight += diffuseColor.rgb * reflectedLight.directDiffuse * vec3(1.1, .8, .3) * .5; // and through leaves
@@ -314,6 +316,9 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         #endif
         outgoingLight += uTaint * uTaintK * pow(max(0., 1. - ndv), 2.8) * (vSlot == 2 ? .22 : .85);
         outgoingLight += uRim * pow(max(0., 1. - ndv), 3.2) * uRimK * (.35 + .65 * smoothstep(-.3, .8, normal.y)) * (vSlot == 2 ? .20 : vSlot == ${SLOT.W} ? 0. : (1. - .95 * inLips) * (1. - scalpK) * (1. - .7 * gloveK)) + uFlash * (.025 + 1.05 * pow(max(0., 1. - ndv), 2.4));
+        #ifdef SKINMAP
+        if (vSlot == 0) outgoingLight = vec3(.006, .004, .004); // lashes are lines, not cloth
+        #endif
         #if defined(SOLID)
         if (vSlot != ${SLOT.G}) { float L = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); outgoingLight *= L > .9 ? (.9 + .35 * (1. - exp((.9 - L) * 1.4))) / L : 1.; } // painted posts shine, they are not lamps
         #endif
@@ -726,7 +731,7 @@ export async function dress(rig, look, clone, mat) {
     const b = new THREE.Bone(), rest = new THREE.Matrix4().copy(inv[parent + s]).invert(), m = rest.clone().setPosition(...info.joints[n + s]);
     b.name = n + s; bones[parent + s].add(b); b.position.setFromMatrixPosition(new THREE.Matrix4().multiplyMatrices(inv[parent + s], m)); bones[b.name] = b; inv[b.name] = m.clone().invert();
   }
-  bones.head.scale.setScalar(L.giant ? 1 : 1.10); // a drawn hero's head is a little larger than a person's
+  bones.head.scale.setScalar(L.giant ? 1 : info.sex === "f" ? 1.17 : 1.15); // a drawn hero's head is a little larger than a person's
   const hands = { L: new Hand("L", bones, inv, info.joints), R: new Hand("R", bones, inv, info.joints) };
   const loose = [], legs = [["thighL", "shinL", .118], ["thighR", "shinR", .118], ["shinL", "footL", .085], ["shinR", "footR", .085]].map(([a, b, r]) => [bones[a], bones[b], r]);
   for (let n = 0; n < CORDS.length; n++) { const b = bones["cord" + n] = new THREE.Bone(); inv["cord" + n] = new THREE.Matrix4(); b.name = "cord" + n; const g = geos.find(g => g.attributes.color && (cords(g), hook(g, CORD0 + n))); if (!g) { bones.hips.add(b); continue; } const k = hook(g, CORD0 + n); inv[b.name] = from(k.at); loose.push(swing(b, k, bones.hips, inv.hips, root, legs)); }

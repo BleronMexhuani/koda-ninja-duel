@@ -47,11 +47,22 @@ GRACE = {"mouth/mouth-scale-horiz-incr": (.85, .72), "mouth/mouth-scale-depth-de
          "nose/nose-flaring-decr": (.25, .35), "nose/nose-point-width-decr": (.20, .35), "nose/nose-nostrils-width-decr": (.15, .25), "chin/chin-height-decr": (.40, .15), "chin/chin-width-decr": (.15, .10), "chin/chin-triangle": (0, .22), "nose/nose-scale-vert-decr": (0, .18), "nose/nose-hump-decr": (0, .35), "nose/nose-curve-concave": (0, .22), "nose/nose-width2-incr": (.10, .20), "head/head-fat-incr": (0, .14), "nose/nose-scale-horiz-incr": (0, .16), "eyes/*-eye-bag-decr": (.25, .35), "cheek/*-cheek-inner-incr": (.25, .30), "cheek/*-cheek-volume-incr": (.05, .10)}
 
 
+def full(name, t):
+    """Young faces are full: the hollows belong to the old and the weathered."""
+    if name in ("worn", "elder"):
+        return {k: v * (.75 if "fat-decr" in k or "volume-decr" in k or "inner-decr" in k else 1) for k, v in t.items()}
+    m = FACES[name]["sex"] == "m"; cut = {"head/head-fat-decr": .30 if m else .15, "cheek/*-cheek-volume-decr": .15, "cheek/*-cheek-inner-decr": 0, "cheek/*-cheek-bones-incr": .62, "chin/chin-bones-incr": .75}
+    t = {k: v * cut.get(k, 1) for k, v in t.items()}
+    for k, v in {"cheek/*-cheek-volume-incr": .10 if m else .22, "cheek/*-cheek-inner-incr": .12 if m else .22, "eyes/*-eye-scale-incr": .10 if m else .16}.items():
+        t[k] = t.get(k, 0) + v
+    return {k: v for k, v in t.items() if v}
+
+
 def will(p, k):
     m = p["sex"] == "m"; race = "asian" if p["race"][0] >= max(p["race"]) else "caucasian" if p["race"][1] >= max(p["race"]) else "african"; U = "expression/units/%s/" % race
-    t = {"eyebrows/eyebrows-trans-down": .34 if m else .16, "eyebrows/eyebrows-angle-down": .14 if m else .10, "eyes/*-eye-corner2-up": .40 if m else .45, "eyes/*-eye-corner1-down": .45, "eyes/*-eye-height1-decr": .10, "eyes/*-eye-height3-decr": .15, "eyes/*-eye-scale-incr": .25 if m else .30,
-         U + "eye-left-closure": .15 if m else .17, U + "eye-right-closure": .15 if m else .17, U + "eyebrows-left-down": .08 if m else .03, U + "eyebrows-right-down": .08 if m else .03, U + "mouth-corner-puller": .15, "mouth/mouth-angles-up": .22, U + "mouth-compression": .22 if m else .14,
-         "chin/chin-triangle": .50 if m else .28, "chin/chin-width-decr": .35 if m else .10, "chin/chin-bones-decr": .25 if m else 0, "head/head-invertedtriangular": .25 if m else .15, "chin/chin-prominent-incr": .22 if m else .08, "cheek/*-cheek-bones-incr": .20, "cheek/*-cheek-inner-decr": .30 if m else .15, "nose/nose-scale-horiz-decr": .10}
+    t = {"eyebrows/eyebrows-trans-down": .34 if m else .16, "eyebrows/eyebrows-angle-down": .14 if m else .10, "eyes/*-eye-corner2-up": .40 if m else .45, "eyes/*-eye-corner1-down": .32, "eyes/*-eye-height2-incr": .10 if m else .30, "eyes/*-eye-height1-decr": .12 if m else 0, "eyes/*-eye-scale-incr": .32 if m else .40,
+         U + "eye-left-closure": .04 if m else .09, U + "eye-right-closure": .04 if m else .09, U + "eyebrows-left-down": .08 if m else .03, U + "eyebrows-right-down": .08 if m else .03, U + "mouth-corner-puller": .15, "mouth/mouth-angles-up": .22, U + "mouth-compression": .22 if m else .14,
+         "chin/chin-triangle": .38 if m else .24, "chin/chin-width-decr": .24 if m else .10, "chin/chin-bones-decr": .25 if m else 0, "head/head-invertedtriangular": .25 if m else .15, "chin/chin-prominent-incr": .22 if m else .08, "cheek/*-cheek-bones-incr": .12, "nose/nose-scale-horiz-decr": .10}
     return {a: v * k for a, v in t.items() if v}
 
 
@@ -150,7 +161,7 @@ def person(name):
     tot = sum(p["race"])
     b = H.create_human(macro_detail_dict=dict(gender=1 if p["sex"] == "m" else 0, age=p["age"], muscle=p["mus"], weight=p["wgt"], proportions=.8, height=.5, cupsize=.35, firmness=.7,
                                               race=dict(zip(("asian", "caucasian", "african"), [x / tot for x in p["race"]]))))
-    targets(b, p["t"])
+    targets(b, full(name, p["t"]) if name in FACES else p["t"])
     T.bake_targets(b)
     if name in FACES:
         soft = .5 if name in ("elder", "worn", "wise") else 1
@@ -170,7 +181,7 @@ def person(name):
     race = "asian" if p["race"][0] >= max(p["race"]) else "caucasian" if p["race"][1] >= max(p["race"]) else "african"
     U = "expression/units/%s/" % race
     rest = {k: coords(o).copy() for k, o in extra.items()}
-    for sh, t in (("blink", {U + "eye-left-closure": 1, U + "eye-right-closure": 1}), ("shout", {U + "mouth-open": .55, U + "eyebrows-left-down": .8, U + "eyebrows-right-down": .8, U + "nose-compression": .5, U + "mouth-upward-retraction": .3})):
+    for sh, t in (("blink", {U + "eye-left-closure": 1.14, U + "eye-right-closure": 1.14}), ("shout", {U + "mouth-open": .55, U + "eyebrows-left-down": .8, U + "eyebrows-right-down": .8, U + "nose-compression": .5, U + "mouth-upward-retraction": .3})):
         targets(b, t)
         kb = b.data.shape_keys.key_blocks
         cur = kb[0].data
