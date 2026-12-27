@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -56,6 +57,14 @@ func run(log *slog.Logger) error {
 	cfg := api.Config{
 		SecureCookies: os.Getenv("COOKIE_SECURE") == "true",
 		TrustProxy:    os.Getenv("TRUST_PROXY") == "true",
+		Payments:      os.Getenv("PAYMENTS"),
+	}
+	switch cfg.Payments {
+	case "":
+	case "test":
+		log.Warn("PAYMENTS=test: anybody with an account gets gems without paying. Only for trying the shop out")
+	default:
+		return fmt.Errorf("PAYMENTS=%q is not known, leave it out or use \"test\"", cfg.Payments)
 	}
 	handler := api.New(st, cfg, web.Static(), log)
 	addr := os.Getenv("HOST") + ":" + envOr("PORT", "8080") // HOST=127.0.0.1 behind a tunnel or proxy on the same machine

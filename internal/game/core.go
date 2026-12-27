@@ -31,6 +31,7 @@ type Fighter struct {
 	Paths     Paths          `json:"paths,omitempty"` // nature training
 	PetIn     int            `json:"petIn,omitempty"` // turns until its pet acts
 	PetBig    bool           `json:"petBig,omitempty"` // and whether it will be the big one
+	Member    bool           `json:"member,omitempty"` // wears the crest of the Storm Circle
 }
 
 // Hit is one landed (or missed) blow, in the order the client should animate it.
@@ -56,6 +57,8 @@ type Hit struct {
 	Stripped    []string `json:"stripped,omitempty"` // good conditions that were torn off
 	Back        []Effect `json:"back,omitempty"`     // conditions that hit the attacker instead
 	Spirit      bool     `json:"spirit,omitempty"`   // struck by the giant around the attacker
+	Dream       int      `json:"dream,omitempty"`    // health the target gained, because the blow was only butterflies
+	Moth        bool     `json:"moth,omitempty"`     // the blow was only butterflies
 }
 
 // Heal restores health to one side.
@@ -126,11 +129,16 @@ const (
 	sealCost                                   = 40
 	staticLoss, staticSting                    = 10, 3
 	warlordBlow                                = 8
+	tagBlast                                   = 18
+	dreamHeal                                  = 16
 )
 
 // wards end at the start of their owner's turn. Everything else counts the
 // owner's turns and drops at the end of each.
 var wards = map[string]bool{"guard": true, "smoke": true, "veil": true, "mirror": true}
+
+// fuse burns down at the start of its owner's turn and goes off when it is over.
+const fuse = "tag"
 
 // core resolves turns and techniques for missions and duels alike.
 type core struct {
@@ -249,6 +257,12 @@ func (c *core) begin(f *Fighter) {
 			tick(d.ID, d.Amount)
 		}
 	}
+	if f.Status[fuse] > 0 {
+		if f.Status[fuse]--; f.Status[fuse] == 0 {
+			delete(f.Status, fuse)
+			tick(fuse, tagBlast)
+		}
+	}
 	if c.turn > Dusk {
 		tick("dusk", 3*(c.turn-Dusk))
 	}
@@ -259,7 +273,7 @@ func (c *core) begin(f *Fighter) {
 func (c *core) finish(f *Fighter) (ended []string) {
 	for id := range Conditions {
 		n := f.Status[id]
-		if n == 0 || wards[id] || id == "charging" {
+		if n == 0 || wards[id] || id == "charging" || id == fuse {
 			continue
 		}
 		if n == 1 {
@@ -318,7 +332,7 @@ func (c *core) put(f, actor *Fighter, e Effect) bool {
 		}
 	}
 	n := e.Turns
-	if f == actor && !wards[e.ID] {
+	if f == actor && !wards[e.ID] && e.ID != fuse {
 		n++
 	}
 	f.Status[e.ID] = max(f.Status[e.ID], n)
@@ -373,6 +387,9 @@ func power(a, d *Fighter, t Technique, rank int) float64 {
 	}
 	if d.Status["sleep"] > 0 {
 		v *= 1.3
+	}
+	if t.Finish > 0 {
+		v *= 1 + t.Finish*(1-float64(d.HP)/float64(d.MaxHP))
 	}
 	switch natureEdge(t.Element, d.Stance) {
 	case 1:
@@ -444,6 +461,13 @@ func (c *core) strikeAt(a, d *Fighter, mates []*Fighter, t Technique, rank int) 
 		}
 		mul *= 1 + weapon.Power
 		drain += weapon.Drain
+	}
+	if a.Status["dream"] > 0 && t.Hits > 0 { // the blow turns into butterflies
+		sum := 0.0
+		for range n {
+			sum += float64(t.Lo+t.Hi) / 2 * mul
+		}
+		return []Hit{{Target: d.Side, Moth: true, Dream: c.heal(d, min(dreamHeal, int(math.Round(sum/2)))).Amount}}, 0
 	}
 	mirrored := d.Status["mirror"] > 0
 	if !mirrored {
@@ -638,6 +662,7 @@ func (c *core) act(a *Fighter, targets, foes, team []*Fighter, id string) {
 	if t.Attack {
 		ev.Target = targets[0].Side
 		bleeding, static, kindled := a.Status["bleed"] > 0, a.Status["static"] > 0, a.Status["kindled"] > 0
+		dreaming := a.Status["dream"] > 0 && t.Hits > 0
 		total := 0
 		for _, d := range targets {
 			hits, dealt := c.strikeAt(a, d, foes, t, rank)
@@ -647,7 +672,10 @@ func (c *core) act(a *Fighter, targets, foes, team []*Fighter, id string) {
 		if kindled && t.Hits > 0 {
 			delete(a.Status, "kindled")
 		}
-		if d := targets[0]; a.Status["warlord"] > 0 && t.Hits > 0 && a.HP > 0 && d.HP > 0 {
+		if dreaming {
+			delete(a.Status, "dream")
+		}
+		if d := targets[0]; a.Status["warlord"] > 0 && !dreaming && t.Hits > 0 && a.HP > 0 && d.HP > 0 {
 			v := float64(warlordBlow+c.rng.IntN(5)) * a.Power
 			if d.Status["guard"] > 0 {
 				v *= .3

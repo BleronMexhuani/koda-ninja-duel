@@ -188,16 +188,18 @@ func (p *savePlayer) view(id int64) *Player {
 	return &v
 }
 
-func (p *savePlayer) spend(ryo, tokens int) error {
-	if p.Ryo < ryo || p.Tokens < tokens {
-		if tokens > 0 {
-			return ErrNoTokens
-		}
-		return ErrNoFunds
+func (p *savePlayer) spend(cost game.Purse) error {
+	if p.Ryo < cost.Ryo || p.Tokens < cost.Tokens || p.Gems < cost.Gems {
+		return short(cost)
 	}
-	p.Ryo -= ryo
-	p.Tokens -= tokens
+	p.earn(cost.Minus())
 	return nil
+}
+
+func (p *savePlayer) earn(got game.Purse) {
+	p.Ryo += got.Ryo
+	p.Tokens += got.Tokens
+	p.Gems += got.Gems
 }
 
 func (p *savePlayer) record() *game.Progress {
@@ -230,6 +232,7 @@ func (s *Save) NameGuest(ctx context.Context, playerID int64, username, hash str
 			return ErrUsernameTaken
 		}
 		p.Username, p.Hash, p.Guest = username, hash, false
+		p.Gems += game.WelcomeGems
 		return nil
 	})
 	if err != nil {
@@ -247,7 +250,7 @@ func (s *Save) CreatePlayer(ctx context.Context, username, hash string, guest bo
 		}
 		id = d.NextID
 		d.NextID++
-		p := &savePlayer{Player: Player{Username: username, Ryo: game.StartingRyo, Look: game.DefaultLook, Rating: 1000, Guest: guest},
+		p := &savePlayer{Player: Player{Username: username, Ryo: game.StartingRyo, Gems: welcome(guest), Look: game.DefaultLook, Rating: 1000, Guest: guest},
 			Hash: hash, Created: time.Now(), Techniques: map[string]*saveTech{}, Items: map[string]bool{}, Clears: map[string]Clears{}}
 		for slot, tid := range game.StarterLoadout {
 			p.Techniques[tid] = &saveTech{Rank: 1, Slot: &slot}
@@ -341,12 +344,12 @@ func (s *Save) Loadout(_ context.Context, playerID int64) ([]game.MoveSlot, erro
 	return out, err
 }
 
-func (s *Save) Buy(_ context.Context, playerID int64, t game.Technique) error {
+func (s *Save) Buy(_ context.Context, playerID int64, t game.Technique, cost game.Purse) error {
 	return s.with(playerID, func(p *savePlayer) error {
 		if p.Techniques[t.ID] != nil {
 			return ErrOwned
 		}
-		if err := p.spend(t.Price, t.Tokens); err != nil {
+		if err := p.spend(cost); err != nil {
 			return err
 		}
 		used := map[int]bool{}
@@ -377,7 +380,7 @@ func (s *Save) Upgrade(_ context.Context, playerID int64, t game.Technique) (ran
 		if rank >= game.MaxRank {
 			return ErrMaxRank
 		}
-		if err := p.spend(game.UpgradeCost(t, rank), 0); err != nil {
+		if err := p.spend(game.Purse{Ryo: game.UpgradeCost(t, rank)}); err != nil {
 			return err
 		}
 		o.Rank++
@@ -424,7 +427,7 @@ func (s *Save) BuyItem(_ context.Context, playerID int64, it game.Item) error {
 			p.Items = map[string]bool{}
 		}
 		p.Items[it.ID] = true
-		return p.spend(it.Price, it.Tokens)
+		return p.spend(game.Purse{Ryo: it.Price, Tokens: it.Tokens})
 	})
 }
 
@@ -441,16 +444,15 @@ func (s *Save) Record(_ context.Context, playerID int64) (*game.Progress, error)
 	return readRecord(body)
 }
 
-func (s *Save) Claim(_ context.Context, playerID int64, kind, id string) (ryo, tokens int, err error) {
+func (s *Save) Claim(_ context.Context, playerID int64, kind, id string) (got game.Purse, err error) {
 	err = s.with(playerID, func(p *savePlayer) (err error) {
-		if ryo, tokens, err = p.record().Claim(playerID, kind, id); err != nil {
+		if got, err = p.record().Claim(playerID, kind, id); err != nil {
 			return err
 		}
-		p.Ryo += ryo
-		p.Tokens += tokens
+		p.earn(got)
 		return nil
 	})
-	return ryo, tokens, err
+	return got, err
 }
 
 func (s *Save) Train(_ context.Context, v *Player, split map[string]int) error {
@@ -571,7 +573,7 @@ func (s *Save) Leaderboard(_ context.Context, limit int) ([]LeaderRow, error) {
 	defer s.mu.Unlock()
 	var out []LeaderRow
 	for _, p := range s.d.Players {
-		r := LeaderRow{Username: p.Username, XP: p.XP, Wins: p.Wins, Rating: p.Rating, Duels: p.DuelWins, Floor: p.Progress.Paid}
+		r := LeaderRow{Username: p.Username, XP: p.XP, Wins: p.Wins, Rating: p.Rating, Duels: p.DuelWins, Floor: p.Progress.Paid, Member: p.view(0).Member}
 		for _, c := range p.Clears {
 			if c.Clears > 0 {
 				r.Clears++

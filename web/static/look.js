@@ -166,7 +166,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         #endif
         diffuseColor.rgb *= vColor.rgb * dyeC;
         #ifdef SEWN
-        if (uSewn > .5 && (vSlot == 3 || vSlot == 4 || vSlot == 5 || vSlot > 17)) { // where on the cut pattern are we: along a sleeve, or around the body in four panels
+        if (uSewn > .5 && vRest.y < 1.50 && (vSlot == 3 || vSlot == 4 || vSlot == 5 || vSlot > 17)) { // where on the cut pattern are we: along a sleeve, or around the body in four panels
           vec3 p = vRest, a0 = vec3(abs(p.x), p.yz) - vec3(${ARM.at}), aD = vec3(${ARM.dir}), aU = vec3(${ARM.up}); float t = dot(a0, aD), off = dot(a0, aU); bool arm = t > .045 && abs(p.x) > .185 && p.y > .80;
           float th = atan(p.x, p.z + .004), tl = th - floor(th / 1.5708 + .5) * 1.5708, R = .150 + max(0., 1. - p.y) * .17, px = max(length(dFdx(p)), length(dFdy(p))); vec2 uv = arm ? vec2(off * sign(p.x), t) : vec2(tl * R, -p.y);
           vec4 w = vSlot == 3 ? uPat[0] : vSlot == 4 ? uPat[1] : vSlot == 18 ? uPat[2] : vSlot == 19 ? uPat[3] : uPat[4]; vec3 T = vSlot == 5 ? dyeC : uDye[5], other = vSlot == 3 || vSlot == 19 ? uDye[4] : uDye[3], m = vec3(0.);

@@ -38,6 +38,8 @@ type Hero struct {
 	HP    int // 0 means full health; the tower carries wounds over
 	Paths Paths
 	Moves []MoveSlot
+	// Member shows the crest of the Storm Circle. It changes nothing in the fight.
+	Member bool
 }
 
 // NewBattle builds the opening state for a mission. The returned events cover
@@ -61,7 +63,7 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 	}
 	s := &State{
 		MissionID: m.ID, Turn: 1, Phase: "player",
-		P: Fighter{Side: "p", Kind: "player", Name: h.Name, Look: h.Look, MaxHP: maxHP, HP: hp, Energy: 18, Power: 1, Moves: h.Moves, Paths: h.Paths, PetIn: PetEvery - 1},
+		P: Fighter{Side: "p", Kind: "player", Name: h.Name, Look: h.Look, MaxHP: maxHP, HP: hp, Energy: 18, Power: 1, Moves: h.Moves, Paths: h.Paths, PetIn: PetEvery - 1, Member: h.Member},
 		E: Fighter{Side: "e", Kind: en.ID, Name: en.Name, Title: en.Title, Look: en.Look, MaxHP: en.MaxHP, HP: en.MaxHP, Energy: en.Energy, Power: en.Power, Moves: moves, PetIn: PetEvery},
 	}
 	b := Load(s, rng)

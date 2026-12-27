@@ -5,6 +5,7 @@ import { liquid, clearIce, dreadGate, lerp, petal, frost } from "./forms.js";
 import { NOISE, rnd, pick, clamp, smooth, easeOut, easeIn, v3, col, TAU } from "./fx.js";
 import { surfaceMaterial } from "./look.js";
 import { GREAT, stroke } from "./greats.js";
+import { LEGEND } from "./legends.js";
 
 const FIRE = ["#ff6a1f", "#ffb347", "#ff3d1a", "#ffe1a0"];
 const up = (v, y) => v.clone().setY(y);
@@ -25,7 +26,7 @@ const aura = (S, f, c, d, n = 3) => S.fx.item({ dur: d, step: () => { for (let i
 // Openings differ from technique to technique: which side the camera takes, how low and how near
 const OPENING = [{ side: 1, dist: 2.35, h: .72 }, { side: .55, dist: 2.0, h: 1.42 }, { side: 1.25, dist: 2.6, h: .45 }, { side: .8, dist: 1.8, h: 1.05 }];
 // These are announced with the caster's face
-const GRAND = new Set(["warlord", "ashcolossus", "dawnguardian", "starfall", "tidewyrm", "mountainfist", "voidlotus", "thunderhawk", "crowstorm", "nightmaregate"]);
+const GRAND = new Set(["warlord", "ashcolossus", "dawnguardian", "starfall", "tidewyrm", "mountainfist", "voidlotus", "thunderhawk", "crowstorm", "nightmaregate", "dawnbow", "lastbell", "skydrums"]);
 async function cast(S, m, c, { d = .62, big = false, clip = "seal", hands = big } = {}) {
   if (big && GRAND.has(m.ev.move)) { const { a } = m; S.letterbox(true); S.G.dimT = .5; a.play(a.monk && clip === "seal" ? "m_raise" : clip, { loop: true, fade: .08 }); aura(S, a, c, 1.1, 2); await S.cutin(a, c[0], m.name()); S.closeup(a, OPENING[m.ev.move.length % OPENING.length]); S.fx.sigil(a.pos, c[0], 2.2, 1); S.fx.light(a.chest().add(v3(a.dir * .9, .3, 1.1)), c[0], 6, .5); gather(S, () => a.hand(), c, .4, 1.5); S.lines(a.chest(), .7); S.sfx("charge"); await S.wait(.42); return; }
   const { a } = m, signs = !a.monk && clip === "seal", angle = OPENING[[...m.ev.move].reduce((n, x) => n + x.charCodeAt(0), 0) % OPENING.length]; hands = hands && signs; if (signs) d = Math.max(d, .81); a.play(a.monk && clip === "seal" ? "m_raise" : clip, { loop: true, fade: .08 }); S.sfx("charge"); if (hands && !big) S.handshot(a); S.fx.sigil(a.pos, c[0], big ? 2.2 : 1.35, d + (big ? .9 : .5));
@@ -82,7 +83,7 @@ const glowMat = (c, i) => { const m = surfaceMaterial({ scale: 3 }); m.emissive.
 
 export { scaly, wetSkin, headOf, up, ground, mid, fly, gather, aura, cast, eyeShot, eyes, crackle, glowMat, gust, moonMap };
 export const MOVES = {
-  ...GREAT,
+  ...GREAT, ...LEGEND,
   /* ---------- steel ---------- */
   // Two hits with whatever the fighter carries, inside one flowing combination
   async strike(S, m) {
@@ -318,7 +319,7 @@ S.G.dimT = .55; for (let i = 0; i < (S.fx.low ? 4 : 8); i++) { const q0 = i / 8 
       const w = u / hitAt, h = w < 1 ? aim * (.60 * easeOut(w * .7) / easeOut(.7) + .40 * w * w) : aim + (u - hitAt) * 1.75, time = S.G.time;
       for (let i = 0; i <= N; i++) {
         const k = i / N, t = clamp(h - len * (1 - k), 0, 1); curve.getPointAt(t, P); curve.getTangentAt(t, T); X.copy(Z).addScaledVector(T, -T.z).normalize().multiplyScalar(dir); Y.crossVectors(T, X).multiplyScalar(dir > 0 ? -1 : 1); if (Y.x * -dir * T.y + Y.y * dir * T.x < 0) Y.negate();
-        const sway = Math.sqrt(1 - k) * .22; P.addScaledVector(X, Math.sin(k * 11 - time * 7) * sway).addScaledVector(Y, Math.cos(k * 8 - time * 6) * sway * .5); const r = (.015 + .40 * Math.pow(Math.sin(Math.PI * Math.min(1, k * .60 + .005)), .75)) * m.k * (1 - .12 * smooth(.86, 1, k));
+        const sway = Math.sqrt(1 - k) * .22; P.addScaledVector(X, Math.sin(k * 11 - time * 7) * sway).addScaledVector(Y, Math.cos(k * 8 - time * 6) * sway * .5); const r = (.015 + .40 * Math.pow(Math.sin(Math.PI * Math.min(1, k * .60 + .005)), .75)) * m.k * (1 - .12 * smooth((k - .86) / .14));
         hide.ring(i, P, X, Y, T, r, r * (.55 + .35 * Math.sin(Math.PI * k)) + .10);
       }
       hide.show(S.G.time);

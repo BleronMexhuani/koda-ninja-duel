@@ -28,6 +28,8 @@ type DuelEntry struct {
 	Look  Look
 	Moves []MoveSlot
 	Paths Paths
+	// Member shows the crest. Duels are the same for everybody.
+	Member bool
 }
 
 var (
@@ -61,7 +63,7 @@ func NewDuel(mode string, entries []DuelEntry, rng *rand.Rand) (*Duel, []Event, 
 		}
 		paths := e.Paths.ForDuel()
 		hp := toughen(DuelHP, paths)
-		f := &Fighter{Side: sides[i], Team: sides[i][:1], Kind: "player", Name: e.Name, Look: e.Look, MaxHP: hp, HP: hp, Energy: energy, Power: 1, Moves: e.Moves, Paths: paths, PetIn: PetEvery - 1}
+		f := &Fighter{Side: sides[i], Team: sides[i][:1], Kind: "player", Name: e.Name, Look: e.Look, MaxHP: hp, HP: hp, Energy: energy, Power: 1, Moves: e.Moves, Paths: paths, PetIn: PetEvery - 1, Member: e.Member}
 		f.ready()
 		d.Fighters = append(d.Fighters, f)
 	}

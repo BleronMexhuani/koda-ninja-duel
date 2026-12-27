@@ -24,6 +24,7 @@ var (
 	ErrUsernameTaken = errors.New("that username is taken")
 	ErrNoFunds       = errors.New("not enough ryo")
 	ErrNoTokens      = errors.New("not enough jade")
+	ErrNoGems        = errors.New("not enough gems")
 	ErrOwned         = errors.New("you already own that")
 	ErrMaxRank       = errors.New("that technique is already at max rank")
 )
@@ -117,6 +118,7 @@ type Player struct {
 	Username string `json:"username"`
 	Ryo      int    `json:"ryo"`
 	Tokens   int    `json:"tokens"`
+	Gems     int    `json:"gems"`
 	XP       int    `json:"xp"`
 	Wins     int    `json:"wins"`
 	Losses   int    `json:"losses"`
@@ -130,12 +132,16 @@ type Player struct {
 	DuelWins   int       `json:"duelWins"`
 	DuelLosses int       `json:"duelLosses"`
 	Guest      bool      `json:"guest,omitempty"` // no name or password yet
+
+	Member      bool       `json:"member,omitempty"`      // in the Storm Circle right now
+	MemberUntil *time.Time `json:"memberUntil,omitempty"` // until when, or until when it was
 	hash       string
 }
 
 func (p *Player) derive() {
 	p.Level, p.XPInto, p.XPNeed = game.LevelFromXP(p.XP)
 	p.MaxHP = game.MaxHPForLevel(p.Level)
+	p.Member = p.MemberUntil != nil && time.Now().Before(*p.MemberUntil)
 }
 
 // PasswordHash exposes the stored hash for login checks.
@@ -143,15 +149,21 @@ func (p *Player) PasswordHash() string { return p.hash }
 
 // NameGuest gives a guest a real name and password. Everything they earned stays.
 func (s *Store) NameGuest(ctx context.Context, playerID int64, username, hash string) (*Player, error) {
-	res, err := s.DB.ExecContext(ctx, `UPDATE players SET username = $2, password_hash = $3, guest = FALSE WHERE id = $1 AND guest`, playerID, username, hash)
-	if pqErr, ok := err.(*pq.Error); ok && pqErr.Code == "23505" {
-		return nil, ErrUsernameTaken
-	}
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE players SET username = $2, password_hash = $3, guest = FALSE WHERE id = $1 AND guest`, playerID, username, hash)
+		if pqErr, ok := err.(*pq.Error); ok && pqErr.Code == "23505" {
+			return ErrUsernameTaken
+		}
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		return earn(ctx, tx, playerID, game.Purse{Gems: game.WelcomeGems}, "gave a name", "")
+	})
 	if err != nil {
 		return nil, err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return nil, ErrNotFound
 	}
 	return s.PlayerByID(ctx, playerID)
 }
@@ -161,8 +173,8 @@ func (s *Store) NameGuest(ctx context.Context, playerID int64, username, hash st
 func (s *Store) CreatePlayer(ctx context.Context, username, hash string, guest bool) (*Player, error) {
 	var id int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, `INSERT INTO players (username, password_hash, ryo, guest) VALUES ($1, $2, $3, $4) RETURNING id`,
-			username, hash, game.StartingRyo, guest).Scan(&id)
+		err := tx.QueryRowContext(ctx, `INSERT INTO players (username, password_hash, ryo, gems, guest) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+			username, hash, game.StartingRyo, welcome(guest), guest).Scan(&id)
 		if pqErr, ok := err.(*pq.Error); ok && pqErr.Code == "23505" {
 			return ErrUsernameTaken
 		}
@@ -174,7 +186,7 @@ func (s *Store) CreatePlayer(ctx context.Context, username, hash string, guest b
 				return err
 			}
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO ledger (player_id, amount, reason) VALUES ($1, $2, 'starting purse')`, id, game.StartingRyo)
+		_, err = tx.ExecContext(ctx, `INSERT INTO ledger (player_id, amount, gems, reason) VALUES ($1, $2, $3, 'starting purse')`, id, game.StartingRyo, welcome(guest))
 		return err
 	})
 	if err != nil {
@@ -183,12 +195,20 @@ func (s *Store) CreatePlayer(ctx context.Context, username, hash string, guest b
 	return s.PlayerByID(ctx, id)
 }
 
-const playerCols = `players.id, username, password_hash, ryo, tokens, xp, wins, losses, look, rating, duel_wins, duel_losses, guest`
+// welcome is what a fighter with a name starts with. Guests get it when they choose one.
+func welcome(guest bool) int {
+	if guest {
+		return 0
+	}
+	return game.WelcomeGems
+}
+
+const playerCols = `players.id, username, password_hash, ryo, tokens, gems, xp, wins, losses, look, rating, duel_wins, duel_losses, guest, member_until`
 
 func scanPlayer(row interface{ Scan(...any) error }) (*Player, error) {
 	p := &Player{Look: game.DefaultLook}
 	var look []byte
-	if err := row.Scan(&p.ID, &p.Username, &p.hash, &p.Ryo, &p.Tokens, &p.XP, &p.Wins, &p.Losses, &look, &p.Rating, &p.DuelWins, &p.DuelLosses, &p.Guest); err != nil {
+	if err := row.Scan(&p.ID, &p.Username, &p.hash, &p.Ryo, &p.Tokens, &p.Gems, &p.XP, &p.Wins, &p.Losses, &look, &p.Rating, &p.DuelWins, &p.DuelLosses, &p.Guest, &p.MemberUntil); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -286,31 +306,49 @@ func (s *Store) Loadout(ctx context.Context, playerID int64) ([]game.MoveSlot, e
 	return out, rows.Err()
 }
 
-func spend(ctx context.Context, tx *sql.Tx, playerID int64, ryo, tokens int, reason, ref string) error {
-	res, err := tx.ExecContext(ctx, `UPDATE players SET ryo = ryo - $2, tokens = tokens - $3 WHERE id = $1 AND ryo >= $2 AND tokens >= $3`, playerID, ryo, tokens)
+// short is the error for a price a player can't pay.
+func short(cost game.Purse) error {
+	switch {
+	case cost.Gems > 0:
+		return ErrNoGems
+	case cost.Tokens > 0:
+		return ErrNoTokens
+	}
+	return ErrNoFunds
+}
+
+func spend(ctx context.Context, tx *sql.Tx, playerID int64, cost game.Purse, reason, ref string) error {
+	res, err := tx.ExecContext(ctx, `UPDATE players SET ryo = ryo - $2, tokens = tokens - $3, gems = gems - $4 WHERE id = $1 AND ryo >= $2 AND tokens >= $3 AND gems >= $4`,
+		playerID, cost.Ryo, cost.Tokens, cost.Gems)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		if tokens > 0 {
-			return ErrNoTokens
-		}
-		return ErrNoFunds
+		return short(cost)
 	}
-	return book(ctx, tx, playerID, -ryo, -tokens, reason, ref)
+	return book(ctx, tx, playerID, cost.Minus(), reason, ref)
 }
 
-// book writes a change of ryo or tokens to the ledger.
-func book(ctx context.Context, tx *sql.Tx, playerID int64, ryo, tokens int, reason, ref string) error {
-	if ryo == 0 && tokens == 0 {
+// earn adds to a player's purse and writes it down.
+func earn(ctx context.Context, tx *sql.Tx, playerID int64, got game.Purse, reason, ref string) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE players SET ryo = ryo + $2, tokens = tokens + $3, gems = gems + $4 WHERE id = $1`, playerID, got.Ryo, got.Tokens, got.Gems); err != nil {
+		return err
+	}
+	return book(ctx, tx, playerID, got, reason, ref)
+}
+
+// book writes a change to a purse to the ledger.
+func book(ctx context.Context, tx *sql.Tx, playerID int64, change game.Purse, reason, ref string) error {
+	if change == (game.Purse{}) {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO ledger (player_id, amount, tokens, reason, ref) VALUES ($1, $2, $3, $4, $5)`, playerID, ryo, tokens, reason, ref)
+	_, err := tx.ExecContext(ctx, `INSERT INTO ledger (player_id, amount, tokens, gems, reason, ref) VALUES ($1, $2, $3, $4, $5, $6)`,
+		playerID, change.Ryo, change.Tokens, change.Gems, reason, ref)
 	return err
 }
 
 // Buy purchases a technique and equips it in the first free slot, if any.
-func (s *Store) Buy(ctx context.Context, playerID int64, t game.Technique) error {
+func (s *Store) Buy(ctx context.Context, playerID int64, t game.Technique, cost game.Purse) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `SELECT id FROM players WHERE id = $1 FOR UPDATE`, playerID); err != nil {
 			return err
@@ -322,7 +360,7 @@ func (s *Store) Buy(ctx context.Context, playerID int64, t game.Technique) error
 		if exists {
 			return ErrOwned
 		}
-		if err := spend(ctx, tx, playerID, t.Price, t.Tokens, "buy technique", t.ID); err != nil {
+		if err := spend(ctx, tx, playerID, cost, "buy technique", t.ID); err != nil {
 			return err
 		}
 		var free sql.NullInt64
@@ -349,7 +387,7 @@ func (s *Store) Upgrade(ctx context.Context, playerID int64, t game.Technique) (
 		if rank >= game.MaxRank {
 			return ErrMaxRank
 		}
-		if err := spend(ctx, tx, playerID, game.UpgradeCost(t, rank), 0, "upgrade technique", t.ID); err != nil {
+		if err := spend(ctx, tx, playerID, game.Purse{Ryo: game.UpgradeCost(t, rank)}, "upgrade technique", t.ID); err != nil {
 			return err
 		}
 		rank++
@@ -536,7 +574,7 @@ func (s *Store) WithBattle(ctx context.Context, playerID int64, battleID string,
 			playerID, set.Ryo, set.XP, set.Tokens); err != nil {
 			return err
 		}
-		if err := book(ctx, tx, playerID, set.Ryo, set.Tokens, "mission reward", b.MissionID); err != nil {
+		if err := book(ctx, tx, playerID, game.Purse{Ryo: set.Ryo, Tokens: set.Tokens}, "mission reward", b.MissionID); err != nil {
 			return err
 		}
 		if set.Won && !strings.Contains(b.MissionID, ":") { // floors and hunts live in the record
@@ -560,11 +598,12 @@ type LeaderRow struct {
 	Rating   int    `json:"rating"`
 	Duels    int    `json:"duelWins"`
 	Floor    int    `json:"floor"`
+	Member   bool   `json:"member,omitempty"`
 }
 
 func (s *Store) Leaderboard(ctx context.Context, limit int) ([]LeaderRow, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT p.username, p.xp, p.wins, p.rating, p.duel_wins, COALESCE((p.progress->>'paid')::int, 0),
-			(SELECT count(*) FROM mission_progress mp WHERE mp.player_id = p.id AND mp.clears > 0)
+			(SELECT count(*) FROM mission_progress mp WHERE mp.player_id = p.id AND mp.clears > 0), COALESCE(p.member_until > now(), FALSE)
 		FROM players p WHERE NOT p.guest ORDER BY p.rating DESC, p.xp DESC, p.wins DESC, p.id LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
@@ -573,7 +612,7 @@ func (s *Store) Leaderboard(ctx context.Context, limit int) ([]LeaderRow, error)
 	var out []LeaderRow
 	for rows.Next() {
 		var r LeaderRow
-		if err := rows.Scan(&r.Username, &r.XP, &r.Wins, &r.Rating, &r.Duels, &r.Floor, &r.Clears); err != nil {
+		if err := rows.Scan(&r.Username, &r.XP, &r.Wins, &r.Rating, &r.Duels, &r.Floor, &r.Clears, &r.Member); err != nil {
 			return nil, err
 		}
 		r.Level, _, _ = game.LevelFromXP(r.XP)

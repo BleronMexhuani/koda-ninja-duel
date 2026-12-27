@@ -46,24 +46,21 @@ func (s *Store) Record(ctx context.Context, playerID int64) (*game.Progress, err
 }
 
 // Claim pays out a gift, a daily task or an achievement.
-func (s *Store) Claim(ctx context.Context, playerID int64, kind, id string) (ryo, tokens int, err error) {
+func (s *Store) Claim(ctx context.Context, playerID int64, kind, id string) (got game.Purse, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		p, err := lockRecord(ctx, tx, playerID)
 		if err != nil {
 			return err
 		}
-		if ryo, tokens, err = p.Claim(playerID, kind, id); err != nil {
+		if got, err = p.Claim(playerID, kind, id); err != nil {
 			return err
 		}
 		if err := saveRecord(ctx, tx, playerID, p); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE players SET ryo = ryo + $2, tokens = tokens + $3 WHERE id = $1`, playerID, ryo, tokens); err != nil {
-			return err
-		}
-		return book(ctx, tx, playerID, ryo, tokens, kind+" reward", id)
+		return earn(ctx, tx, playerID, got, kind+" reward", id)
 	})
-	return ryo, tokens, err
+	return got, err
 }
 
 // Train stores how a player splits their nature points.
@@ -108,7 +105,7 @@ func (s *Store) BuyItem(ctx context.Context, playerID int64, it game.Item) error
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrOwned
 		}
-		return spend(ctx, tx, playerID, it.Price, it.Tokens, "buy item", it.ID)
+		return spend(ctx, tx, playerID, game.Purse{Ryo: it.Price, Tokens: it.Tokens}, "buy item", it.ID)
 	})
 }
 

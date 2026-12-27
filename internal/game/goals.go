@@ -2,7 +2,6 @@ package game
 
 import (
 	"errors"
-	"fmt"
 	"hash/fnv"
 	"math/rand/v2"
 	"strconv"
@@ -73,6 +72,7 @@ type Goal struct {
 	Need   int    `json:"need"`
 	Ryo    int    `json:"ryo,omitempty"`
 	Tokens int    `json:"tokens,omitempty"`
+	Gems   int    `json:"gems,omitempty"`
 	Hard   bool   `json:"hard,omitempty"`
 }
 
@@ -80,26 +80,26 @@ type Goal struct {
 var Goals = []Goal{
 	{ID: "first", Name: "First blood", Text: "Win a fight", Stat: "win", Need: 1, Ryo: 100},
 	{ID: "road", Name: "On the road", Text: "Win 25 fights", Stat: "win", Need: 25, Ryo: 500, Tokens: 3},
-	{ID: "veteran", Name: "Veteran", Text: "Win 150 fights", Stat: "win", Need: 150, Ryo: 2000, Tokens: 12, Hard: true},
+	{ID: "veteran", Name: "Veteran", Text: "Win 150 fights", Stat: "win", Need: 150, Ryo: 2000, Tokens: 12, Gems: 40, Hard: true},
 	{ID: "duelist", Name: "Challenger", Text: "Win 5 duels against people", Stat: "win:duel", Need: 5, Ryo: 400, Tokens: 4},
-	{ID: "duelist50", Name: "Name on every tongue", Text: "Win 50 duels against people", Stat: "win:duel", Need: 50, Ryo: 3000, Tokens: 25, Hard: true},
+	{ID: "duelist50", Name: "Name on every tongue", Text: "Win 50 duels against people", Stat: "win:duel", Need: 50, Ryo: 3000, Tokens: 25, Gems: 60, Hard: true},
 	{ID: "partners", Name: "Back to back", Text: "Win 10 fights two against two", Stat: "win:2v2", Need: 10, Ryo: 600, Tokens: 5},
 	{ID: "combo", Name: "Chain of thought", Text: "Trigger 10 combos", Stat: "combo", Need: 10, Ryo: 400, Tokens: 3},
 	{ID: "shatter", Name: "Icebreaker", Text: "Shatter 15 frozen opponents", Stat: "combo:Shatter", Need: 15, Ryo: 800, Tokens: 6},
-	{ID: "conductor", Name: "Conductor", Text: "Send 12 storms through soaked opponents", Stat: "combo:Conduct", Need: 12, Ryo: 800, Tokens: 6, Hard: true},
+	{ID: "conductor", Name: "Conductor", Text: "Send 12 storms through soaked opponents", Stat: "combo:Conduct", Need: 12, Ryo: 800, Tokens: 6, Gems: 15, Hard: true},
 	{ID: "edge", Name: "Student of nature", Text: "Land 60 hits with the stronger nature", Stat: "edge", Need: 60, Ryo: 700, Tokens: 5},
-	{ID: "heavy", Name: "One was enough", Text: "Deal 90 damage with a single technique", Stat: "best:move", Need: 90, Ryo: 900, Tokens: 8, Hard: true},
-	{ID: "nightmare", Name: "Lord of nightmares", Text: "Use 100 illusions", Stat: "school:illusion", Need: 100, Ryo: 1200, Tokens: 8, Hard: true},
+	{ID: "heavy", Name: "One was enough", Text: "Deal 90 damage with a single technique", Stat: "best:move", Need: 90, Ryo: 900, Tokens: 8, Gems: 15, Hard: true},
+	{ID: "nightmare", Name: "Lord of nightmares", Text: "Use 100 illusions", Stat: "school:illusion", Need: 100, Ryo: 1200, Tokens: 8, Gems: 20, Hard: true},
 	{ID: "flawless", Name: "Untouched", Text: "Win 5 missions with 90% of your health left", Stat: "flawless", Need: 5, Ryo: 800, Tokens: 6},
 	{ID: "swift", Name: "Before the tea was cold", Text: "Win 10 fights in 6 turns or less", Stat: "swift", Need: 10, Ryo: 700, Tokens: 5},
-	{ID: "edgeoflife", Name: "Still standing", Text: "Win 3 fights with 10 health or less", Stat: "narrow", Need: 3, Ryo: 700, Tokens: 6, Hard: true},
+	{ID: "edgeoflife", Name: "Still standing", Text: "Win 3 fights with 10 health or less", Stat: "narrow", Need: 3, Ryo: 700, Tokens: 6, Gems: 15, Hard: true},
 	{ID: "tower5", Name: "First landing", Text: "Reach floor 5 of the tower", Stat: "best:tower", Need: 5, Ryo: 300, Tokens: 3},
-	{ID: "tower15", Name: "Above the clouds", Text: "Reach floor 15 of the tower", Stat: "best:tower", Need: 15, Ryo: 1200, Tokens: 10, Hard: true},
-	{ID: "tower25", Name: "Where the crows nest", Text: "Reach floor 25 of the tower", Stat: "best:tower", Need: 25, Ryo: 3000, Tokens: 30, Hard: true},
+	{ID: "tower15", Name: "Above the clouds", Text: "Reach floor 15 of the tower", Stat: "best:tower", Need: 15, Ryo: 1200, Tokens: 10, Gems: 25, Hard: true},
+	{ID: "tower25", Name: "Where the crows nest", Text: "Reach floor 25 of the tower", Stat: "best:tower", Need: 25, Ryo: 3000, Tokens: 30, Gems: 60, Hard: true},
 	{ID: "hunter", Name: "Hunter", Text: "Bring down 3 marks", Stat: "win:hunt", Need: 3, Ryo: 500, Tokens: 4},
-	{ID: "hunter10", Name: "Demon hunter", Text: "Bring down 10 marks", Stat: "win:hunt", Need: 10, Ryo: 1500, Tokens: 10, Hard: true},
-	{ID: "crowhunter", Name: "Crow hunter", Text: "Bring down Kuro on a hunt, 3 times", Stat: "hunt:kuro", Need: 3, Ryo: 2000, Tokens: 15, Hard: true},
-	{ID: "week", Name: "Discipline", Text: "Play 7 days in a row", Stat: "best:streak", Need: 7, Ryo: 700, Tokens: 7},
+	{ID: "hunter10", Name: "Demon hunter", Text: "Bring down 10 marks", Stat: "win:hunt", Need: 10, Ryo: 1500, Tokens: 10, Gems: 25, Hard: true},
+	{ID: "crowhunter", Name: "Crow hunter", Text: "Bring down Kuro on a hunt, 3 times", Stat: "hunt:kuro", Need: 3, Ryo: 2000, Tokens: 15, Gems: 30, Hard: true},
+	{ID: "week", Name: "Discipline", Text: "Play 7 days in a row", Stat: "best:streak", Need: 7, Ryo: 700, Tokens: 7, Gems: 20},
 }
 
 // dailyPool holds the tasks a day can pick from.
@@ -130,11 +130,13 @@ type Progress struct {
 	Done    map[string]bool `json:"done"` // daily tasks already paid
 	Hunts   int             `json:"hunts"`
 	Gift    bool            `json:"gift"` // today's login gift was taken
+	Paidout bool            `json:"stipend,omitempty"` // and the members' gift
 	Streak  int             `json:"streak"`
 	Floor   int             `json:"floor"` // tower floors cleared in this climb
 	TowerHP int             `json:"towerHp"`
 	Paid    int             `json:"paid"`            // highest floor that has paid its first-time reward
 	Paths   map[string]int  `json:"paths,omitempty"` // nature training
+	Sets    [][]string      `json:"sets,omitempty"`  // loadouts to switch between
 }
 
 // Today turns a time into the key a day is stored under.
@@ -158,7 +160,7 @@ func (p *Progress) Roll(now time.Time) {
 		} else {
 			p.Streak = 0
 		}
-		p.Day, p.Hunts, p.Gift = day, 0, false
+		p.Day, p.Hunts, p.Gift, p.Paidout = day, 0, false, false
 	}
 	p.Today, p.Done = Counters{}, map[string]bool{}
 }
@@ -167,18 +169,18 @@ func (p *Progress) Roll(now time.Time) {
 var (
 	ErrNothing = errors.New("there is nothing to collect there right now")
 	ErrFloor   = errors.New("climb the tower one floor at a time")
-	ErrHunts   = fmt.Errorf("you can hunt %d marks a day, come back tomorrow", HuntsPerDay)
+	ErrHunts   = errors.New("no hunts left today, come back tomorrow")
 )
 
 // Enter checks whether a fight may start, and counts it when it is limited.
-func (p *Progress) Enter(m Mission) error {
+func (p *Progress) Enter(m Mission, member bool) error {
 	switch m.Mode {
 	case "tower":
 		if m.ID != "tower:"+strconv.Itoa(p.Floor+1) {
 			return ErrFloor
 		}
 	case "hunt":
-		if p.Hunts >= HuntsPerDay {
+		if p.Hunts >= HuntLimit(member) {
 			return ErrHunts
 		}
 		p.Hunts++
@@ -344,6 +346,7 @@ type Reward struct {
 	Tokens     int      `json:"tokens,omitempty"`
 	FirstClear bool     `json:"firstClear"`
 	Bonus      int      `json:"bonus"`
+	Extra      int      `json:"extra,omitempty"` // ryo that membership added
 	LevelFrom  int      `json:"levelFrom"`
 	LevelTo    int      `json:"levelTo"`
 	Floor      int      `json:"floor,omitempty"`
@@ -472,31 +475,31 @@ func GoalByID(id string) (Goal, bool) {
 }
 
 // Claim pays out a gift, a daily task or an achievement, once.
-func (p *Progress) Claim(playerID int64, kind, id string) (ryo, tokens int, err error) {
+func (p *Progress) Claim(playerID int64, kind, id string) (Purse, error) {
 	switch kind {
 	case "gift":
 		if p.Gift {
-			return 0, 0, ErrNothing
+			return Purse{}, ErrNothing
 		}
 		p.Gift = true
 		p.Streak++
 		p.Stats.Add(Counters{"best:streak": p.Streak})
-		ryo, tokens = GiftFor(p.Streak)
-		return ryo, tokens, nil
+		ryo, tokens := GiftFor(p.Streak)
+		return Purse{Ryo: ryo, Tokens: tokens}, nil
 	case "daily":
 		for _, g := range DailyGoals(playerID, p.Day) {
 			if g.ID == id && !p.Done[id] && p.Today[g.Stat] >= g.Need {
 				p.Done[id] = true
-				return g.Ryo, g.Tokens, nil
+				return Purse{g.Ryo, g.Tokens, g.Gems}, nil
 			}
 		}
 	case "goal":
 		if g, ok := GoalByID(id); ok && !p.Claimed[id] && p.Reached(id) {
 			p.Claimed[id] = true
-			return g.Ryo, g.Tokens, nil
+			return Purse{g.Ryo, g.Tokens, g.Gems}, nil
 		}
 	}
-	return 0, 0, ErrNothing
+	return Purse{}, ErrNothing
 }
 
 func contains(list []string, s string) bool {

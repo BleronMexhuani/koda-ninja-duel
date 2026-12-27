@@ -50,7 +50,7 @@ func (s *Store) SettleDuel(ctx context.Context, mode, winner string, ranked bool
 				duel_wins = duel_wins + $5, duel_losses = duel_losses + $6, tokens = tokens + $7 WHERE id = $1`, p.PlayerID, p.Ryo, p.XP, p.Rating, won, lost, p.Tokens); err != nil {
 				return err
 			}
-			if err := book(ctx, tx, p.PlayerID, p.Ryo, p.Tokens, "duel reward", mode); err != nil {
+			if err := book(ctx, tx, p.PlayerID, game.Purse{Ryo: p.Ryo, Tokens: p.Tokens}, "duel reward", mode); err != nil {
 				return err
 			}
 		}

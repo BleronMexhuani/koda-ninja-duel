@@ -6,7 +6,7 @@ import "math"
 var worth = map[string]float64{
 	"burn": 6, "blackfire": 9.5, "poison": 5, "bleed": 4.5, "stun": 20, "freeze": 24, "sleep": 15, "fear": 6, "confuse": 7,
 	"blind": 7, "seal": 6, "chill": 4, "weak": 4.5, "expose": 4.5, "wet": 3,
-	"wound": 3, "wither": 7, "static": 5, "root": 6, "flow": 7, "keen": 4.5, "evasion": 9, "thorns": 6, "kindled": 6, "warlord": 14,
+	"wound": 3, "wither": 7, "static": 5, "root": 6, "tag": 6.5, "dream": 8.5, "flow": 7, "keen": 4.5, "evasion": 9, "thorns": 6, "kindled": 6, "warlord": 14,
 	"guard": 11, "smoke": 12, "veil": 10, "mirror": 15, "regen": 7, "haste": 5, "fury": 6, "steady": 3,
 }
 
@@ -186,6 +186,9 @@ func (c *core) hitWorth(a, d *Fighter, t Technique, rank int) float64 {
 	}
 	if t.Interrupt && d.Status["charging"] > 0 {
 		v += 35
+	}
+	if a.Status["dream"] > 0 && t.Hits > 0 { // better to wake up with something small
+		return -min(dreamHeal, dmg/2) - 2
 	}
 	switch {
 	case d.Status["mirror"] > 0:

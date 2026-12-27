@@ -302,7 +302,29 @@ STAFF_X = keys((0, MONK),
     (26, P(MONK, hip=(0, .18, -.24), hipr=(8, 10, 0), sp=(14, 20, 0), hd=(-14, -24, 0), W=1, sw=1, RH=(-.03, .62, -.08), LC=95, LF=(.13, .44, 0), RF=(-.16, -.26, .02), RFp=30, st=-358, stw=0, G=(1, -.32)), "snap"),
     (34, P(MONK, hip=(0, .18, -.23), hipr=(8, 10, 0), sp=(14, 20, 0), hd=(-14, -24, 0), W=1, sw=1, RH=(-.03, .61, -.08), LC=95, LF=(.13, .44, 0), RF=(-.16, -.26, .02), RFp=30, st=-358, stw=0, G=(1, -.32)), "l"), (46, P(MONK, st=62 - 360)))
 
+BOWMAN = P(FIGHT, hip=(0, .0, -.075), hipr=(0, -60, 0), sp=(-3, -14, 0), hd=(0, 68, 0), LH=(.62, .20, .07), LE=(.2, -.3, -1), LC=88, RH=(.30, .20, .05), RE=(-.9, -.2, .1), RC=70,
+           LF=(.10, .27, 0), RF=(-.13, -.25, 0), LFy=-14, RFy=-80, RK=(-.7, 1, 0))
+DRUMS = P(FIGHT, hip=(0, .0, -.13), hipr=(0, 0, 0), sp=(-6, 0, 0), hd=(-10, 0, 0), LF=(.20, .06, 0), RF=(-.20, .02, 0), LFy=18, RFy=-18, LK=(.4, 1, 0), RK=(-.4, 1, 0), LH=(.26, .10, .42), RH=(-.26, .10, .42), LE=(.9, .1, -.2), RE=(-.9, .1, -.2), LC=96, RC=96)
+PARASOL = P(FIGHT, hip=(0, .04, -.15), hipr=(4, -30, 0), sp=(8, 20, 0), hd=(-6, 12, 0), W=1, RH=(-.05, .52, -.02), RE=(-.8, -.2, -.6), RC=92, LH=(.10, .46, -.12), LE=(.8, -.2, -.6), LC=92, LF=(.10, .32, 0), RF=(-.16, -.26, .02), RFp=26)
+
+
+def drumming(fr):
+    """Two sticks, one after the other, and the whole body goes into each stroke."""
+    a = (fr / 26) % 1; p = dict(DRUMS)
+    def arm(t, s):  # up slowly, down like a whip
+        u = smooth(t / .62) if t < .62 else 1 - EASE["snap"]((t - .62) / .30) if t < .92 else 0.
+        return (s * lerp(.17, .28, u), lerp(.44, .02, u), lerp(-.20, .50, u)), u
+    p["RH"], r = arm(a, -1); p["LH"], l = arm((a + .5) % 1, 1); d = 1 - max(0, abs(r - l)); p["sp"] = (-8 + 16 * (1 - max(r, l)), 13 * (r - l), 0); p["hd"] = (-8 - 6 * max(r, l), -8 * (r - l), 0); p["hip"] = (.012 * (l - r), 0, -.13 - .035 * (1 - max(r, l)))
+    return p
+
+
 CLIPS = {
+    # nocks, draws to the cheek, holds while the light gathers, lets go
+    "draw": keys((0, FIGHT), (9, P(BOWMAN, sp=(4, -6, 0), LH=(.34, .30, -.10), RH=(.16, .30, -.10))), (15, BOWMAN), (30, P(BOWMAN, sp=(-6, -18, 0), LH=(.63, .20, .08), RH=(-.17, .10, .14), RE=(-1, -.1, .22), RC=88), "out"),
+                 (52, P(BOWMAN, sp=(-7, -19, 0), LH=(.635, .20, .085), RH=(-.185, .09, .15), RE=(-1, -.1, .25), RC=88), "l"),
+                 (55, P(BOWMAN, sp=(-5, -24, 0), LH=(.65, .20, .06), RH=(-.44, -.10, .16), RE=(-1, -.2, .2), RC=6), "snap"), (70, P(BOWMAN, sp=(-5, -23, 0), LH=(.64, .20, .05), RH=(-.45, -.10, .10), RE=(-1, -.2, .1), RC=10), "l"), (84, FIGHT)),
+    "beat": loop(26, drumming),
+    "brace": loop(60, lambda fr: add(PARASOL, hip=(0, .006 * math.sin(fr * math.tau / 60), -.006 * math.sin(fr * math.tau / 30)), RH=(.006 * math.sin(fr * math.tau / 10), 0, .006 * math.cos(fr * math.tau / 10)))),
     "idle": stance(FIGHT, 120, 1.35),
     "step": step(12, 1), "stepb": step(12, -1),
     "run": run(16),

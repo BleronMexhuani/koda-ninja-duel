@@ -66,6 +66,8 @@ var Conditions = map[string]Condition{
 	"wither":    {"Withered", false, "Techniques cost half as much energy again."},
 	"static":    {"Static", false, "Every attack it makes burns 10 of its energy and stings for 3."},
 	"root":      {"Rooted", false, "Can't dodge and can't run in: no melee techniques."},
+	"tag":       {"Paper Seal", false, "Explodes for 18 damage at the start of its second turn from now, unless something clears it first."},
+	"dream":     {"Butterfly Dream", false, "Its next attack turns into butterflies and heals the one it was meant for."},
 	"guard":     {"Guard", true, "Takes 70% less damage and shrugs off conditions until its next turn."},
 	"smoke":     {"Smoke", true, "70% chance that the next attack misses, unless it can't be dodged."},
 	"veil":      {"Crow Veil", true, "The next attack hits nothing but crows and blinds the attacker. Attacks that can't be dodged see through it."},

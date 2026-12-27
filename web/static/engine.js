@@ -18,6 +18,7 @@ import { Blend, MOVED } from "./blend.js";
 import { makeMirror } from "./mirror.js";
 import * as World from "./world.js";
 import { MOVES } from "./moves.js";
+import { sealed, dreaming, butterflies } from "./legends.js";
 import { sfx, isMuted, setMuted } from "./sfx.js";
 
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -63,10 +64,10 @@ function flash(c, a = .5) { a *= REDUCED ? .3 : .58; flashEl.style.transition = 
 /* ---------- fighters ---------- */
 const tmpC = new THREE.Color(), TAINT = [["poison", "#7f9c4a", .34], ["wound", "#a8242c", .36], ["bleed", "#98222a", .28], ["wither", "#75688c", .50], ["static", "#e8c86a", .24], ["weak", "#7a5c9c", .30], ["kindled", "#f08a3c", .26], ["keen", "#f2cf7c", .20], ["regen", "#7fd0a0", .20]];
 const TAILS = [["tailA", 5], ["tailB", 4]];
-const STAFF = { idle: "m_idle", run: "m_glide", seal: "m_raise", cast: "m_cast", summon: "m_raise", crush: "m_cast", throw: "m_cast", slash: "m_swing", slam: "m_swing", punch: "m_swing", guard: "m_guard", block: "m_guard", backflip: "m_glide", step: "m_glide", stepb: "m_glide" };
-const LOOPS = new Set(["seal", "m_raise", "m_cast", "m_glide", "run", "guard", "m_guard", "idle", "m_idle", "proud", "k_idle", "o_idle", "d_idle", "f_idle", "s_idle", "w_guard"]);
+const STAFF = { idle: "m_idle", run: "m_glide", seal: "m_raise", cast: "m_cast", summon: "m_raise", crush: "m_cast", throw: "m_cast", slash: "m_swing", slam: "m_swing", punch: "m_swing", guard: "m_guard", block: "m_guard", backflip: "m_glide", step: "m_glide", stepb: "m_glide", draw: "m_cast", beat: "m_raise", brace: "m_guard" };
+const LOOPS = new Set(["beat", "brace", "seal", "m_raise", "m_cast", "m_glide", "run", "guard", "m_guard", "idle", "m_idle", "proud", "k_idle", "o_idle", "d_idle", "f_idle", "s_idle", "w_guard"]);
 // In a fight the weapon stays in the hand, with a stance of its own; it is put away only while the hands are needed for something else
-const STANCE = { katana: "k_idle", odachi: "o_idle", daggers: "d_idle", fan: "f_idle", scythe: "s_idle" }, FREE = new Set(["seal", "cast", "throw", "punch", "uppercut", "summon", "crush", "leap", "dive", "meditate", "kick", "stun"]);
+const STANCE = { katana: "k_idle", odachi: "o_idle", daggers: "d_idle", fan: "f_idle", scythe: "s_idle" }, FREE = new Set(["draw", "beat", "brace", "seal", "cast", "throw", "punch", "uppercut", "summon", "crush", "leap", "dive", "meditate", "kick", "stun"]);
 const NATURE = { fire: "#ff7a2a", wind: "#9ff5e0", storm: "#8fb4ff", water: "#5cc8ff", earth: "#e0a860" };
 // Clips are stored at 30 poses a second; in between runs a curve instead of straight lines, so quick strokes stay round on fast screens
 function finer(t) {
@@ -245,7 +246,7 @@ class Fighter {
     if (S.evasion && on(17)) { const a = rnd(0, TAU), k = rnd(.45, .75); fx.emit({ kind: 3, x: this.pos.x + Math.cos(a) * k, y: rnd(.05, .5), z: this.pos.z + Math.sin(a) * k, vy: rnd(.5, 1.4), swirl: 4.5, cx: this.pos.x, cz: this.pos.z, life: rnd(.9, 1.4), size: rnd(.06, .11), size1: .06, spin: rnd(4, 9), gain: 1, c: pick(["#7fb04a", "#a8c95a", "#d9a441"]) }); }
     if (S.kindled && on(26)) { for (const n of ["handL", "handR"]) fx.fire(this.bone(n), 1, { r: .04, s: .24, up: 1.1, life: .34 }); }
     this.halo("root", S.root, () => this.brambles()); this.halo("flow", S.flow, () => this.stream()); this.halo("thorns", S.thorns, () => this.stones()); if (S.warlord && !this.giant && mode === "fight") this.summon("warlord").catch(() => {}); else if (this.giant && !S.warlord && !this.giant.held) { this.giant.leave(.8); this.giant = null; if (!G.active?.busy) wide(); }
-    this.halo("expose", S.expose, () => this.mark("#ff4a3a", 3)); this.halo("seal", S.seal, () => this.glyph()); this.halo("mirror", S.mirror, () => this.pane()); this.halo("veil", S.veil, () => this.circle());
+    this.halo("expose", S.expose, () => this.mark("#ff4a3a", 3)); this.halo("seal", S.seal, () => this.glyph()); this.halo("tag", S.tag && this.model, () => sealed(this, fx, G)); this.halo("dream", S.dream && mode === "fight", () => dreaming(this, ctx)); this.halo("mirror", S.mirror, () => this.pane()); this.halo("veil", S.veil, () => this.circle());
   }
   // The giant that stands around its owner for as long as the condition lasts
   async summon(kind, { scale = 3.7, rise = .9, held = false } = {}) {
@@ -417,6 +418,10 @@ function applyHit(m, h, opt = {}) {
     if (!m.missed) { m.missed = 1; floater(d, "Miss", "miss", h.miss === "blind" ? "Blind" : h.miss === "smoke" ? "Smoke" : h.miss === "dodge" ? "Dodged" : ""); if (h.miss === "dodge") { fx.puff(ground(d), 6, ["#c9c1b8"], .5); fx.spray(d.chest(), 16, { kind: 3, c: ["#7fb04a", "#a8c95a", "#d9a441"], s0: 1, s1: 4, size: .1, life: 1.1, grav: 1, spin: 8, gain: 1 }); } sfx("whoosh"); if (h.miss === "smoke") fx.puff(d.chest().setY(.5), 14); d.play("dodge", { fade: .04 }).then(over => over && d.idle()).catch(() => {}); }
     return h;
   }
+  if (h.moth) { // the blow turns into butterflies on its way
+    a.status.dream = 0; const c = d.chest(), from = a.chest(), n = fx.low ? 14 : 30, S = Array.from({ length: n }, () => [v3(rnd(-1, 1), rnd(-.2, 1), rnd(-1, 1)), rnd(1.4, 3.4), rnd(.09, .17)]); sfx("whoosh"); sfx("bell", .5); butterflies(ctx, n, 1.7, (i, t, p, v, dt) => { const [w, s, k] = S[i]; if (t <= dt) p.copy(from).lerp(c, rnd(.55, 1)).add(v3(rnd(-.3, .3), rnd(-.5, .5), rnd(-.2, .2))); v.copy(w).multiplyScalar(s * Math.exp(-t * 1.2)); v.y += .5 + Math.sin(t * 8 + i) * .5; p.addScaledVector(v, dt); return k * Math.min(1, t * 8) * clamp((1.7 - t) * 2, 0, 1); });
+    fx.spray(c, 20, { c: ["#6fd8ff", "#b07aff", "#dffcff"], s0: .5, s1: 3, size: .08, life: 1, grav: -.4, gain: 2 }); floater(d, "Only a dream", "note good"); if (h.dream) { d.hp = Math.min(d.maxHp, d.hp + h.dream); floater(d, "+" + h.dream, "heal"); sfx("heal"); } hooks.log(`${a.name}'s blow turns into butterflies${h.dream ? ` and heals ${d.name} for ${h.dream}` : ""}.`, "w"); hooks.hud(); return h;
+  }
   if (d.giant && h.amount > 0) { d.giant.heat = 1.3; fx.ring(d.chest(), "#b06bff", 2.2, .35, { w: .1 }); }
   if (h.flow) { d.energy = Math.max(0, d.energy - h.flow); floater(d, `−${h.flow} energy`, "note blue", "Flow"); fx.ring(d.chest(), "#8fe0ff", 1.9, .5, { w: .22 }); fx.spray(d.chest(), 22, { kind: 0, c: ["#5cc3ee", "#e9fbff"], s0: 1, s1: 4, size: .11, life: .7, grav: 8, floor: true, gain: 1.4 }); sfx("water", .5); }
   if (h.stripped) for (const id of h.stripped) { d.status[id] = 0; floater(d, `${label(id).name} torn away`, "note bad"); fx.ring(d.chest(), "#ffffff", 2.1, .4, { w: .06 }); }
@@ -467,7 +472,7 @@ const propMat = surfaceMaterial({ scale: 3 }), iceMat = surfaceMaterial({ scale:
 Object.assign(iceMat, { transparent: true, opacity: .86, emissiveIntensity: .5 }); iceMat.opacity = .74; iceMat.emissive.set("#1c6ea8"); iceMat.userData.u.uFrost.value = .45;
 propMat.userData.shared = iceMat.userData.shared = true; ctx.propMat = propMat; ctx.iceMat = iceMat;
 const LOST = { stun: "is stunned", freeze: "is frozen solid", sleep: "is asleep", fear: "is too afraid to act" };
-const TICK = { burn: ["#ff9a4a", "fire", "Burn"], blackfire: ["#7a1020", "dark", "Black Flame"], poison: ["#9ad84a", "poison", "Poison"], dusk: ["#a08ab8", "", "Dusk"] };
+const TICK = { tag: ["#ff8a3c", "fire", "Paper Seal"],  burn: ["#ff9a4a", "fire", "Burn"], blackfire: ["#7a1020", "dark", "Black Flame"], poison: ["#9ad84a", "poison", "Poison"], dusk: ["#a08ab8", "", "Dusk"] };
 const list = a => a.map(f => f.name).join(" and ");
 
 async function playEvent(ev) {
@@ -476,7 +481,7 @@ async function playEvent(ev) {
     for (const t of ev.ticks || []) {
       on(f, { k: 4 }); const side = f.team === myTeam ? "p" : "e";
       if (t.amount < 0) { f.hp = Math.min(f.maxHp, f.hp - t.amount); floater(f, "+" + -t.amount, "heal"); fx.burst(f.chest(), "spirit", .5); sfx("heal"); hooks.log(`${f.name} heals ${-t.amount}.`, side); }
-      else { const [c, cls, name] = TICK[t.id] || TICK.dusk; f.hp = Math.max(0, f.hp - t.amount); floater(f, t.amount, cls, name); f.hit("hurt", c); sfx(t.id === "poison" ? "water" : "fire"); if (t.id === "burn") fx.burst(f.chest(), "fire", .6); else if (t.id === "blackfire") { for (let i = 0; i < 5; i++) fx.blackfire(f.chest(), 5, .35, 1.3); } else if (t.id === "poison") fx.spray(f.chest(), 16, { kind: 0, c: ["#8fe03a", "#5a9a1f"], s0: .5, s1: 2, size: .2, life: .7, grav: -1 }); hooks.log(`${f.name} takes ${t.amount} from ${name}.`, side); }
+      else { const [c, cls, name] = TICK[t.id] || TICK.dusk; f.hp = Math.max(0, f.hp - t.amount); floater(f, t.amount, cls, name); f.hit("hurt", c); sfx(t.id === "poison" ? "water" : "fire"); if (t.id === "burn") fx.burst(f.chest(), "fire", .6); else if (t.id === "tag") { for (const b of ["chest", "armL", "thighR"]) fx.burst(f.bone(b), "fire", .8); fx.shock(ground(f), "#ff8a3c", 2.6); fx.puff(f.chest(), 12, ["#3a302c", "#51433c"], .9); fx.spray(f.chest(), 24, { kind: 3, c: ["#f3ead6", "#5a4630", "#ff9a4a"], s0: 2, s1: 6, size: .07, life: 1, grav: 2, spin: 9, gain: 1 }); f.status.tag = 0; flash("#ffb060", .3); shake(.2); sfx("boom", .9); f.hit("stagger", c); } else if (t.id === "blackfire") { for (let i = 0; i < 5; i++) fx.blackfire(f.chest(), 5, .35, 1.3); } else if (t.id === "poison") fx.spray(f.chest(), 16, { kind: 0, c: ["#8fe03a", "#5a9a1f"], s0: .5, s1: 2, size: .2, life: .7, grav: -1 }); hooks.log(`${f.name} takes ${t.amount} from ${name}.`, side); }
       hooks.hud(); await wait(.62);
     }
     if (ev.washed) { f.status[ev.washed] = 0; floater(f, `${label(ev.washed).name} washed off`, "note good"); fx.burst(f.chest(), "water", .6); sfx("water", .5); hooks.hud(); await wait(.35); }
@@ -744,7 +749,7 @@ window.KodaEngine = {
   setTarget(s) { target = s; },
   setInset(i) { Object.assign(inset, { top: 0, bottom: 0, left: 0, right: 0, firm: false }, i); if (mode !== "none" && !G.active?.busy) wide(); },
   get quality() { return quality; }, setQuality(q) { quality = clamp(q, 0, 4); sharp = clock.roof = 1; clock.wait = 40; applyQuality(); },
-  banner, preload: (ids = []) => Promise.all([World.skyOf("crimson"), ...[["warlord", "warlord"], ["ashcolossus", "colossus"], ["dawnguardian", "dawn"], ["golem", "golem"]].filter(([id]) => ids.includes(id)).map(([, k]) => loadLook(SPIRITS[k].look)), ...(ids.includes("hourglass") || ids.includes("mirroreye") ? [part("relics")] : []), ...[["tidewyrm", "wyrm"], ["thunderhawk", "hawk"], ["viperkiss", "viper"]].filter(([id]) => ids.includes(id)).map(([, f]) => part(f))]).catch(() => {}),
+  banner, preload: (ids = []) => Promise.all([World.skyOf("crimson"), ...[["warlord", "warlord"], ["ashcolossus", "colossus"], ["dawnguardian", "dawn"], ["golem", "golem"]].filter(([id]) => ids.includes(id)).map(([, k]) => loadLook(SPIRITS[k].look)), ...(ids.includes("hourglass") || ids.includes("mirroreye") ? [part("relics")] : []), ...[["tidewyrm", "wyrm"], ["thunderhawk", "hawk"], ["viperkiss", "viper"], ["umbrella", "paper"], ["skydrums", "sky"], ["lastbell", "temple"], ["dawnbow", "dawnbow"], ["koiascent", "carp"], ["bamboosea", "grove"], ["magmajaws", "maw"]].filter(([id]) => ids.includes(id)).map(([, f]) => part(f))]).catch(() => {}),
   flushed: () => chain,
   start() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } resize(); },
   stop() { running = false; },

@@ -19,6 +19,7 @@ type Config struct {
 	SecureCookies bool // set the Secure flag on cookies (use behind HTTPS)
 	TrustProxy    bool // read client IPs from X-Forwarded-For
 	Solo          bool // one player on their own computer: no passwords, no waiting for other people
+	Payments      string // who takes real money: "" for nobody yet, "test" to hand gems out without paying
 }
 
 // Server holds dependencies for the handlers.
@@ -61,6 +62,12 @@ func New(st Data, cfg Config, static fs.FS, log *slog.Logger) *Server {
 
 	m.HandleFunc("GET /api/me", s.auth(s.me))
 	m.HandleFunc("POST /api/shop/buy", s.auth(s.buy))
+	m.HandleFunc("POST /api/orders", s.auth(s.order))
+	m.HandleFunc("POST /api/orders/{id}/pay", s.auth(s.payTest))
+	m.HandleFunc("POST /api/swap", s.auth(s.swap))
+	m.HandleFunc("POST /api/member", s.auth(s.join))
+	m.HandleFunc("POST /api/member/gift", s.auth(s.stipend))
+	m.HandleFunc("PUT /api/sets/{n}", s.auth(s.keepSet))
 	m.HandleFunc("POST /api/techniques/{id}/upgrade", s.auth(s.upgrade))
 	m.HandleFunc("PUT /api/loadout", s.auth(s.setLoadout))
 	m.HandleFunc("POST /api/battles", s.auth(s.startBattle))

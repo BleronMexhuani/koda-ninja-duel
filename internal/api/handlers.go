@@ -188,12 +188,13 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 
 type techniqueView struct {
 	game.Technique
-	Owned       bool   `json:"owned"`
-	Rank        int    `json:"rank"`
-	Slot        *int   `json:"slot"`
-	UpgradeCost int    `json:"upgradeCost"`
-	Locked      bool   `json:"locked"`
-	LockReason  string `json:"lockReason,omitempty"`
+	Owned       bool       `json:"owned"`
+	Rank        int        `json:"rank"`
+	Slot        *int       `json:"slot"`
+	UpgradeCost int        `json:"upgradeCost"`
+	Ask         game.Purse `json:"ask"` // what it costs this player
+	Locked      bool       `json:"locked"`
+	LockReason  string     `json:"lockReason,omitempty"`
 }
 
 type missionView struct {
@@ -281,7 +282,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 	}
 	techs := []techniqueView{}
 	for _, t := range game.ShopTechniques() {
-		v := techniqueView{Technique: t}
+		v := techniqueView{Technique: t, Ask: t.Ask(p.Member)}
 		if o, ok := owned[t.ID]; ok {
 			v.Owned, v.Rank, v.Slot = true, o.Rank, o.Slot
 			if o.Rank < game.MaxRank {
@@ -340,9 +341,9 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		"wardrobe": wardrobe, "legends": game.Legends, "goals": goals, "daily": daily,
 		"gift":  map[string]any{"taken": rec.Gift, "day": day, "ryo": giftRyo, "tokens": giftTokens},
 		"tower": map[string]any{"next": at.mission(game.TowerFloor(rec.Floor + 1)), "hp": rec.TowerHP, "best": rec.Paid},
-		"hunts": map[string]any{"list": hunts, "left": game.HuntsPerDay - rec.Hunts},
+		"hunts": map[string]any{"list": hunts, "left": max(0, game.HuntLimit(p.Member)-rec.Hunts)},
 		"paths": map[string]any{"points": game.PointsFor(p.Level), "split": rec.Paths, "list": game.PathList, "mastery": game.Mastery, "duel": game.DuelPoints},
-		"pets":  game.Pets,
+		"pets":  game.Pets, "treasury": s.treasury(p, rec),
 		"stats": rec.Stats, "conditions": game.Conditions, "allTechniques": game.Techniques,
 		"maxSlots": game.MaxSlots, "maxRank": game.MaxRank,
 	})
@@ -359,14 +360,14 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request, p *store.Player) 
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	ryo, tokens, err := s.st.Claim(r.Context(), p.ID, body.Kind, body.ID)
+	got, err := s.st.Claim(r.Context(), p.ID, body.Kind, body.ID)
 	switch {
 	case errors.Is(err, game.ErrNothing):
 		writeErr(w, http.StatusConflict, err.Error())
 	case err != nil:
 		s.internal(w, err)
 	default:
-		writeJSON(w, http.StatusOK, map[string]int{"ryo": ryo, "tokens": tokens})
+		writeJSON(w, http.StatusOK, got)
 	}
 }
 
@@ -413,7 +414,7 @@ func (s *Server) setLook(w http.ResponseWriter, r *http.Request, p *store.Player
 // bought answers a purchase.
 func (s *Server) bought(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, store.ErrNoFunds), errors.Is(err, store.ErrNoTokens), errors.Is(err, store.ErrOwned):
+	case errors.Is(err, store.ErrNoFunds), errors.Is(err, store.ErrNoTokens), errors.Is(err, store.ErrNoGems), errors.Is(err, store.ErrOwned):
 		writeErr(w, http.StatusConflict, err.Error())
 	case err != nil:
 		s.internal(w, err)
@@ -446,7 +447,7 @@ func (s *Server) buy(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		writeErr(w, http.StatusForbidden, "locked: "+reason)
 		return
 	}
-	s.bought(w, s.st.Buy(r.Context(), p.ID, t))
+	s.bought(w, s.st.Buy(r.Context(), p.ID, t, t.Ask(p.Member)))
 }
 
 func (s *Server) upgrade(w http.ResponseWriter, r *http.Request, p *store.Player) {
@@ -542,8 +543,8 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 	var b *game.Battle
 	var refused error
 	id, err := s.st.StartBattle(ctx, p.ID, func(rec *game.Progress) (*game.State, error) {
-		hero := game.Hero{Name: p.Username, Level: p.Level, Look: p.Look, Moves: loadout, Paths: rec.Training()}
-		if refused = rec.Enter(m); refused == nil {
+		hero := game.Hero{Name: p.Username, Level: p.Level, Look: p.Look, Moves: loadout, Paths: rec.Training(), Member: p.Member}
+		if refused = rec.Enter(m, p.Member); refused == nil {
 			if m.Mode == "tower" {
 				hero.HP = rec.TowerHP
 			}
@@ -621,6 +622,9 @@ func (s *Server) advance(w http.ResponseWriter, r *http.Request, p *store.Player
 		}
 		m, _ := game.MissionByID(row.MissionID)
 		rw := rec.Settle(m, b.S, firstClear, xpBefore)
+		if p.Member {
+			rw.Boost(xpBefore)
+		}
 		reward = &rw
 		return &store.Settlement{Won: rw.Won, Ryo: rw.Ryo, Tokens: rw.Tokens, XP: rw.XP, Turns: b.S.Turn}, nil
 	})

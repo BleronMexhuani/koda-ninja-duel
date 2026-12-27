@@ -33,6 +33,7 @@ type Technique struct {
 	Blood     int      `json:"blood,omitempty"`    // health it costs the caster
 	Disperse  bool     `json:"disperse,omitempty"` // tears off every good condition first
 	Rewind    int      `json:"rewind,omitempty"`   // turns taken off the caster's other cooldowns
+	Finish    float64  `json:"finish,omitempty"`   // how much harder it hits the less health the target has left
 	Effects   []Effect `json:"effects,omitempty"`
 
 	// Shop data. Only techniques with Shop=true can be owned by players.
@@ -40,6 +41,7 @@ type Technique struct {
 	Starter    bool   `json:"starter"`
 	Price      int    `json:"price"`
 	Tokens     int    `json:"tokens,omitempty"`
+	Gems       int    `json:"gems,omitempty"` // a Circle technique: gems for everybody, Price for members
 	ReqLevel   int    `json:"reqLevel"`
 	ReqMission string `json:"reqMission,omitempty"`
 	ReqGoal    string `json:"reqGoal,omitempty"` // an achievement
@@ -93,6 +95,11 @@ func init() {
 		{ID: "moonslash", Name: "Moonlit Cut", School: "body", Element: "spirit", Cost: 85, Cooldown: 3, Attack: true, Lo: 44, Hi: 50, Hits: 1, Pierce: "full", Leech: .25, Effects: []Effect{fx("expose", 2)}, Shop: true, Price: 3400, ReqLevel: 7,
 			Desc: "One step, one cut, under a full moon. The opening it leaves is as dangerous as the wound."},
 
+		{ID: "umbrella", Name: "Needle Umbrella", School: "body", Element: "steel", Cost: 45, Cooldown: 2, Attack: true, Lo: 4, Hi: 5, Hits: 4, Pierce: "half", Effects: []Effect{own("guard", 1)}, Shop: true, Price: 1250, ReqLevel: 3,
+			Desc: "An oil-paper umbrella, a quick turn of the wrist, and a rain that falls sideways. Afterwards you are standing behind it."},
+		{ID: "swallowcut", Name: "Returning Swallow", School: "body", Element: "wind", Cost: 40, Cooldown: 1, Attack: true, Melee: true, Lo: 9, Hi: 12, Hits: 2, Sure: true, Effects: []Effect{own("keen", 2)}, Shop: true, Price: 1550, ReqLevel: 4,
+			Desc: "The first cut comes down. They step out of its way, and that is where the second one is already going."},
+
 		// ---- wind ----
 		{ID: "windblade", Name: "Wind Blade", School: "nature", Element: "wind", Cost: 25, Attack: true, Lo: 15, Hi: 19, Hits: 1, Shatter: true, Effects: []Effect{fx("bleed", 2)}, Shop: true, Price: 450, ReqLevel: 2,
 			Desc: "A crescent of cutting air. It breaks a guard and hits at full strength."},
@@ -105,6 +112,9 @@ func init() {
 			Desc: "Let go of your weight and move like something that has already fallen. For three turns you slip past a third of everything."},
 		{ID: "fallingleaf", Name: "Falling Leaf", School: "nature", Element: "wind", Cost: 40, Cooldown: 1, Attack: true, Melee: true, Lo: 20, Hi: 24, Hits: 1, Disperse: true, Sure: true, Effects: []Effect{fx("weak", 1)}, Shop: true, Price: 1600, ReqLevel: 5,
 			Desc: "One palm, no sound. Whatever was helping them is blown away before the blow lands."},
+
+		{ID: "papercranes", Name: "Paper Cranes", School: "nature", Element: "wind", Cost: 35, Cooldown: 3, Attack: true, Lo: 3, Hi: 4, Hits: 4, Effects: []Effect{fx("tag", 2)}, Shop: true, Price: 1150, ReqLevel: 3,
+			Desc: "They fold themselves out of a scroll and land all over the target. Every one of them carries a message, and it is always the same one."},
 
 		// ---- fire ----
 		{ID: "fireball", Name: "Fireball", School: "nature", Element: "fire", Cost: 35, Attack: true, Lo: 21, Hi: 26, Hits: 1, Effects: []Effect{fx("burn", 2)}, Shop: true, Price: 250, ReqLevel: 1,
@@ -121,6 +131,9 @@ func init() {
 		{ID: "ashcolossus", Name: "Ash Colossus", School: "nature", Element: "fire", Cost: 95, Cooldown: 4, Attack: true, Area: "enemies", Lo: 40, Hi: 46, Hits: 1, Shatter: true, Effects: []Effect{fx("burn", 3), fx("wound", 2)}, Shop: true, Price: 4200, ReqLevel: 8,
 			Desc: "A giant of ash and embers stands up behind you and brings its sword down. Nothing it touches heals."},
 
+		{ID: "magmajaws", Name: "Magma Jaws", School: "nature", Element: "fire", Cost: 65, Cooldown: 2, Attack: true, Lo: 28, Hi: 34, Hits: 1, Shatter: true, Interrupt: true, Effects: []Effect{fx("burn", 2), fx("expose", 2)}, Shop: true, Price: 2100, ReqLevel: 5,
+			Desc: "Something very old lives under the arena. It has been hungry for a long time, and you are standing next to its dinner."},
+
 		// ---- storm ----
 		{ID: "thunderstep", Name: "Thunder Step", School: "nature", Element: "storm", Cost: 30, Attack: true, Melee: true, Lo: 15, Hi: 19, Hits: 1, Interrupt: true, Sure: true, Effects: []Effect{own("haste", 2)}, Shop: true, Price: 750, ReqLevel: 3,
 			Desc: "Be on the other side of the arena before the sound arrives. Leaves lightning in your legs."},
@@ -136,6 +149,9 @@ func init() {
 		{ID: "staticfield", Name: "Static Field", School: "nature", Element: "storm", Cost: 40, Cooldown: 2, Attack: true, Area: "enemies", Lo: 14, Hi: 18, Hits: 1, Sure: true, Effects: []Effect{fx("static", 3)}, Shop: true, Price: 1300, ReqLevel: 4,
 			Desc: "The air itself turns against them. Every blow they strike costs them energy and stings."},
 
+		{ID: "skydrums", Name: "Drums of Heaven", School: "nature", Element: "storm", Cost: 60, Cooldown: 3, Attack: true, Area: "enemies", Lo: 6, Hi: 7, Hits: 4, Drain: 10, Effects: []Effect{fx("static", 2)}, Shop: true, Price: 1900, ReqLevel: 5,
+			Desc: "Eight drums hang in the sky behind you. Each beat is answered from above."},
+
 		// ---- water and ice ----
 		{ID: "frostlance", Name: "Frost Lance", School: "nature", Element: "water", Cost: 33, Attack: true, Lo: 7, Hi: 8, Hits: 3, Pierce: "half", Effects: []Effect{fx("chill", 2), fx("freeze", 1, .2)}, Shop: true, Price: 700, ReqLevel: 2,
 			Desc: "Three spears of ice. The cold stays, and sometimes it wins."},
@@ -146,6 +162,9 @@ func init() {
 
 		{ID: "stillwater", Name: "Still Water", School: "support", Element: "water", Cost: 25, Cooldown: 4, Heal: 8, Cleanse: true, Effects: []Effect{own("flow", 3)}, Shop: true, Price: 1200, ReqLevel: 4,
 			Desc: "A pane of water stands up in front of you. For three turns half of every blow is paid with energy instead of health."},
+
+		{ID: "koiascent", Name: "Koi Ascent", School: "support", Element: "water", Cost: 45, Cooldown: 4, Area: "team", Heal: 14, Effects: []Effect{own("haste", 3), own("keen", 2)}, Shop: true, Price: 1750, ReqLevel: 5,
+			Desc: "Two carp climb a waterfall that isn't there. They say the one that reaches the top becomes a dragon."},
 
 		// ---- earth ----
 		{ID: "quagmire", Name: "Quagmire", School: "nature", Element: "earth", Cost: 35, Cooldown: 2, Attack: true, Area: "enemies", Lo: 9, Hi: 12, Hits: 1, Sure: true, Effects: []Effect{fx("chill", 3), fx("expose", 2)}, Shop: true, Price: 850, ReqLevel: 3,
@@ -162,6 +181,9 @@ func init() {
 		{ID: "golem", Name: "Golem's Embrace", School: "support", Element: "earth", Cost: 45, Cooldown: 4, Heal: 18, Cleanse: true, Effects: []Effect{own("thorns", 3)}, Shop: true, Price: 1900, ReqLevel: 5,
 			Desc: "A golem of river stone folds its arms around you. It mends you, cleans your wounds, and whoever strikes you strikes rock."},
 
+		{ID: "bamboosea", Name: "Bamboo Sea", School: "nature", Element: "earth", Cost: 45, Cooldown: 3, Attack: true, Area: "enemies", Lo: 5, Hi: 6, Hits: 3, Effects: []Effect{own("evasion", 2)}, Shop: true, Price: 1650, ReqLevel: 4,
+			Desc: "A whole grove in one breath. The spears go through them, and you go somewhere between the stems."},
+
 		// ---- spirit ----
 		{ID: "meditate", Name: "Meditate", School: "support", Element: "spirit", Gain: 14, Cooldown: 3, Heal: 14, Cleanse: true, Shop: true, Starter: true,
 			Desc: "Sit and breathe. Clears conditions, though not the black flame."},
@@ -177,6 +199,11 @@ func init() {
 
 		{ID: "warlord", Name: "Violet Warlord", School: "support", Element: "spirit", Cost: 85, Cooldown: 6, Heal: 8, Effects: []Effect{own("warlord", 3)}, Shop: true, Tokens: 75, ReqLevel: 8, ReqGoal: "tower15",
 			Desc: "Bones of light, then muscle, then armour. A giant closes around you: it takes the blows, and whatever you strike, it strikes too."},
+
+		{ID: "lastbell", Name: "Last Bell", School: "nature", Element: "spirit", Cost: 70, Cooldown: 3, Attack: true, Lo: 24, Hi: 29, Hits: 1, Pierce: "half", Interrupt: true, Finish: .9, Effects: []Effect{fx("seal", 1)}, Shop: true, Price: 3600, Gems: 180, ReqLevel: 7,
+			Desc: "A temple bell comes down over the target, and you ring it. The less health they have left, the longer they hear it."},
+		{ID: "dawnbow", Name: "Dawn Bow", School: "nature", Element: "spirit", Cost: 90, Cooldown: 4, Attack: true, Lo: 44, Hi: 50, Hits: 1, Pierce: "full", Disperse: true, Effects: []Effect{fx("blind", 1)}, Shop: true, Price: 4000, Gems: 220, ReqLevel: 8,
+			Desc: "A bow as tall as the gate, strung with first light. Whatever protected them is gone before the arrow is."},
 
 		// ---- void ----
 		{ID: "orbs", Name: "Void Orbs", School: "nature", Element: "void", Cost: 25, Attack: true, Lo: 5, Hi: 7, Hits: 3, Leech: .5, Effects: []Effect{fx("weak", 1, .4)}, Shop: true, Price: 650, ReqLevel: 2,
@@ -206,6 +233,8 @@ func init() {
 			Desc: "Threads from your fingers to their wrists. Now they fight for you, now and then."},
 		{ID: "crowstorm", Name: "Crow Storm", School: "illusion", Element: "illusion", Cost: 50, Cooldown: 2, Attack: true, Lo: 6, Hi: 7, Hits: 5, Effects: []Effect{fx("blind", 2)}, Shop: true, Price: 2100, ReqLevel: 5, ReqMission: "kuro",
 			Desc: "The sky goes dark with wings."},
+		{ID: "butterflydream", Name: "Butterfly Dream", School: "illusion", Element: "illusion", Cost: 35, Cooldown: 4, Attack: true, Sure: true, Effects: []Effect{fx("dream", 2)}, Shop: true, Price: 1850, ReqLevel: 5,
+			Desc: "Did they dream of the butterfly, or does the butterfly dream of them? Their next blow won't know either."},
 		{ID: "mirroreye", Name: "Mirror Eye", School: "illusion", Element: "illusion", Cost: 35, Cooldown: 3, Effects: []Effect{own("mirror", 1)}, Shop: true, Price: 2500, ReqLevel: 6,
 			Desc: "Look at them the way they look at you. The next attack goes back where it came from."},
 		{ID: "nightmaregate", Name: "Nightmare Gate", School: "illusion", Element: "illusion", Cost: 60, Cooldown: 3, Attack: true, Area: "enemies", Lo: 18, Hi: 22, Hits: 1, Effects: []Effect{fx("fear", 3)}, Shop: true, Price: 2800, ReqLevel: 7,

@@ -23,7 +23,7 @@ type Data interface {
 
 	Techniques(ctx context.Context, playerID int64) (map[string]store.Owned, error)
 	Loadout(ctx context.Context, playerID int64) ([]game.MoveSlot, error)
-	Buy(ctx context.Context, playerID int64, t game.Technique) error
+	Buy(ctx context.Context, playerID int64, t game.Technique, cost game.Purse) error
 	Upgrade(ctx context.Context, playerID int64, t game.Technique) (int, error)
 	SetLoadout(ctx context.Context, playerID int64, ids []string) error
 	Items(ctx context.Context, playerID int64) (map[string]bool, error)
@@ -32,8 +32,13 @@ type Data interface {
 
 	Clears(ctx context.Context, playerID int64) (map[string]store.Clears, error)
 	Record(ctx context.Context, playerID int64) (*game.Progress, error)
-	Claim(ctx context.Context, playerID int64, kind, id string) (ryo, tokens int, err error)
+	Claim(ctx context.Context, playerID int64, kind, id string) (game.Purse, error)
 	Train(ctx context.Context, p *store.Player, split map[string]int) error
+
+	Swap(ctx context.Context, playerID int64, x game.Swap) error
+	Join(ctx context.Context, playerID int64, p game.Plan) (time.Time, error)
+	Stipend(ctx context.Context, playerID int64) (game.Purse, error)
+	Keep(ctx context.Context, p *store.Player, n int, ids []string) error
 
 	StartBattle(ctx context.Context, playerID int64, build func(p *game.Progress) (*game.State, error)) (string, error)
 	ActiveBattle(ctx context.Context, playerID int64) (*store.BattleRow, error)
@@ -43,7 +48,16 @@ type Data interface {
 	Leaderboard(ctx context.Context, limit int) ([]store.LeaderRow, error)
 }
 
+// Orders is where orders for real money are kept. Only a server with accounts
+// has them; the game on one computer sells nothing.
+type Orders interface {
+	NewOrder(ctx context.Context, playerID int64, p game.Pack, provider string) (*store.Order, error)
+	PayOrder(ctx context.Context, id, provider, ref string) (o *store.Order, first bool, err error)
+}
+
 var (
+	_ Orders = (*store.Store)(nil)
+
 	_ Data = (*store.Store)(nil)
 	_ Data = (*store.Save)(nil)
 )

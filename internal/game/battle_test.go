@@ -343,10 +343,10 @@ func TestLevels(t *testing.T) {
 	if r.Ryo != m.Ryo+m.FirstBonus || r.LevelFrom != 2 || r.LevelTo != 3 || len(r.Goals) != 1 {
 		t.Fatalf("unexpected reward %+v", r)
 	}
-	if ryo, _, err := p.Claim(1, "goal", "first"); err != nil || ryo != 100 {
-		t.Fatalf("first win: %d %v", ryo, err)
+	if got, err := p.Claim(1, "goal", "first"); err != nil || got.Ryo != 100 {
+		t.Fatalf("first win: %v %v", got, err)
 	}
-	if _, _, err := p.Claim(1, "goal", "first"); err == nil {
+	if _, err := p.Claim(1, "goal", "first"); err == nil {
 		t.Fatal("an achievement pays once")
 	}
 }
