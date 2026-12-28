@@ -304,7 +304,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         #endif
         if (vSlot == ${SLOT.F}) outgoingLight += diffuseColor.rgb * reflectedLight.directDiffuse * vec3(1.1, .8, .3) * .5; // and through leaves
         if (vSlot == ${SLOT.C} || vSlot == ${SLOT.A} || vSlot == ${SLOT.B} || vSlot > 17) outgoingLight += reflectedLight.indirectDiffuse * pow(max(0., 1. - ndv), 3.) * .5; // cloth fuzz
-        if (vSlot == ${SLOT.G}) { outgoingLight = diffuseColor.rgb * uGlow * (.55 + .45 * ndv); float L = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (L > .85) outgoingLight *= (.85 + .55 * (1. - exp((.85 - L) * 1.2))) / L; } // a lamp has a shape and a colour, not just light
+        if (vSlot == ${SLOT.G}) { outgoingLight = diffuseColor.rgb * uGlow * (.55 + .45 * ndv); float L = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); float pale = min(outgoingLight.r, min(outgoingLight.g, outgoingLight.b)) / max(L, .001); if (L > .85) outgoingLight *= (.85 + .55 * (1. - exp((.85 - L) * 1.2))) / L; outgoingLight *= 1. - .42 * smoothstep(.45, 1., pale) * (1.15 - .45 * ndv); } // a lamp has a shape and a colour, not just light
         if (inLips > 0.) outgoingLight -= totalSpecular * inLips * max(seam, .85 * pow(max(0., 1. - ndv), 2.)); // no edge light on the inside of the lips
         if (vSlot == ${SLOT.W} && vRest.y < 1.585) outgoingLight = (outgoingLight - totalSpecular * .8) * ${quality.lite ? .2 : .55}; // teeth and mouth lie in the shade of the lips
         #if defined(STRANDS) && NUM_DIR_LIGHTS > 0
