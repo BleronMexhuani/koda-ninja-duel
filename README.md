@@ -1,247 +1,125 @@
 # Koda: Path of the Storm
 
-A turn-based 3D ninja dueling game with a Go backend, as an app for Windows and for the browser. Players fight each other live, 1 vs 1 or 2 vs 2, follow a story of 46 fights in seven chapters, climb an endless tower and hunt marked bosses. They buy 54 techniques, each with its own staging and its own effect on the opponent, and dress their ninja from 106 pieces, pets included. It runs on computers and phones, in five picture levels from Lowest to Ultra. Every battle is resolved on the server, so results and rewards can't be faked from the browser.
+A turn-based 3D ninja dueling game with a Go server. It runs in the browser on computers and phones, and as an app on Windows. Players fight each other live, 1 vs 1 or 2 vs 2, follow a story of 46 fights in seven chapters, climb an endless tower and hunt marked bosses. There are 195 techniques to learn and 699 things in the wardrobe. Every battle is worked out on the server, so results and rewards can't be faked from the browser.
 
-The people, clothes, hair, weapons, arena and landscapes are made in Blender by the Python scripts in `art/`. The browser renders them with three.js: skinned characters with separate fingers and facial expressions, cloth physics, a moving camera, and a staged performance for every technique.
+The people, clothes, hair, weapons, arena and landscapes are made in Blender by the Python scripts in `art/`. The browser draws them with three.js, without a build step.
 
-## Quick start
+## Running it
 
-**As an app on a Windows PC.** One file, no database and no account:
+**A server**, with Docker:
 
 ```bash
-make pc        # builds bin/Koda.exe
+docker compose up --build        # http://localhost:8080
 ```
 
-Double-click `Koda.exe`. It opens its own full-screen window (it uses the Chrome or Edge that is already installed) and runs on the fast graphics card. Playing alone needs no connection, and progress is saved in `%AppData%\Koda\save.json`.
-
-**Play online** on the Fight page connects to a shared game server, to meet other people or a friend. The art still comes from the player's own computer, only the duel travels. Build the server's address in with `make pc SERVER=https://your-server`; a player can also paste an invite link from any other server, and the app remembers it. The online fighter is separate from the one for playing alone.
-
-**As a server**, with Docker:
+Without Docker you need Go 1.24 and PostgreSQL:
 
 ```bash
-docker compose up --build
-```
-
-Open http://localhost:8080 and press play. Players start as guests and can keep their progress later by setting a name and password.
-
-Without Docker you need Go 1.24+ and PostgreSQL 13+:
-
-```bash
-make db        # or point DATABASE_URL at your own Postgres
+make db        # only the database, in Docker; or point DATABASE_URL at your own
 make run       # DATABASE_URL defaults to postgres://koda:koda@localhost:5432/koda
 ```
 
-The server creates its tables on startup.
+The server creates and updates its tables when it starts.
 
-## How the game works
+**The Windows app** is one file and needs no database and no account:
 
-**Turns.** Every technique costs or gives energy, and strong ones rest for a few turns. A fight starts half full, and both sides gain 16 energy at the start of their turn. Attacks crit 10% of the time for 1.5×. Charge (+45 energy, enough for most techniques) is always available and needs no slot. You take up to 8 techniques into a fight.
-
-**Nature.** Fire beats wind, wind beats storm, storm beats earth, earth beats water, water beats fire. A fighter takes on the nature of the last technique they used.
-
-**Combinations.** Some techniques react to a condition the target already has: steel and earth shatter a frozen target, storm runs through a soaked one, fire makes poison explode, wind spreads a fire, and water turns it to blinding steam.
-
-**Conditions.** 34 of them, from Burn and Black Flame to Sleep, Fear and Crow Veil. The game explains each one when you point at it or tap it.
-
-**Duels.** Pick 1 vs 1 or 2 vs 2 for a ranked match, or open a private room and share its five-letter code. The host can fill free seats with bots. Everyone has 175 health whatever their level, and each turn lasts 30 seconds. A bot takes over for anyone who misses two turns in a row.
-
-| Duel | Win | Loss | Rating |
-|---|---|---|---|
-| Public, all human | 140 ryo, 1 token, 90 XP | 40 ryo, 30 XP | Elo, K = 32 |
-| Private, or with bots | 40 ryo, 30 XP | nothing | unchanged |
-
-**Story.** Losses still pay a quarter of the XP.
-
-| Rank | Mission | Opponent | Reward | First clear | Level |
-|---|---|---|---|---|---|
-| D | Trouble on the Old Road | Gorou, Road bandit | 110 ryo, 60 XP | +100 | 1 |
-| C | The Ash Acolyte | Sen, Ash acolyte | 150 ryo, 90 XP | +150 | 1 |
-| C | Reeds at Dusk | Mirei, Reed-marsh kunoichi | 210 ryo, 130 XP | +220 | 2 |
-| B | The White Pass | Yuki, Widow of the white pass | 290 ryo, 180 XP | +300 | 3 |
-| B | Storm over the Pass | Varga, Storm-monk of the pass | 360 ryo, 220 XP | +400 | 4 |
-| A | Medicine | Doku, Apothecary of the black marsh | 440 ryo, 290 XP | +550 | 5 |
-| A | The Thunder Sage | Ikaru, The Thunder Sage | 620 ryo + 1 tokens, 400 XP | +800 | 6 |
-| S | The Red Gate | Onimaru, General of the red gate | 780 ryo + 2 tokens, 520 XP | +1000 | 7 |
-| S | What the Crows Saw | Kuro, The Crow Sage | 900 ryo + 2 tokens, 650 XP | +1500 | 8 |
-
-**Tower.** Opens at level 2 and never ends. Wounds carry over between floors, and every fifth floor has a keeper who pays tokens the first time.
-
-**Hunts.** Stronger versions of opponents you have beaten, three times a day. They pay tokens.
-
-**Rewards.** A daily gift that grows for seven days, three daily tasks, and 22 achievements. Some achievements unlock clothes and techniques that can't be had any other way.
-
-**Wardrobe.** Faces, hairstyles, outfits, headgear, back pieces and weapons, plus free colours. There are over 200 weapons and over 200 back items. The kind of a weapon decides what Strike does and how it is swung; most pieces also give a small bonus.
-
-**Levels.** Level *n* needs 100 × *n* XP to reach level *n + 1*. Health in the story is 100 + 10 × level.
-
-**Techniques.** The shop performs every technique on your own ninja before you buy it. Ranks II and III add 12% damage and healing each.
-
-**Body**
-
-| Technique | Nature | Energy | Price | What it does |
-|---|---|---|---|---|
-| Shuriken Volley | steel | 15 | starter | 3 × 5–6 damage, Bleed 2 (30%), breaks storms, slips past guard |
-| Strike | steel | +10 | starter | 2 × 5–7 damage |
-| Viper Kiss | void | 30 | 550 ryo | 3 × 5–6 damage, Poison 4 |
-| Mirage Rush | steel | 50 | 1500 ryo | 5 × 7–8 damage, Blind (50%), breaks storms |
-| Thousand Blades | steel | 60 | 1600 ryo | 6 × 6–7 damage, Bleed 3, slips past guard |
-| Moonlit Cut | spirit | 85 | 3400 ryo | 44–50 damage, Exposed 2, heals from damage, ignores guard |
-
-**Nature**
-
-| Technique | Nature | Energy | Price | What it does |
-|---|---|---|---|---|
-| Fireball | fire | 35 | 250 ryo | 21–26 damage, Burn 2 |
-| Wind Blade | wind | 25 | 450 ryo | 15–19 damage, Bleed 2, breaks guards |
-| Void Orbs | void | 25 | 650 ryo | 3 × 5–7 damage, Weakened (40%), heals from damage |
-| Frost Lance | water | 33 | 700 ryo | 3 × 7–8 damage, Chilled 2, Frozen (20%), slips past guard |
-| Thunder Step | storm | 30 | 750 ryo | 15–19 damage, Haste 2, can't be dodged, breaks storms |
-| Quagmire | earth | 35 | 850 ryo | 9–12 damage to every opponent, Chilled 3, Exposed 2, can't be dodged |
-| Lightning Strike | storm | 35 | 950 ryo | 18–23 damage, Stun (25%), drains 15 energy |
-| Stone Fang | earth | 45 | 1000 ryo | 19–24 damage to every opponent, Bleed 2, breaks guards, breaks storms |
-| Cyclone | wind | 40 | 1100 ryo | 15–19 damage to every opponent, Weakened 2, breaks guards, can't be dodged |
-| Ink Seal | void | 30 | 1200 ryo | 10–13 damage, Sealed 2 |
-| Thunder Palm | storm | 40 | 1700 ryo | 26–32 damage, Stun (35%), breaks storms |
-| Phoenix Dive | fire | 80 | 1800 ryo | 40–47 damage, Burn 3, ignores guard |
-| Shadow Bind | void | 50 | 1900 ryo | 12–16 damage, Stun (70%), Weakened 2, can't be dodged |
-| Mountain Fist | earth | 60 | 2000 ryo | 34–40 damage, Stun (35%), breaks storms |
-| Tide Wyrm | water | 70 | 2200 ryo | 30–36 damage to every opponent, Soaked 3, drains 10 energy |
-| Dune Grave | earth | 60 | 2300 ryo | 26–32 damage, Sealed 2, breaks guards |
-| Glacier Tomb | water | 65 | 2400 ryo | 20–25 damage, Frozen |
-| Thunder Hawk | storm | 75 | 2600 ryo | 40–46 damage, Exposed 2, drains 20 energy |
-| Starfall | fire | 85 | 3000 ryo | 4 × 8–10 damage to every opponent, Burn 2 |
-| Void Lotus | void | 100 | 4500 ryo | 56–64 damage, Weakened 2, breaks storms, ignores guard |
-| Black Sun | fire | 75 | 60 tokens | 24–30 damage, Black Flame 4, can't be dodged, ignores guard |
-| Static Field | storm | 40 | 1300 ryo | 14–18 damage to all opponents, Static 3, can't be dodged |
-| Violet Rain | void | 45 | 1450 ryo | 4 × 3–4 damage to all opponents, Poison 3, Open Wound 1, can't be dodged |
-| Thorn Garden | earth | 40 | 1500 ryo | 14–18 damage to all opponents, Rooted 2, Bleed 2, can't be dodged |
-| Falling Leaf | wind | 40 | 1600 ryo | 20–24 damage, Weakened 1, blows away the target's good conditions, can't be dodged |
-| Ink Torrent | void | 50 | 2350 ryo | 20–25 damage to all opponents, Withered 2, drains 8 energy |
-| Ash Colossus | fire | 95 | 4200 ryo | 40–46 damage to all opponents, Burn 3, Open Wound 2, breaks Guard |
-
-**Genjutsu**
-
-| Technique | Nature | Energy | Price | What it does |
-|---|---|---|---|---|
-| Crow Veil | illusion | 30 | 1400 ryo | Crow Veil 2 |
-| Fox Lantern | illusion | 40 | 1500 ryo | Asleep 2, can't be dodged |
-| Puppet Strings | illusion | 45 | 1700 ryo | 11–14 damage, Confused 3 |
-| Crow Storm | illusion | 50 | 2100 ryo | 5 × 6–7 damage, Blind 2 |
-| Mirror Eye | illusion | 35 | 2500 ryo | Mirror |
-| Nightmare Gate | illusion | 60 | 2800 ryo | 18–22 damage to every opponent, Fear 3 |
-| Thousand Nights | illusion | 95 | 90 tokens | 4 × 9–11 damage, Fear 2, Weakened 2, Asleep, can't be dodged, ignores guard |
-
-**Support**
-
-| Technique | Nature | Energy | Price | What it does |
-|---|---|---|---|---|
-| Guard | steel | +15 | starter | Guard |
-| Meditate | spirit | +14 | starter | heals 14, clears conditions |
-| Smoke Bomb | wind | 20 | 300 ryo | Smoke |
-| Purify | spirit | 25 | 600 ryo | heals 10 for the team, Steady 2, clears conditions |
-| Ember Heart | fire | 25 | 800 ryo | Fury 3, clears conditions |
-| Spring Rain | spirit | 40 | 900 ryo | heals 22 for the team, Renewal 3 |
-| Blood Oath | void | +45 | 1300 ryo | Fury 2, costs 18 health |
-| Dance of Leaves | wind | 30 | 1000 ryo | Evasion 3 |
-| Storm Vein | storm | 30 | 1100 ryo | Keen 3, Haste 1 |
-| Still Water | water | 25 | 1200 ryo | heals 8, Still Water 3, clears conditions |
-| Golem's Embrace | earth | 45 | 1900 ryo | heals 18, Thorns 3, clears conditions |
-| Borrowed Hour | spirit | 15 | 2000 ryo | heals 6, Haste 3, other techniques are ready 2 turns sooner |
-| Dawn Guardian | spirit | 70 | 3200 ryo | heals 28 for the team, Fury 2, Steady 2, clears conditions |
-| Violet Warlord | spirit | 85 | 75 tokens | heals 8, Spirit Armour 3 |
-
-**Strategy scripts.** In missions, the Autoplay panel runs your own JavaScript at the start of each turn and returns a technique id.
-
-## Architecture
-
-```
-cmd/server/          the shared server: config, DB connection, migrations, HTTP server
-cmd/koda-pc/         the Windows app: the same game with a local save file, in its own window
-internal/game/       rules: techniques, enemies, missions, levels, battle engine, enemy AI
-internal/store/      where players are kept: PostgreSQL for the server, one save file for the app
-internal/api/        HTTP routes, auth, rate limiting, JSON handlers
-migrations/          SQL schema, embedded and applied on startup
-web/static/          browser client (no build step)
-  engine.js          3D stage: fighters, camera, playback of battle events
-  look.js            puts a ninja together from face, hair, clothes and colours
-  world.js           arena, light, weather and time of day
-  moves.js           choreography for every technique
-  lens.js            contact shadows and depth of field for the Ultra level
-  blend.js           smooth change from one movement to the next
-  fx.js, sfx.js      particles and shaders, synthesized sound effects
-  app.js, ui.js      start-up, shared helpers
-  hub.js, battle.js  menus, fight screen
-  parts/, img/       exported from art/
-  vendor/            three.js (MIT)
-art/                 Blender and Python scripts for people, clothes, hair, animations, arena and skies
-scripts/smoke.sh     end-to-end API check against a running server
+```bash
+make pc                                    # bin/Koda.exe
+make pc SERVER=https://your-server         # the same, with the address for online play built in
 ```
 
-**Server-authoritative battles.** The browser sends only the technique it picked. The server checks it is equipped, affordable and off cooldown, resolves the player's move, runs the enemy AI, and returns an ordered list of events (`turnStart`, `move` with per-hit results, `skip`, `end`). Each event carries a snapshot of both fighters. The client animates the events and never decides outcomes. Battle state is stored as JSONB and locked with `SELECT … FOR UPDATE`, so double-clicks or parallel requests can't resolve a turn twice. Rewards are paid in the same transaction that closes the battle.
+It opens its own window with the Chrome or Edge that is installed. Playing alone needs no connection, and progress is kept in `save.json`. For online play only the duel travels, the art comes from the player's own computer. The app takes invite links too, `https://server/c/CODE` or the older `https://server/#join=CODE`.
 
-**Live duels.** Rooms live in memory in one server process, and the browser asks for news of its room (`/api/arena/news`): the server answers as soon as something happens, or after 20 seconds. Unlike an endless stream this gets through every proxy and tunnel. A finished duel is settled in one database transaction. Restarting the server ends running duels, and running more than one server instance would need shared room state.
-
-**Accounts.** Passwords are hashed with PBKDF2-HMAC-SHA256 (600,000 iterations, per-user salt) from Go's standard library. Sessions are random 256-bit tokens; only their SHA-256 hash is stored. Cookies are `HttpOnly` and `SameSite=Lax`. Login and registration are rate-limited per IP, and state-changing requests must be JSON, which blocks cross-site form posts.
-
-**Economy.** Every ryo change is written to a `ledger` table. Purchases use a conditional `UPDATE … WHERE ryo >= price`, so balances can't go negative.
-
-**Picture levels.** The game measures the graphics card and picks a level from 0 (Lowest) to 4 (Ultra); the player can change it. Ultra adds finer hair, rounder faces, real leaves and needles, stone with depth, contact shadows and depth of field. Phones and small graphics chips load lighter copies from `parts/lite/`.
-
-## API
-
-All endpoints return JSON. POST and PUT bodies must be `application/json`.
-
-| Method | Path | Body | Notes |
-|---|---|---|---|
-| POST | `/api/auth/register` | `{username, password}` | Sets the session cookie |
-| POST | `/api/auth/login` | `{username, password}` | |
-| POST | `/api/auth/logout` | `{}` | |
-| GET | `/api/me` | | Profile, techniques, missions, active battle |
-| POST | `/api/shop/buy` | `{technique}` | |
-| POST | `/api/techniques/{id}/upgrade` | `{}` | |
-| PUT | `/api/loadout` | `{slots: [ids…]}` | 1–8 owned techniques, in key order |
-| POST | `/api/battles` | `{mission}` | A mission id, `tower:<floor>` or `hunt:<enemy>`; forfeits any running battle |
-| GET | `/api/battles/active` | | Resume after a reload |
-| POST | `/api/battles/{id}/turn` | `{move}` | Returns events, and the reward when it ends |
-| POST | `/api/battles/{id}/forfeit` | `{}` | Counts as a loss |
-| POST | `/api/wardrobe/{id}/buy` | `{}` | For example `hair:braid` |
-| PUT | `/api/look` | the whole look | Only pieces the player owns |
-| POST | `/api/claim` | `{kind, id}` | `gift`, `daily` or `goal` |
-| POST | `/api/arena/enter` | `{mode, private, code}` | Quick match, new private room, or join by code |
-| POST | `/api/arena/start` | `{}` | Host only; fills free seats with bots |
-| POST | `/api/arena/switch` | `{side}` | Change seat in a 2 vs 2 lobby |
-| POST | `/api/arena/move` | `{move, target}` | |
-| POST | `/api/arena/leave` | `{}` | |
-| GET | `/api/arena/news?room=&since=` | | What happened in the room since that message, waits up to 20 s; 204 when not in a room |
-| GET | `/api/arena` | | How many people are online, and how many wait for an opponent |
-| GET | `/api/leaderboard` | | Top 20 by rating |
-| GET | `/api/health` | | Database check |
-
-## Configuration
+### Settings
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `DATABASE_URL` | required | PostgreSQL connection string |
 | `PORT` | `8080` | HTTP port |
-| `HOST` | all | Address to listen on, `127.0.0.1` behind a tunnel or proxy on the same machine |
-| `COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
-| `TRUST_PROXY` | `false` | Use `X-Forwarded-For` for rate limiting behind a reverse proxy |
+| `HOST` | all | Address to listen on, `127.0.0.1` behind a proxy on the same machine |
+| `COOKIE_SECURE` | `false` | `true` when served over HTTPS. Links in previews are then `https` too |
+| `TRUST_PROXY` | `false` | `true` behind a proxy of your own: takes the visitor's address from `X-Forwarded-For` and the protocol from `X-Forwarded-Proto` |
+| `GUESTS` | open | `closed`: nobody plays without a name and a password |
+| `PAYMENTS` | off | `test`: gems without paying, only for trying the shop out |
+| `CRYPTO` | off | A settings file for payments on a blockchain. Unfinished, leave it out |
 
-For a quick round with friends, a temporary public link is enough. It lasts as long as both programs run, and the address is new every time:
+`cmd/koda-unlock` opens everything for one existing account. It works on the database, so only whoever runs the server can use it.
 
-```bash
-HOST=127.0.0.1 PORT=8090 COOKIE_SECURE=true TRUST_PROXY=true DATABASE_URL=… go run ./cmd/server
-cloudflared tunnel --url http://127.0.0.1:8090
+## Arriving
+
+The page shows the form and a painting first, and fetches the game while the visitor types. A new player goes straight into a fight with Hana, who teaches by doing: the weapon is free and gives energy, techniques cost it and Charge gives it back, and a guard takes the weight out of a big blow. It can be skipped and doesn't come back. Afterwards the village always shows one next step.
+
+**Challenge links.** A private room has a link, `/c/CODE`. Its preview in a messenger shows the name of the host and nothing else about them. Whoever opens it chooses a name and a password and is in the room, and the duel starts by itself once both are there. Newcomers who have not chosen their natures yet are lent four techniques for it. The room stays open as long as the host keeps the game open, three hours at most.
+
+**Sharing a victory.** The button on the result makes a picture in the browser and opens a private room, so the link on the picture leads to a fight. The picture leaves the computer only when the player shares or saves it.
+
+## How a fight works
+
+- **Turns.** Everybody fills a gauge as fast as they are, and whoever fills it first acts.
+- **Energy.** The pool is 100 at level 1 and grows by 6 a level up to 200. A fight begins with a full one, and 8 come back every turn. The weapon attack costs nothing. Charge gives a good part of it back.
+- **Natures.** Fire beats wind, wind beats storm, storm beats earth, earth beats water, water beats fire. A player chooses two after the first lesson. Changing one later costs 40 tokens, and a Jonin masters a third.
+- **Loadout.** Up to 8 techniques. They have three ranks, some have other forms, and 8 can be awakened.
+- **Conditions.** 43 of them. The game explains each one when you point at it or hold it.
+- **Pouch and companions.** Two kinds of supplies, and a pet that joins in every third turn.
+
+**Duels.** Quick match or a private room. Everybody has 175 health and the full energy pool, whatever their level, and 30 seconds a turn. After two missed turns a bot takes over. Bots take free seats of a public room after 40 seconds.
+
+| Duel | Win | Loss | Rating |
+|---|---|---|---|
+| Public, only people | 140 ryo, 1 token, 90 XP | 40 ryo, 30 XP | Elo, K = 32 |
+| Private, or with bots | 40 ryo, 30 XP | nothing | unchanged |
+
+**Also there:** chapters with vows for extra pay, one contract a day, a tower from level 2, hunts, allies who jump in, friends, two exams for Chunin and Jonin, training points, daily and weekly tasks, 30 achievements, and a wardrobe with 8 companions and 11 complete characters. Level *n* needs 100 × *n* XP for the next, and health in the story is 100 + 10 × level.
+
+**Autoplay.** In missions a player can write a small JavaScript that picks the technique each turn.
+
+**Shop.** Ryo and tokens are earned by playing, gems are the third currency. Membership gives a daily gift, 25% more ryo and XP outside duels, more hunts and more saved loadouts. Nothing of it counts in a duel.
+
+## Structure
+
 ```
+cmd/server/          the server: settings, database, HTTP
+cmd/koda-pc/         the Windows app, the same game with a save file
+cmd/koda-unlock/     opens everything for one account
+internal/game/       the rules: techniques, opponents, story, levels, battle, computer opponents
+internal/store/      where players are kept: PostgreSQL for the server, one file for the app
+internal/api/        HTTP routes, sign-in, limits, live duels (arena.go), links and previews (page.go, invite.go)
+internal/chain/      reads payments from a blockchain, off by default
+contracts/           the matching contracts, unfinished
+migrations/          the database, one numbered file after the other
+web/static/          the browser client
+  door.js            signing in and loading, the only script the first screen needs
+  app.js             the game behind it: stage, settings, the way into the village
+  hub.js, village.js menus and the village; first.js: next steps for new players
+  battle.js, coach.js, card.js   the fight, Hana's lesson, the picture of a victory
+  engine.js          3D stage: fighters, camera, playback of what the server sends
+  look.js, world.js  puts a ninja together; arena, light and weather
+  moves.js, arts.js and others   the scene of every technique
+  parts/, models/, img/          made by the scripts in art/
+  vendor/            three.js (MIT)
+art/                 Blender and Python scripts for everything you see
+scripts/             lighter.mjs: light copies for phones; smoke.sh: a check through the API
+```
+
+**The server decides.** The browser sends only the technique it picked. The server checks that it is equipped, affordable and rested, works out both sides, and returns an ordered list of events that the browser plays. A battle is locked in the database while a turn is worked out, so a double click can't play it twice, and a reward is paid in the transaction that ends the battle. Every change of ryo is written to `ledger`.
+
+**Live duels** are kept in the memory of one server process. The browser asks for news (`GET /api/arena/news`), and the server answers when something happens or after 20 seconds, which gets through every proxy. A restart ends running duels, and several servers would need shared rooms.
+
+**Accounts.** Passwords are hashed with PBKDF2-HMAC-SHA256, 600,000 iterations and a salt each. Of a session the database knows only the SHA-256 hash. Cookies are `HttpOnly` and `SameSite=Lax`. Signing in, guests and room codes are limited per address, and requests that change something must be JSON.
+
+**Files.** Code is served under a path with its version (`/v/…/`), art with `?v=…`. Both may be kept by the browser forever, only the page itself is asked for each time. Phones and small graphics chips get lighter copies from `parts/lite/`. There are five picture levels, from Lowest to Ultra. The game measures the graphics card and picks one, and the player can change it.
+
+The routes are listed in one place, `internal/api/server.go`.
 
 ## Tests
 
 ```bash
-make test                                      # unit tests: battle engine, balance, auth
-scripts/smoke.sh http://localhost:8080          # end-to-end against a running server
+make test                                                   # vet and all tests; those of the database are skipped
+TEST_DATABASE_URL=postgres://… go test -p 1 ./...           # with an empty database of their own
+scripts/smoke.sh http://localhost:8080                      # through the API of a running server
 ```
 
-The battle tests play 200 seeded fights per mission to check every battle finishes, values stay in range, and each mission is winnable.
+The rule tests play many seeded fights to check that every battle ends, values stay in range and missions can be won, so `internal/game` takes several minutes. `web` checks that the browser and the server agree on rules and files.
 
 ## Adding content
 
@@ -251,8 +129,9 @@ The battle tests play 200 seeded fights per mission to check every battle finish
 - **An outfit from existing cuts:** add a line to `art/robes.py` and run it. It writes `internal/game/robes.go` and `web/static/robes.js`. New cuts and add-ons go into `art/pieces.py`.
 - **A weapon or back item from existing parts:** add a line to `art/armoury.py` and run it. It writes `internal/game/armoury.go` and `web/static/armoury.js`. New parts go into `art/forge.py` and `art/packs.py`.
 - **A wardrobe piece:** build it in `art/wardrobe.py`, `art/outfits.py` or `art/hair.py`, and add it to `Wardrobe` in `internal/game/wardrobe.go`.
-- **An achievement:** append to `Goals` in `goals.go`.
-- **A schema change:** add `migrations/004_….sql`. It runs once on the next start.
+- **An achievement:** append to `Goals` in `internal/game/goals.go`.
+- **A new script for the browser:** import it where it is needed and add its name to `GAME` in `web/static/door.js`, so it is fetched early. `go test ./web` tells when one is missing.
+- **A schema change:** put a file with the next free number into `migrations/`. It runs once on the next start. Only add things: the server may already have players.
 
 The dense hair for the Ultra level is a second set: `python art/hair.py web/static/parts hd`.
 
