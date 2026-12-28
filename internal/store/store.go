@@ -131,6 +131,7 @@ type Player struct {
 	Rating     int       `json:"rating"`
 	DuelWins   int       `json:"duelWins"`
 	DuelLosses int       `json:"duelLosses"`
+	Title      string    `json:"title,omitempty"` // earned in a season, see season.go
 	Guest      bool      `json:"guest,omitempty"` // no name or password yet
 
 	Member      bool       `json:"member,omitempty"`      // in the Storm Circle right now
@@ -204,12 +205,13 @@ func welcome(guest bool) int {
 	return game.WelcomeGems
 }
 
-const playerCols = `players.id, username, password_hash, ryo, tokens, gems, xp, wins, losses, look, rating, duel_wins, duel_losses, guest, member_until`
+const playerCols = `players.id, username, password_hash, ryo, tokens, gems, xp, wins, losses, look, rating, duel_wins, duel_losses, guest, member_until, rating_season, title`
 
 func scanPlayer(row interface{ Scan(...any) error }) (*Player, error) {
 	p := &Player{Look: game.DefaultLook}
 	var look []byte
-	if err := row.Scan(&p.ID, &p.Username, &p.hash, &p.Ryo, &p.Tokens, &p.Gems, &p.XP, &p.Wins, &p.Losses, &look, &p.Rating, &p.DuelWins, &p.DuelLosses, &p.Guest, &p.MemberUntil); err != nil {
+	var season int
+	if err := row.Scan(&p.ID, &p.Username, &p.hash, &p.Ryo, &p.Tokens, &p.Gems, &p.XP, &p.Wins, &p.Losses, &look, &p.Rating, &p.DuelWins, &p.DuelLosses, &p.Guest, &p.MemberUntil, &season, &p.Title); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -220,6 +222,8 @@ func scanPlayer(row interface{ Scan(...any) error }) (*Player, error) {
 			return nil, err
 		}
 	}
+	p.Rating = game.CarryRating(p.Rating, season, game.SeasonAt(now()).No)
+	p.Title = game.TitleName(p.Title)
 	p.derive()
 	return p, nil
 }
@@ -261,6 +265,9 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash []byte) error {
 // guest without a session has no way back in.
 func (s *Store) PurgeSessions(ctx context.Context) error {
 	if _, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= now()`); err != nil {
+		return err
+	}
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM duel_meetings WHERE day < CURRENT_DATE - 2`); err != nil {
 		return err
 	}
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM players p WHERE p.guest AND p.created_at < now() - interval '1 day'
@@ -485,11 +492,21 @@ type BattleRow struct {
 // StartBattle forfeits any running battle and stores the one build returns.
 // build may change the player's record; an error from it cancels everything.
 func (s *Store) StartBattle(ctx context.Context, playerID int64, build func(p *game.Progress) (*game.State, error)) (string, error) {
+	return s.startBattle(ctx, playerID, nil, build)
+}
+
+// startBattle runs first, if there is one, before the fight is built. The player's row is held by then.
+func (s *Store) startBattle(ctx context.Context, playerID int64, first func(tx *sql.Tx) error, build func(p *game.Progress) (*game.State, error)) (string, error) {
 	var id string
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		rec, err := lockRecord(ctx, tx, playerID)
 		if err != nil {
 			return err
+		}
+		if first != nil {
+			if err := first(tx); err != nil {
+				return err
+			}
 		}
 		var left string
 		err = tx.QueryRowContext(ctx, `UPDATE battles SET status = 'forfeit', updated_at = now() WHERE player_id = $1 AND status = 'active' RETURNING mission_id`, playerID).Scan(&left)
@@ -543,6 +560,8 @@ type Settlement struct {
 	Gems   int
 	XP     int
 	Turns  int
+	Trial  *game.TrialScore // a try at the weekly trial; what it paid is filled in
+	Clan   *game.ClanResult // a fight against the clan's boss, likewise
 }
 
 // WithBattle locks an active battle, lets fn advance it, and saves the result.
@@ -592,7 +611,7 @@ func (s *Store) WithBattle(ctx context.Context, playerID int64, battleID string,
 			return nil
 		}
 		col := "losses"
-		if set.Won {
+		if set.Won || set.Clan != nil && set.Clan.Damage > 0 { // nobody is meant to beat a clan's boss alone
 			col = "wins"
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE players SET ryo = ryo + $2, xp = xp + $3, tokens = tokens + $4, gems = gems + $5, `+col+` = `+col+` + 1 WHERE id = $1`,
@@ -601,6 +620,16 @@ func (s *Store) WithBattle(ctx context.Context, playerID int64, battleID string,
 		}
 		if err := book(ctx, tx, playerID, game.Purse{Ryo: set.Ryo, Tokens: set.Tokens, Gems: set.Gems}, "mission reward", b.MissionID); err != nil {
 			return err
+		}
+		if set.Trial != nil {
+			if err := scoreTrial(ctx, tx, playerID, set.Trial); err != nil {
+				return err
+			}
+		}
+		if set.Clan != nil {
+			if err := strikeBoss(ctx, tx, playerID, set.Clan); err != nil {
+				return err
+			}
 		}
 		if set.Won && !strings.Contains(b.MissionID, ":") { // floors and hunts live in the record
 			_, err = tx.ExecContext(ctx, `INSERT INTO mission_progress (player_id, mission_id, clears, best_turns, first_cleared_at)
@@ -628,9 +657,9 @@ type LeaderRow struct {
 }
 
 func (s *Store) Leaderboard(ctx context.Context, limit int) ([]LeaderRow, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT p.username, p.xp, p.wins, p.rating, p.duel_wins, COALESCE((p.progress->>'paid')::int, 0),
+	rows, err := s.DB.QueryContext(ctx, `SELECT p.username, p.xp, p.wins, p.rating, p.rating_season, p.duel_wins, COALESCE((p.progress->>'paid')::int, 0),
 			(SELECT count(*) FROM mission_progress mp WHERE mp.player_id = p.id AND mp.clears > 0), COALESCE(p.member_until > now(), FALSE), p.progress
-		FROM players p WHERE NOT p.guest ORDER BY p.rating DESC, p.xp DESC, p.wins DESC, p.id LIMIT $1`, limit)
+		FROM players p WHERE NOT p.guest ORDER BY p.xp DESC, p.wins DESC, p.id LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -639,14 +668,15 @@ func (s *Store) Leaderboard(ctx context.Context, limit int) ([]LeaderRow, error)
 	for rows.Next() {
 		var r LeaderRow
 		var body []byte
-		if err := rows.Scan(&r.Username, &r.XP, &r.Wins, &r.Rating, &r.Duels, &r.Floor, &r.Clears, &r.Member, &body); err != nil {
+		var season int
+		if err := rows.Scan(&r.Username, &r.XP, &r.Wins, &r.Rating, &season, &r.Duels, &r.Floor, &r.Clears, &r.Member, &body); err != nil {
 			return nil, err
 		}
 		rec, err := readRecord(body)
 		if err != nil {
 			return nil, err
 		}
-		r.Grade = rec.Grade()
+		r.Grade, r.Rating = rec.Grade(), game.CarryRating(r.Rating, season, game.SeasonAt(now()).No)
 		r.Level, _, _ = game.LevelFromXP(r.XP)
 		out = append(out, r)
 	}

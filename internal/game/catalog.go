@@ -390,6 +390,7 @@ type Mission struct {
 	ReqMission string `json:"reqMission,omitempty"`
 
 	foe  *Enemy // set for tower floors, hunts and exams
+	left int    // health the opponent has left, 0: all of it
 	Mode string `json:"mode,omitempty"` // "", "tower", "hunt", "exam" or "contract"
 
 	Rule      string `json:"rule,omitempty"` // a condition the place puts on both fighters

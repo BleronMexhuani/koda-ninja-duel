@@ -438,10 +438,15 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		s.internal(w, err)
 		return
 	}
+	season, err := s.seasonBrief(ctx, p)
+	if err != nil {
+		s.internal(w, err)
+		return
+	}
 	p.Look = rec.Dress(p.Look)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"workshop": workshop(at, items),
-		"player":   p, "techniques": techs, "missions": missions, "activeBattle": active, "inRoom": s.arena.has(p.ID), "solo": s.cfg.Solo,
+		"season": season, "workshop": workshop(at, items),
+		"player": p, "techniques": techs, "missions": missions, "activeBattle": active, "inRoom": s.arena.has(p.ID), "solo": s.cfg.Solo,
 		"wardrobe": wardrobe, "legends": game.Legends, "goals": goals, "daily": daily,
 		"gift":   map[string]any{"taken": rec.Gift, "day": day, "ryo": giftRyo, "tokens": giftTokens, "grace": rec.Grace},
 		"weekly": weekly, "back": back,
@@ -644,7 +649,7 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 		return
 	}
 	m, ok := game.MissionByID(body.Mission)
-	if !ok {
+	if _, shared := s.seasons(); !ok || (m.Mode == "trial" || m.Mode == "clan") && !shared {
 		writeErr(w, http.StatusNotFound, "no such mission")
 		return
 	}
@@ -675,7 +680,7 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 	}
 	var b *game.Battle
 	var refused error
-	id, err := s.st.StartBattle(ctx, p.ID, func(rec *game.Progress) (*game.State, error) {
+	build := func(rec *game.Progress) (*game.State, error) {
 		hero := game.Hero{Name: p.Username, Level: p.Level, Look: rec.Dress(p.Look), Moves: rec.Kit(loadout), Paths: rec.Training(), Body: rec.Body(), Pouch: rec.Carried(), Member: p.Member, Grade: rec.Grade()}
 		if refused = rec.Enter(m, p.Member); refused == nil {
 			switch m.Mode {
@@ -683,8 +688,11 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 				hero.HP = rec.TowerHP
 			case "exam":
 				hero.HP = rec.Exam.HP
+			case "trial":
+				week, _ := game.TrialNo(m.ID)
+				hero = game.TrialOf(week).Lend(hero)
 			}
-			if b, refused = game.NewBattle(m, hero, newRNG()); refused == nil && rec.Calls < game.CallsPerDay {
+			if b, refused = game.NewBattle(m, hero, newRNG()); refused == nil && !hero.Lent && rec.Calls < game.CallsPerDay {
 				if a := standby(allies, rec.Ally); m.Welcomes(a.ID) {
 					b.S.Ally = a
 				}
@@ -694,7 +702,19 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 			return nil, refused
 		}
 		return b.S, nil
-	})
+	}
+	var id string
+	if clans, ok := s.clans(); ok && m.Mode == "clan" {
+		id, err = clans.StartClanFight(ctx, p.ID, func(rec *game.Progress, stage, hp int) (*game.State, error) {
+			m = m.AtStage(stage, hp, p.Level)
+			return build(rec)
+		})
+		if err != nil && refused == nil && clanRefused(w, err) {
+			return
+		}
+	} else {
+		id, err = s.st.StartBattle(ctx, p.ID, build)
+	}
 	if refused != nil {
 		writeErr(w, http.StatusConflict, refused.Error())
 		return
@@ -777,7 +797,13 @@ func (s *Server) advance(w http.ResponseWriter, r *http.Request, p *store.Player
 			rw.Loot = rec.Loot(m, newRNG())
 		}
 		reward = &rw
-		return &store.Settlement{Won: rw.Won, Ryo: rw.Ryo, Tokens: rw.Tokens, Gems: rw.Gems, XP: rw.XP, Turns: b.S.Turn}, nil
+		if week, ok := game.TrialNo(row.MissionID); ok {
+			reward.Trial = game.ScoreTrial(week, b.S)
+		}
+		if week, ok := game.ClanFightNo(row.MissionID); ok {
+			reward.Clan = &game.ClanResult{Week: week, Damage: b.S.Damage()}
+		}
+		return &store.Settlement{Won: rw.Won, Ryo: rw.Ryo, Tokens: rw.Tokens, Gems: rw.Gems, XP: rw.XP, Turns: b.S.Turn, Trial: reward.Trial, Clan: reward.Clan}, nil
 	})
 	switch {
 	case moveErr != nil:

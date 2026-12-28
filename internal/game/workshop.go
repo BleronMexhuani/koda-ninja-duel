@@ -76,7 +76,7 @@ func ofNature(nature string) string {
 // Drops lists what a won fight can leave behind.
 func (m Mission) Drops() []Drop {
 	foe, ok := m.Foe()
-	if !ok || m.Mode == "exam" {
+	if !ok || m.Mode == "exam" || m.Mode == "trial" || m.Mode == "clan" {
 		return nil
 	}
 	rank := max(0, strings.Index("DCBAS", m.Rank))

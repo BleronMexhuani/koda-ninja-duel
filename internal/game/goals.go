@@ -222,6 +222,14 @@ func (p *Progress) Enter(m Mission, member bool) error {
 		if p.Signed {
 			return ErrContract
 		}
+	case "trial":
+		if m.ID != TrialID(TrialWeek(Clock())) {
+			return ErrOldTrial
+		}
+	case "clan":
+		if m.ID != ClanFightID(TrialWeek(Clock())) {
+			return ErrOldBoss
+		}
 	}
 	return nil
 }
@@ -375,6 +383,12 @@ func MissionByID(id string) (Mission, bool) {
 	if e, ok := strings.CutPrefix(id, "contract:"); ok {
 		return contract(e)
 	}
+	if strings.HasPrefix(id, "trial:") {
+		return trialFight(id)
+	}
+	if strings.HasPrefix(id, "clan:") {
+		return clanFight(id)
+	}
 	for _, m := range Missions {
 		if m.ID == id {
 			return m, true
@@ -402,6 +416,9 @@ type Reward struct {
 	Grade      int      `json:"grade,omitempty"` // the grade an exam just gave
 	Goals      []string `json:"goals,omitempty"` // achievements this fight completed
 	Loot       []Found  `json:"loot,omitempty"`  // materials the opponent left behind
+
+	Trial *TrialScore `json:"trial,omitempty"` // of a try at the weekly trial
+	Clan  *ClanResult `json:"clan,omitempty"`  // of a fight against the clan's boss
 }
 
 // Settle works out the payout of a finished mission, floor or hunt and records
@@ -440,6 +457,7 @@ func (p *Progress) Settle(m Mission, s *State, firstClear bool, xpBefore int) Re
 				r.Ryo += ryo
 				r.Tokens += tokens
 			}
+		case "trial", "clan": // these pay by score and by damage
 		case "hunt":
 			c["win:hunt"], c["hunt:"+m.Enemy] = 1, 1
 		case "contract":
