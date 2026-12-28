@@ -743,7 +743,7 @@ function swings(mesh, bones, inv) {
    when the cloth covers all of it and one and a half centimetres around it, so nothing is missing at a neckline or a sleeve. */
 const BARE = ["chest", "vee", "arm", "fore"], under_ = new WeakMap();
 function buried(g, zones, cloth, shown) {
-  const Z = BARE.filter(z => shown.has(z) && zones[z]), out = new Uint8Array(g.index.count / 3); if (!Z.length) return out;
+  const Z = BARE.filter(z => shown.has(z) && zones[z]), out = new Uint8Array(g.index.count / 3); if (!shown.has("arm")) return out; // long sleeves hide the rest anyway
   let mine = under_.get(cloth); if (!mine) under_.set(cloth, mine = new WeakMap()); if (mine.has(g)) return mine.get(g); mine.set(g, out);
   const P = cloth.attributes.position, Q = cloth.index, C = .016, grid = new Map(), key = (x, y, z) => (Math.floor(x / C) + 128) * 65536 + Math.floor(y / C) * 256 + Math.floor(z / C) + 128;
   const put = (x, y, z) => { const k = key(x, y, z), l = grid.get(k); if (l) l.push(x, y, z); else grid.set(k, [x, y, z]); };
