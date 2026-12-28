@@ -71,7 +71,7 @@ func init() {
 		Mission{Chapter: 3, ID: "onen", Rank: "S", Name: "No Shadow, No Echo", Brief: "In his temple great words go unheard: techniques of 40 energy or more won't answer at first.", Enemy: "onen", Ryo: 1450, XP: 1200, Tokens: 3, FirstBonus: 2500, ReqLevel: 19, ReqMission: "saya", Rule: "seal", RuleTurns: 3, Place: "night"},
 		Mission{Chapter: 3, ID: "zenko", Rank: "S", Name: "The Bell under the Lake", Brief: "Somebody has to ring it, or the lake forgets who drowned. Take it from him before he makes you part of the list.", Enemy: "zenko", Ryo: 1800, XP: 1500, Tokens: 5, FirstBonus: 5000, ReqLevel: 20, ReqMission: "onen", Place: "storm"},
 	)
-	par := map[string]int{"lesson": 4, "bandit": 5, "acolyte": 8, "kunoichi": 7}
+	par := map[string]int{"lesson": 6, "bandit": 5, "acolyte": 8, "kunoichi": 7}
 	for i, m := range Missions {
 		if Missions[i].Par = par[m.ID]; Missions[i].Par == 0 {
 			Missions[i].Par = 8

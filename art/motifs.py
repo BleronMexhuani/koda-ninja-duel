@@ -557,6 +557,8 @@ if __name__ == "__main__":
         if only and name not in only:
             continue
         im = column(fns, px); im.save(os.path.join(out, name + ".webp"), lossless=False, quality=90, method=6); print(name, im.size, os.path.getsize(os.path.join(out, name + ".webp")) // 1024, "KB")
+        if px > 512:  # phones show it at half the size
+            im.resize((512, im.height * 512 // px), Image.LANCZOS).save(os.path.join(out, "lite", name + ".webp"), quality=90, method=6)
         if len(sys.argv) > 2:  # a look at all of them side by side
             k = 380; sh = Image.new("RGB", (k * 6, k * -(-len(fns) // 6)))
             for i in range(len(fns)):

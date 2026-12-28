@@ -6,6 +6,8 @@ import { scored } from "./trial.js";
 import { struck } from "./clan.js";
 import { loot } from "./workshop.js";
 import * as coach from "./coach.js";
+import { track, shareCard } from "./card.js";
+import { newcomer } from "./first.js";
 const Engine = window.KodaEngine, FOCUS = "focus", WAIT = "wait", pause = ms => new Promise(r => setTimeout(r, ms));
 let stream = null, serial = 0, target = null, open = false, busy = false, deadline = 0;
 
@@ -15,7 +17,7 @@ const inBattle = () => document.body.dataset.view === "battle";
 
 /* ---------- words ---------- */
 export function log(text, kind = "n") { const L = $("log"); L.append(el("div", kind, text)); while (L.childNodes.length > 300) L.firstChild.remove(); L.scrollTop = L.scrollHeight; }
-function say(text, kind = "") { $("prompt").className = "prompt " + kind; $("prompt").textContent = text; }
+function say(text, kind = "") { const p = $("prompt"), tall = p.offsetHeight; p.className = "prompt " + kind; p.textContent = text; if (p.offsetHeight !== tall && inBattle() && $("endcard").hidden) layout(); }
 Engine.setHooks({ hud: updateHud, log, moveName: (id, awake) => tech(id, "", awake).name, condition: cond, acting: (f, move, awake) => { if (inBattle()) say(`${f.name || "You"}: ${tech(move, "", awake).name}`); }, target: s => setTarget(s),
   petLine: (id, name, big) => `${name}'s ${petOf(id).name} uses ${doing(id, big)}.`, petting: (f, id, big) => { if (inBattle()) say(`${petOf(id).name}: ${doing(id, big)}`); }, petMove: doing, element: (id, awake) => tech(id, "", awake).element, note: text => { if (inBattle()) say(text, "warn"); } });
 
@@ -84,11 +86,11 @@ function buildMoves() {
 }
 function renderMoves() {
   const y = you(); if (!y) return; const f = Engine.bySide(target); $("moves").classList.toggle("off", !open);
-  $("basics").classList.toggle("off", !open); for (const b of [...$("moves").children, ...$("basics").children]) { if (b.id === "callAlly") { b.disabled = S.fight.ally.used; continue; } const t = as(y, b.dataset.id), why = whyNot(y, t.id), h = b.querySelector(".hint"), c = f && comboFor(t, f.status), k = f && t.hits ? edge(t.element, f.stance) : 0; b.disabled = !!why; b.setAttribute("aria-disabled", !open || !!why); b.querySelector(".cd").textContent = y.cooldowns[t.id] > 0 ? y.cooldowns[t.id] : ""; const seen = t.hits && stale(y, t) < 1; h.textContent = seen ? "Seen" : c || (k > 0 ? "Strong" : k < 0 ? "Weak" : ""); h.hidden = !h.textContent; h.className = "hint" + (seen || !c && k < 0 ? " weak" : ""); const en = b.querySelector(".en"), cost = costOf(y, t); en.textContent = cost > t.cost ? `${cost} energy` : energyWord(y, t); en.classList.toggle("up", cost > t.cost); }
+  $("basics").classList.toggle("off", !open); for (const b of [...$("moves").children, ...$("basics").children]) { if (b.id === "callAlly") { b.disabled = S.fight.ally?.used ?? true; continue; } const t = as(y, b.dataset.id), why = whyNot(y, t.id), h = b.querySelector(".hint"), c = f && comboFor(t, f.status), k = f && t.hits ? edge(t.element, f.stance) : 0; b.disabled = !!why; b.setAttribute("aria-disabled", !open || !!why); b.querySelector(".cd").textContent = y.cooldowns[t.id] > 0 ? y.cooldowns[t.id] : ""; const seen = t.hits && stale(y, t) < 1; h.textContent = seen ? "Seen" : c || (k > 0 ? "Strong" : k < 0 ? "Weak" : ""); h.hidden = !h.textContent; h.className = "hint" + (seen || !c && k < 0 ? " weak" : ""); const en = b.querySelector(".en"), cost = costOf(y, t); en.textContent = cost > t.cost ? `${cost} energy` : energyWord(y, t); en.classList.toggle("up", cost > t.cost); }
 }
-export function layout() { if (!inBattle()) return; if (!$("endcard").hidden) { /* the winner stands beside the card, never behind it */ const c = $("endcard").firstElementChild, tall = innerHeight > innerWidth; Engine.setInset(tall ? { bottom: c.offsetHeight + 12, hold: true } : { right: c.offsetWidth + innerWidth * .06, hold: true }); return; } const d = $("deck").offsetHeight, h = document.querySelector(".hud").offsetHeight; document.documentElement.style.setProperty("--deck", d + "px"); const tall = innerHeight > innerWidth; Engine.setInset({ top: tall ? h : h * .5, bottom: tall ? d : d * .72 }); }
+export function layout() { if (!inBattle()) return; if (!$("endcard").hidden) { /* the winner stands beside the card, never behind it */ const c = $("endcard").firstElementChild, tall = innerHeight > innerWidth; Engine.setInset(tall ? { bottom: c.offsetHeight + 12, hold: true } : { right: c.offsetWidth + innerWidth * .06, hold: true }); return; } const d = $("deck").offsetHeight, h = document.querySelector(".hud").offsetHeight; document.documentElement.style.setProperty("--deck", d + "px"); const tall = innerHeight > innerWidth; Engine.setInset({ top: tall ? h : h * .5, bottom: tall ? d + ($("coach").hidden ? 0 : $("coach").offsetHeight) : d * .72 }); }
 addEventListener("resize", () => requestAnimationFrame(layout));
-function closeTurn() { open = false; coach.hush(); Engine.setSelectable(null); Engine.setTarget(null); untip(); if (S.fight) updateHud(); }
+function closeTurn() { open = false; if (!$("coach").hidden) { coach.hush(); layout(); } Engine.setSelectable(null); Engine.setTarget(null); untip(); if (S.fight) updateHud(); }
 // The hardest thing an opponent could do next, when it would really hurt
 function threat(F) {
   const y = you(); let worst = null; if (!y) return "";
@@ -115,13 +117,13 @@ function openTurn() {
   if (!S.fight || S.fight.over) return; open = true; const F = foes(); if (!F.some(f => f.side === target)) target = F[0] && F[0].side; Engine.setSelectable(F.length > 1 ? F.map(f => f.side) : null); Engine.setTarget(F.length > 1 ? target : null); updateHud();
   if (S.fight.kind === "duel") { Engine.sfx("turn"); navigator.vibrate?.(30); }
   if (S.fight.kind === "mission" && $("auto").checked) { const r = runScript(true); if (r.ok) { say(`Your script picks ${tech(r.id).name}.`); setTimeout(() => choose(r.id), 450); return; } $("auto").checked = false; }
-  ask(); if (S.fight.kind === "mission") coach.turn(you(), id => myMoves().some(m => m.id === id) && canUse(you(), id));
+  ask(); coach.turn(you(), id => myMoves().some(m => m.id === id) && canUse(you(), id), foes()[0]); if (!$("coach").hidden) layout();
 }
 async function choose(id) {
   const y = you(), f = S.fight; if (!open || busy || !y || (id ? !canUse(y, id) : !f.ally || f.ally.used)) return; busy = true; if (id) { const tally = f.tally ||= {}; tally[id] = (tally[id] || 0) + 1; } closeTurn(); Engine.sfx("click"); let again = false;
   try {
     if (f.kind === "duel") { await api("POST", "/api/arena/move", { move: id, target: target || "" }); return; }
-    const d = await api("POST", `/api/battles/${f.id}/${id ? "turn" : "ally"}`, { move: id || undefined, at: f.moves }); if (!id) { f.ally = d.battle.state.ally; const b = $("callAlly"); if (b) b.querySelector(".en").textContent = "Has helped"; } f.moves = d.battle.state.moves; await Engine.playEvents(d.events); if (f !== S.fight) return; $("turnNo").textContent = `Turn ${d.battle.state.turn}`;
+    const d = await api("POST", `/api/battles/${f.id}/${id ? "turn" : "ally"}`, { move: id || undefined, at: f.moves }); if (!id) { f.ally = d.battle.state.ally; const b = $("callAlly"); if (b) b.querySelector(".en").textContent = "Has helped"; } f.moves = d.battle.state.moves; f.turns = d.battle.state.turn; track(f, d.events); await Engine.playEvents(d.events); if (f !== S.fight) return; $("turnNo").textContent = `Turn ${d.battle.state.turn}`;
     if (d.reward) finish(d.reward); else again = true;
   } catch (e) { if (f !== S.fight) return; if (f.kind === "mission" && (!e.status || e.status === 404 || e.status === 409)) { if (await catchUp(f, e)) return; } again = f.kind === "mission" || S.room?.duel?.active === f.you; if (again) { busy = false; openTurn(); again = false; } say(e.message, "err"); }
   finally { busy = false; if (again && f === S.fight) openTurn(); }
@@ -158,12 +160,12 @@ function advice(f) {
   return "The same technique twice in a row is weaker. Mix them, and look for combos: soak a target, then strike with storm.";
 }
 function finish(r, error) {
-  const f = S.fight; if (!f || f.over) return; f.over = true; closeTurn(); coach.end(); say(""); drawers(); const ul = $("endRewards"); ul.replaceChildren(); $("endcard").classList.toggle("lost", !(r && r.won)); $("endTitle").textContent = r ? (r.won ? "Victory" : "Defeat") : "Finished";
+  const f = S.fight; if (!f || f.over) return; f.over = true; closeTurn(); coach.done(!!r?.won); say(""); drawers(); const ul = $("endRewards"); ul.replaceChildren(); $("endcard").classList.toggle("lost", !(r && r.won)); $("endTitle").textContent = r ? (r.won ? "Victory" : "Defeat") : "Finished";
   const li = (k, v) => ul.append(el("li", "", el("span", "", k), typeof v === "string" ? el("b", "", v) : v));
   if (error) ul.append(el("li", "", error));
   else { if (r.grade) li("New grade", GRADES[r.grade]); if (r.ryo) li(r.firstClear ? `Reward, with ${r.bonus} for the first time` : "Reward", coin("ryo", r.ryo)); if (r.extra) li("Of that, as a member", coin("ryo", r.extra)); if (r.tokens) li("Tokens", coin("tokens", r.tokens)); if (r.gems) li("Gems", coin("gems", r.gems)); for (const v of r.vows || []) li("Vow kept", v); if (r.xp) li("Experience", `+${r.xp}`); if (r.ranked) li("Rating", (r.rating >= 0 ? "+" : "−") + Math.abs(r.rating)); if (r.rank) li("New rank", r.rank); if (r.trial) scored(r.trial, li); if (r.clan) { $("endTitle").textContent = "Well fought"; $("endcard").classList.remove("lost"); struck(r.clan, li); } if (r.levelTo > r.levelFrom) li("New level", String(r.levelTo)); for (const g of r.goals || []) li("Achievement", g); if (r.loot?.length) li("Found", loot(r.loot)); }
   const hint = r && !r.won && !error ? advice(f) : ""; $("endTip").textContent = hint; $("endTip").hidden = !hint;
-  $("endAgain").textContent = f.kind === "duel" ? "Next duel" : f.missionId.startsWith("tower:") && r?.won ? "Next floor" : f.missionId.startsWith("exam:") ? "Next fight" : f.missionId.startsWith("trial:") ? "Try again" : "Fight again"; $("endAgain").hidden = f.kind === "duel" ? f.private : f.missionId.startsWith("contract:") ? !!r?.won : f.missionId.startsWith("clan:") || f.missionId.startsWith("exam:") && (!r?.won || !!r.grade); rematch(); $("endcard").hidden = false; layout(); $("endBack").focus({ preventScroll: true });
+  $("endAgain").textContent = f.kind === "duel" ? "Next duel" : f.missionId.startsWith("tower:") && r?.won ? "Next floor" : f.missionId.startsWith("exam:") ? "Next fight" : f.missionId.startsWith("trial:") ? "Try again" : "Fight again"; $("endAgain").hidden = f.kind === "duel" ? f.private : f.missionId.startsWith("contract:") ? !!r?.won : f.missionId.startsWith("clan:") || f.missionId.startsWith("exam:") && (!r?.won || !!r.grade); rematch(); $("endBack").textContent = f.first && r?.won ? "Choose your natures" : "Continue"; if (f.first && r?.won) $("endAgain").hidden = true; $("endShare").hidden = !r?.won || !!f.first || !!S.me.solo; $("endcard").hidden = false; layout(); $("endBack").focus({ preventScroll: true });
 }
 // Another one against the same people: it starts when everybody wants it, and it is only for honour
 function rematch() {
@@ -173,7 +175,13 @@ function rematch() {
 }
 $("endRematch").addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; try { await api("POST", "/api/arena/again"); } catch (x) { b.disabled = false; fail(x); } });
 $("backBtn").addEventListener("click", async () => { try { await api("POST", "/api/arena/back"); $("backBtn").hidden = true; } catch (e) { fail(e); } });
-$("endBack").addEventListener("click", async () => { try { const f = S.fight, first = f?.missionId === "lesson" && f.first; if (f?.kind === "duel") await leaveRoom(); const house = /^(trial|clan):/.exec(f?.missionId || ""); if (house) { await enterHub("ranking"); openRanking(house[1]); return; } await enterHub(first ? "techniques" : "fight"); if (first) toast("Spend your ryo on a first technique. Tap one to see it."); } catch (e) { fail(e); } });
+$("endBack").addEventListener("click", async () => { try { const f = S.fight, first = f?.missionId === "lesson" && f.first; if (f?.kind === "duel" && S.room?.state !== "lobby") await leaveRoom(); const house = /^(trial|clan):/.exec(f?.missionId || ""); if (house) { await enterHub("ranking"); openRanking(house[1]); return; } await enterHub(S.room?.state === "lobby" ? "fight" : first ? "techniques" : f?.kind === "mission" && newcomer() ? "village" : "fight"); } catch (e) { fail(e); } });
+// The card needs somebody to fight: a private room, open to whoever gets the link
+async function challenge() { if (S.room?.state === "lobby" && S.room.private) return S.room.code; if (S.room) await leaveRoom(); S.room = (await api("POST", "/api/arena/enter", { mode: "1v1", private: true })).room; openStream(); return S.room.code; }
+$("endShare").addEventListener("click", async () => {
+  const f = S.fight, b = $("endShare"), E = Engine.fighters.filter(x => x.team !== you()?.team && x.side !== "ally"); if (!f || b.disabled || !E.length) return; b.disabled = true; f.foe = { name: E.map(x => x.name).join(" and "), title: f.kind === "mission" ? E[0].title : "", pic: f.kind === "mission" ? `img/e/${E[0].kind}.webp` : "" };
+  try { await loadMe(); if (await shareCard(f, challenge) && f === S.fight) { $("endAgain").hidden = $("endRematch").hidden = true; $("endBack").textContent = "To your room"; } } catch (e) { fail(e); } finally { b.disabled = false; }
+});
 $("endAgain").addEventListener("click", async () => {
   const f = S.fight, b = $("endAgain"); if (!f || b.disabled) return; b.disabled = true; try { if (f.kind === "duel") { await leaveRoom(); await enterHub("fight"); await enterRoom({ mode: f.mode }); return; } await loadMe(); if (f.missionId.startsWith("exam:")) { const e = S.me.exams.find(x => x.stage > 0); if (!e) { await enterHub("fight"); return; } await startMission({ id: `exam:${e.id}:${e.stage}` }); return; } if (f.missionId.startsWith("trial:")) { await startMission({ id: f.missionId }); return; } const id = f.missionId.startsWith("tower:") ? S.me.tower.next.id : f.missionId, m = [...S.me.missions, ...S.me.hunts.list, S.me.tower.next, S.me.contract].find(x => x.id === id); await startMission(m); } catch (e) { fail(e); } finally { b.disabled = false; }
 });
@@ -183,12 +191,14 @@ $("forfeitBtn").addEventListener("click", async e => {
 });
 
 /* ---------- missions, tower and hunts ---------- */
-const PLACE = { lesson: "day", bandit: "day", acolyte: "dusk", kunoichi: "night", yuki: "day", varga: "storm", doku: "night", ikaru: "storm", onimaru: "dusk", kuro: "night" };
+const PLACE = { lesson: "dusk", bandit: "day", acolyte: "dusk", kunoichi: "night", yuki: "day", varga: "storm", doku: "night", ikaru: "storm", onimaru: "dusk", kuro: "night" };
 const placeOf = m => { const id = m.split(":"); return id[0] === "tower" ? ["dusk", "night", "storm", "day"][Math.floor((id[1] - 1) / 5) % 4] : id[0] === "exam" ? ["night", "day", "dusk", "storm"][(id[2] - 1) % 4] : id[0] === "contract" ? ["dusk", "night", "day", "storm"][(+id[1].slice(-2) + +id[2]) % 4] : id[0] === "trial" || id[0] === "clan" ? S.me.season?.[id[0]].place || "dusk" : S.me.missions.find(x => x.id === id[0])?.place || PLACE[id[1] || id[0]] || "dusk"; };
-function enterFight(f, list, o) { S.fight = f; $("log").replaceChildren(); $("endcard").hidden = true; drawers(); open = false; coach.hush(); show("battle"); say("Get ready"); Engine.preload(list.flatMap(x => (x.moves || []).map(m => m.id))); const p = Engine.setup(list, o); buildHud(); buildMoves(); layout(); return p; }
+function enterFight(f, list, o) { S.fight = f; $("log").replaceChildren(); $("endcard").hidden = true; drawers(); open = false; coach.hush(); show("battle"); say("Get ready"); if (!f.first) Engine.preload(list.flatMap(x => (x.moves || []).map(m => m.id))); const p = Engine.setup(list, o); buildHud(); buildMoves(); layout(); return p; }
+// Whoever has a slow connection waits in front of a painting, not in an empty arena
+const curtain = async p => { const t = setTimeout(() => document.body.classList.add("door-wait"), 400); try { return await p; } finally { clearTimeout(t); document.body.classList.remove("door-wait"); } };
 function enterMission(b) {
-  const st = b.state, first = st.missionId === "lesson" && !S.me.missions.find(m => m.id === "lesson")?.clears; if (first) coach.begin(); else coach.end(); target = "e"; $("autoBtn").hidden = false; $("clock").textContent = ""; $("turnNo").textContent = `Turn ${st.turn}`;
-  Engine.expect(st.ally); return enterFight({ kind: "mission", you: "p", id: b.id, ally: st.ally, missionId: st.missionId, moves: st.moves, first, over: false }, [{ ...st.p, name: S.me.player.username, look: st.p.look || S.me.player.look }, st.e], { team: "p", theme: placeOf(st.missionId) });
+  const st = b.state, first = st.lesson > 0; if (first) coach.begin(); else coach.end(); target = "e"; $("autoBtn").hidden = false; $("clock").textContent = ""; $("turnNo").textContent = `Turn ${st.turn}`;
+  Engine.expect(st.ally); return curtain(enterFight({ kind: "mission", you: "p", id: b.id, ally: st.ally, missionId: st.missionId, moves: st.moves, first, over: false }, [{ ...st.p, name: S.me.player.username, look: st.p.look || S.me.player.look }, st.e], { team: "p", theme: placeOf(st.missionId) }));
 }
 export async function startMission(m, b) {
   if (busy) return; if (S.room) { toast("You are waiting for a duel. Leave the room first.", true); return; } busy = true; if (b) b.disabled = true; let mineF = null, again = false;
@@ -218,18 +228,18 @@ export async function leaveRoom() { closeStream(); S.room = null; try { await ap
 export const leaveLobby = async () => { try { await leaveRoom(); } catch (e) { fail(e); } render(); };
 const placeFor = code => ["dusk", "night", "day", "storm"][[...code].reduce((s, c) => s + c.charCodeAt(0), 0) % 4];
 async function enterDuel(room) {
-  coach.end(); target = null; $("autoBtn").hidden = true; $("auto").checked = false; $("turnNo").textContent = `Turn ${room.duel.turn}`;
-  await enterFight({ kind: "duel", you: room.you, code: room.code, over: false, mode: room.mode, private: room.private }, room.duel.fighters, { team: room.you[0], theme: placeFor(room.code) });
+  if (room.seats.find(s => s?.side === room.you)?.lent) coach.begin(true); else coach.end(); target = null; $("autoBtn").hidden = true; $("auto").checked = false; $("turnNo").textContent = `Turn ${room.duel.turn}`;
+  await curtain(enterFight({ kind: "duel", you: room.you, code: room.code, over: false, mode: room.mode, private: room.private }, room.duel.fighters, { team: room.you[0], theme: placeFor(room.code) }));
 }
 async function onRoom(msg) {
   if (msg.type === "reward") { await Engine.flushed(); if (S.fight?.kind === "duel") finish(msg.reward, msg.error); return; }
   const was = S.room, room = S.room = msg.room, n = msg.type === "room" ? serial : ++serial; if (room.timeLeft) deadline = performance.now() + room.timeLeft; filling();
-  if (room.state === "lobby") { if (!inBattle()) render(); if (was && was.seats.filter(Boolean).length < room.seats.filter(Boolean).length) Engine.sfx("turn"); return; }
+  if (room.state === "lobby") { if (!inBattle()) render(); else if (S.fight?.over && room.seats.every(Boolean)) { $("cardDialog").close(); await enterHub("fight"); } if (was && was.seats.filter(Boolean).length < room.seats.filter(Boolean).length) Engine.sfx("turn"); return; }
   $("backBtn").hidden = room.state !== "play" || !room.seats.find(x => x?.side === room.you)?.bot; if (msg.type === "room" && room.state === "over") rematch();
   const begins = msg.type === "start", joins = msg.type === "sync" && room.state === "play";
   if (begins || joins) { await enterDuel(room); if (begins) { Engine.sfx("gong"); Engine.banner(room.mode === "2v2" ? "Two on two" : "Duel"); await pause(1300); } }
   else if (msg.type === "sync") { await leaveRoom().catch(() => {}); if (!inBattle()) render(); return; }
-  if (S.fight?.kind !== "duel" || msg.type === "room") return; closeTurn(); if (room.state === "over") say(""); const f = S.fight; await Engine.playEvents(msg.events || []);
+  if (S.fight?.kind !== "duel" || msg.type === "room") return; closeTurn(); if (room.state === "over") say(""); const f = S.fight; track(f, msg.events); f.turns = room.duel.turn; await Engine.playEvents(msg.events || []);
   if (f !== S.fight || n !== serial || S.room?.state !== "play") return; $("turnNo").textContent = `Turn ${room.duel.turn}`; updateHud();
   if (room.duel.active === f.you) openTurn(); else { const a = Engine.bySide(room.duel.active), down = you()?.hp <= 0; say(a ? `${down ? "You are down, but your partner fights on. " : ""}${a.name} is choosing` : ""); }
 }

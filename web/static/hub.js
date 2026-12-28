@@ -7,13 +7,16 @@ import { workshopTab, wireWorkshop, drops, mark, stepOf, news as workNews, say a
 import * as Village from "./village.js";
 import { rankingTab, openRanking } from "./season.js";
 import { trialCard } from "./trial.js";
+import { firstStep, armed, countdown, newcomer } from "./first.js";
+import { inviteLink } from "./card.js";
 const Engine = window.KodaEngine, TABS = ["village", "fight", "techniques", "training", "wardrobe", "workshop", "rewards", "shop", "ranking"];
-const V = { tab: "village", fight: "duels", school: "all", open: "", kind: "outfit", page: -1, try: null, run: 0, rite: false, el: "", q: "", now: false, cut: "" }; // what is open right now
+const V = { tab: "village", fight: "", school: "all", open: "", kind: "outfit", page: -1, try: null, run: 0, rite: false, el: "", q: "", now: false, cut: "" }; // what is open right now
 let on = {}; export const wire = h => { on = h; }; // battle and room actions, handed over by app.js
 
 export async function loadMe() { S.me = await api("GET", "/api/me"); return S.me; }
-export async function enterHub(tab) { await loadMe(); S.fight = null; V.try = null; V.open = ""; show("hub"); select(tab || V.tab); }
+export async function enterHub(tab, known) { if (!known) await loadMe(); S.fight = null; V.try = null; V.open = ""; show("hub"); select(tab || V.tab); }
 export async function refresh() { await loadMe(); render(); }
+export const tryOut = natures => armed(natures, on);
 S.reload = refresh; export const startExam = (e, b) => on.mission({ id: `exam:${e.id}:${e.stage}` }, b);
 // Asks before something is spent. go is the button, so that a deal can hold it down
 export function ask(title, text, yes, act, more) { const d = $("askDialog"), old = $("askGo"), b = btn("primary big", yes, async () => { try { await act(b); } finally { if (!b.dataset.stay) d.close(); } }); b.id = "askGo"; old.replaceWith(b); $("askTitle").textContent = title; $("askText").textContent = text; $("askText").hidden = !text; $("askMore").replaceChildren(...(more || [])); d.showModal(); return b; }
@@ -52,8 +55,9 @@ function signs() {
 }
 // One thing worth doing now, for somebody who stands in the village and wonders
 function nextStep() {
-  const me = S.me, m = me.missions.find(x => x.unlocked && !x.clears), exam = me.exams?.find?.(x => x.open && !x.passed); let pic = "", head, text, go;
+  const me = S.me, m = me.missions.find(x => x.unlocked && !x.clears), exam = me.exams?.find?.(x => x.open && !x.passed); let pic = "", head, text, go, over = ""; const first = !me.activeBattle && firstStep(on);
   if (me.activeBattle) { pic = "clash"; head = `You are still fighting ${me.activeBattle.enemy}`; text = "Go on where you left off."; go = btn("primary", "Resume", on.resume); }
+  else if (first) ({ over, head, text, go } = first);
   else if (unchosen()) { head = "Choose your natures"; text = "Two of five. They decide which techniques you can learn."; go = btn("primary", "Choose", () => select("techniques")); }
   else if (me.back) { head = "Welcome back"; text = "Hana kept something for you while you were away."; go = btn("primary", "Collect", () => select("rewards")); }
   else if (!me.gift.taken) { head = "Today's gift is here"; text = "It grows with every day you come back."; go = btn("primary", "Collect", () => select("rewards")); }
@@ -61,7 +65,7 @@ function nextStep() {
   else if (m) { head = m.name; text = m.brief; go = btn("primary", "Fight", () => on.mission(m, go)); }
   else if (!me.contract.done) { pic = me.contract.enemy; head = me.contract.name; text = me.contract.brief; go = btn("primary", "Fight", () => on.mission(me.contract, go)); }
   else { const n = me.tower.next.id.split(":")[1]; head = `Tower, floor ${n}`; text = "Every floor is stronger than the last, and your wounds come with you."; go = btn("primary", "Climb", () => { V.fight = "tower"; select("fight"); }); }
-  const b = $("next"); b.replaceChildren(el("div", "grow", el("span", "over", me.activeBattle ? "Unfinished" : m && me.gift.taken && !me.season?.waiting && !unchosen() ? "Next in the story" : "Next"), el("h3", "", head), el("p", "", text)), go);
+  const b = $("next"); b.replaceChildren(el("div", "grow", el("span", "over", over || (me.activeBattle ? "Unfinished" : m && me.gift.taken && !me.season?.waiting && !unchosen() ? "Next in the story" : "Next")), el("h3", "", head), el("p", "", text)), go);
 }
 export const spare = () => [S.me.paths, S.me.body].reduce((k, P) => k + P.points - Object.values(P.split || {}).reduce((n, x) => n + x, 0), 0);
 const claimable = g => !g.claimed && g.have >= g.need;
@@ -88,7 +92,7 @@ const keepBar = () => el("div", "note-bar keep", el("div", "grow", el("b", "", S
 
 /* ---------- fight ---------- */
 function fightTab() {
-  const me = S.me, out = []; if (me.player.guest && me.player.xp > 0) out.push(keepBar());
+  const me = S.me, out = []; V.fight ||= newcomer() ? "story" : "duels"; if (me.player.guest && me.player.xp > 0) out.push(keepBar());
   if (S.room && S.room.state === "lobby") return [...out, lobby()];
   if (me.activeBattle) { const n = el("div", "note-bar", el("div", "grow", el("b", "", `You are still fighting ${me.activeBattle.enemy}.`))); n.append(btn("primary", "Resume", on.resume), btn("soft", "Give up", async e => deal(e.currentTarget, () => api("POST", `/api/battles/${me.activeBattle.id}/forfeit`), () => "You gave up that fight."))); out.push(n); }
   out.push(stick(segment([["duels", "Duels"], ["story", "Story"], ["contract", "Contract"], ["tower", "Tower"], ["hunts", "Hunts"], ["exams", "Exams"]], V.fight, id => { V.fight = id; toTabs(); render(); })));
@@ -174,14 +178,15 @@ function lobby() {
   const room = S.room, box = el("div", "list"), two = room.mode === "2v2", sides = two ? ["a1", "b1", "a2", "b2"] : ["a1", "b1"], free = room.seats.filter(s => !s).length;
   box.append(el("h2", "", room.private ? `Private ${two ? "2 vs 2" : "1 vs 1"}` : free ? "Looking for players" : "Everyone is here"));
   if (room.private && free) {
-    const link = `${S.server || location.origin}/#join=${room.code}`, share = navigator.share && !S.server, send = btn("primary", share ? "Invite a friend" : "Copy the invite link", async () => { try { if (share) await navigator.share({ title: "Koda", text: "Fight me in Koda", url: link }); else { await navigator.clipboard.writeText(link); toast("Link copied. Send it to your friend."); } } catch (e) { if (e.name !== "AbortError") toast(`The code is ${room.code}.`); } });
-    box.append(el("div", "row", send, el("b", "code", room.code)), el("p", "dim", "Your friend opens the link and is in the room. No account needed. The code works too."));
+    const link = inviteLink(room.code), share = navigator.share && !S.server, send = btn("primary", share ? "Invite a friend" : "Copy the invite link", async () => { try { if (share) await navigator.share({ title: "Koda", text: "Fight me in Koda", url: link }); else { await navigator.clipboard.writeText(link); toast("Link copied. Send it to your friend."); } } catch (e) { if (e.name !== "AbortError") toast(`The code is ${room.code}.`); } });
+    box.append(el("div", "row", send, el("b", "code", room.code)), el("p", "dim", S.door?.guests === false ? "Your friend opens the link, chooses a name and a password, and is in the room. The code works too." : "Your friend opens the link and is in the room. No account needed. The code works too."));
   }
   if (S.fillAt && free) { const n = el("b", ""), tick = () => { if (!box.isConnected && n.textContent) return; n.textContent = Math.max(0, Math.ceil((S.fillAt - performance.now()) / 1000)); setTimeout(tick, 250); }; box.append(el("p", "fill", "If nobody comes, bots take the free seats in ", n, " s.")); tick(); }
   const seats = el("div", "seats", el("h4", "", "Team one"), el("h4", "", "Team two"));
   sides.forEach((side, i) => { const s = room.seats[i]; if (!s) { const b = btn("seat free", two ? "Free, sit here" : room.private ? "Waiting for your friend" : "Waiting for a player", async () => { try { await api("POST", "/api/arena/switch", { side }); } catch (e) { fail(e); } }); b.disabled = !two; seats.append(b); return; } seats.append(el("div", "seat" + (s.side === room.you ? " you" : ""), named(s.name, s), el("span", "dim", `Level ${s.level}, rating ${s.rating}`), s.title ? el("span", "sz-title", s.title) : null)); });
+  const quick = room.private && !two && !free; if (quick && room.host) box.append(countdown(room)); if (room.seats.some(s => s?.lent && s.side === room.you)) box.append(el("p", "wel-lent", "You are new here, so Hana lends you four techniques for this duel."));
   const start = btn("primary big", free ? "Start with bots" : "Start the duel", async () => { try { await api("POST", "/api/arena/start"); } catch (e) { fail(e); } }); start.hidden = !room.host;
-  box.append(seats, el("p", "dim", free ? "Duels with bots don't change your rating and pay less." : room.host ? "" : "Waiting for the host to start."), el("div", "row", start, btn("soft big", "Leave", on.leave))); return box;
+  box.append(seats, el("p", "dim", free ? "Duels with bots don't change your rating and pay less." : room.host ? "" : quick ? "The duel starts in a moment." : "Waiting for the host to start."), el("div", "row", start, btn("soft big", "Leave", on.leave))); return box;
 }
 
 /* ---------- techniques ---------- */
@@ -248,7 +253,7 @@ function sheet(t, rank) {
 function guide() {
   const g = el("div", "guide"), w = el("div", "wheel"); NATURES.forEach((n, i) => { const s = el("span", "glyph", GLYPH[n]); s.dataset.e = n; w.append(s, el("b", "", ELEMENT[n]), i < 4 ? "beats" : "beats fire"); });
   const list = o => { const dl = el("dl"); for (const [k, v] of o) dl.append(el("dt", "", k), el("dd", "", v)); return dl; }, c = Object.values(S.me.conditions);
-  g.append(el("p", "", "You take turns. A fight begins with a full pool of energy, and the pool grows with every level. Little comes back by itself, so mix techniques with attacks of your weapon, which are free and give energy back. Charge gives the most. Strong techniques also need a few turns of rest."), el("h3", "", "Nature"), w, el("p", "dim", "A fighter takes on the nature of the last technique they used. The badge next to their name shows it. Attack with the nature that beats it to hit harder."),
+  g.append(el("p", "", "You take turns. A fight begins with a full pool of energy, and the pool grows with every level. Little comes back by itself, so mix techniques with attacks of your weapon, which are free and give energy back. Charge gives the most. Strong techniques also need a few turns of rest. In a duel, whoever does not begin stands behind Guard and Bulwark until their own first turn."), el("h3", "", "Nature"), w, el("p", "dim", "A fighter takes on the nature of the last technique they used. The badge next to their name shows it. Attack with the nature that beats it to hit harder."),
     el("h3", "", "Combinations"), list(COMBOS.map(([name, on, by]) => [name, `${by.map((e, i) => (i ? ELEMENT[e].toLowerCase() : ELEMENT[e])).join(" or ")} on a ${STATE[on]} target. ${COMBO_TEXT[name]}`])),
     el("h3", "", "Know your opponent"), el("p", "dim", "Hold a fighter's name to see their training, their techniques and how long each one still rests. Hold your own technique to see the damage it would do right now."), el("h3", "", "Companions"), el("p", "dim", "A pet acts by itself every third turn. The number beside its picture counts down."),
     el("h3", "", "What can happen to an opponent"), list(c.filter(k => !k.good).map(k => [k.name, k.text])), el("h3", "", "What can protect you"), list(c.filter(k => k.good && k.name !== cond("charging").name).map(k => [k.name, k.text]))); return g;

@@ -1,6 +1,7 @@
 // The main screen: a village seen from the hill opposite. Every building is a door to one part of the game.
 // The picture comes from art/village.py; a map beside it says which building a point belongs to and how far away it is.
 import { $ } from "./ui.js";
+import { fileAt } from "./at.js";
 const PLACES = ["", "fight", "techniques", "training", "wardrobe", "rewards", "shop", "ranking", "workshop"];
 // where the signs hang, and what the eye goes to when somebody walks in
 const SIGN = { fight: [.5, .643], techniques: [.4275, .205], training: [.288, .497], wardrobe: [.826, .635], rewards: [.700, .512], shop: [.196, .637], ranking: [.609, .333], workshop: [.873, .490] };
@@ -49,7 +50,7 @@ let moved = false, hint = 1, pan = .5, panV = 0, panT = null, zoom = 1, aim = [.
 
 function program(v, f) { const p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(k); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o); }
   gl.linkProgram(p); const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); } return { p, u }; }
-const image = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => i.decode().then(() => ok(i), () => ok(i)); i.onerror = () => no(new Error(src)); i.src = src; });
+const image = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => i.decode().then(() => ok(i), () => ok(i)); i.onerror = () => no(new Error(src)); i.src = fileAt(src); });
 function texture(img, sharp, alpha) { const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!alpha); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
   for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, sharp ? gl.NEAREST : gl.LINEAR], [gl.TEXTURE_MAG_FILTER, sharp ? gl.NEAREST : gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return x; }
 
@@ -77,7 +78,7 @@ let loading = null;
 async function load() {
   const w = time(); if (w === when && tex.pic) return; if (loading) return loading;
   const need = Math.max(innerWidth, innerHeight * WIDE) * Math.min(2, devicePixelRatio || 1), small = matchMedia("(pointer: coarse)").matches || (window.KodaEngine?.quality ?? 3) < 2, size = small ? "-m" : need > 2700 ? "" : "-m";
-  loading = (async () => { const get = [image(`img/village-${w}${size}.webp`)]; if (!tex.map) get.push(image("img/village-map.png"), image("img/villagers.webp")); const [pic, map, folk] = await Promise.all(get); if (gl.isContextLost()) return;
+  loading = (async () => { const get = [image(`img/village-${w}${size}.webp`)]; if (!tex.map) get.push(image("img/village-map.webp"), image("img/villagers.webp")); const [pic, map, folk] = await Promise.all(get); if (gl.isContextLost()) return;
     if (map) { tex.map = texture(map, true); tex.far = texture(map); tex.folk = texture(folk, false, true); const c = document.createElement("canvas"); c.width = 640; c.height = 360; const x = c.getContext("2d", { willReadFrequently: true }); x.imageSmoothingEnabled = false; x.drawImage(map, 0, 0, 640, 360); grid = x.getImageData(0, 0, 640, 360); }
     if (tex.pic) gl.deleteTexture(tex.pic); tex.pic = texture(pic); when = w; })();
   try { await loading; } finally { loading = null; }

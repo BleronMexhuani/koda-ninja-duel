@@ -681,7 +681,7 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 	var b *game.Battle
 	var refused error
 	build := func(rec *game.Progress) (*game.State, error) {
-		hero := game.Hero{Name: p.Username, Level: p.Level, Look: rec.Dress(p.Look), Moves: rec.Kit(loadout), Paths: rec.Training(), Body: rec.Body(), Pouch: rec.Carried(), Member: p.Member, Grade: rec.Grade()}
+		hero := game.Hero{Name: p.Username, Level: p.Level, Look: rec.Dress(p.Look), Moves: rec.Kit(loadout), Paths: rec.Training(), Body: rec.Body(), Pouch: rec.Carried(), Member: p.Member, Grade: rec.Grade(), Pupil: at.clears["lesson"].Clears == 0}
 		if refused = rec.Enter(m, p.Member); refused == nil {
 			switch m.Mode {
 			case "tower":

@@ -4,43 +4,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#140a0d">
-<meta name="description" content="Ninja duels in 3D, one on one or two on two. Learn techniques, dress your ninja, climb the tower.">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Koda: Path of the Storm</title>
+<!--card-->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="img/icon-192.png">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap">
 <link rel="stylesheet" href="styles.css">
-<script type="module" src="app.js"></script>
+<script type="module" src="door.js"></script>
 </head>
 <body data-view="boot">
 <div id="stage" class="stage"></div>
+<picture class="door-pic" id="doorPic"><source media="(orientation: portrait)" srcset="img/door-tall.webp"><img src="img/door-wide.webp" alt="" fetchpriority="high"></picture>
 <p class="toast" id="toast" role="status" aria-live="polite"></p>
 
-<div id="boot" class="boot"><b>Koda</b><span>Path of the Storm</span><div class="load"><i id="bootBar"></i></div><p id="bootMsg"></p></div>
+<div id="boot" class="boot"><b>Koda</b><span>Path of the Storm</span><div class="load"><i id="bootBar"></i></div><p id="bootMsg" role="status"></p><p class="door-fact" id="bootFact"></p></div>
 
 <!-- Auth -->
 <section id="authView" class="auth">
   <h1>Koda<small>Path of the Storm</small></h1>
   <div class="play"><button class="primary big" id="playNow" type="button">Play now</button><p id="playHint"></p><button class="soft" id="offlineB" type="button" hidden>Play offline instead</button></div>
   <details id="account" class="account"><summary>I have an account, or want one</summary>
-  <form class="card" id="authForm" novalidate>
+  <form class="card" id="authForm" method="post" action="/" novalidate>
     <div class="seg" role="tablist">
       <button type="button" role="tab" id="modeLogin" aria-selected="true">Log in</button>
       <button type="button" role="tab" id="modeRegister" aria-selected="false">New ninja</button>
     </div>
-    <label for="username">Username</label>
+    <label for="username" id="nameLabel">Name</label>
     <input id="username" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required minlength="3" maxlength="20">
     <label for="password">Password</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128">
+    <div class="door-pass"><input id="password" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"><button type="button" id="peek" aria-label="Show the password" aria-pressed="false">Show</button></div>
     <p class="dim" id="authHint"></p>
     <p class="error" id="authError" role="alert"></p>
-    <button class="primary big" id="authSubmit" type="submit">Log in</button>
+    <button class="primary big" id="authSubmit" type="submit" disabled>Log in</button>
   </form></details>
 </section>
 
@@ -91,9 +91,11 @@
   </aside>
   <div class="end" id="endcard" hidden><div class="card">
     <h2 id="endTitle"></h2><ul id="endRewards"></ul><p class="endtip" id="endTip" hidden></p>
-    <div class="row"><button class="primary big" id="endBack" type="button">Continue</button><button class="soft big" id="endAgain" type="button">Fight again</button><button class="soft big" id="endRematch" type="button" hidden>Rematch</button></div>
+    <div class="row"><button class="primary big" id="endBack" type="button">Continue</button><button class="soft big" id="endAgain" type="button">Fight again</button><button class="soft big" id="endRematch" type="button" hidden>Rematch</button></div><button class="soft card-open" id="endShare" type="button" hidden>Share this victory</button>
   </div></div>
 </section>
+
+<dialog class="card keeper card-box" id="cardDialog" aria-label="Your victory"></dialog>
 
 <dialog class="card keeper" id="askDialog"><h2 id="askTitle"></h2><p class="dim" id="askText"></p><div id="askMore"></div><div class="row"><button class="primary big" id="askGo" type="button"></button><button class="soft big" id="askNo" type="button">Back</button></div></dialog>
 

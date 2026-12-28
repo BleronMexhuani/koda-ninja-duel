@@ -50,6 +50,7 @@ type arena struct {
 	closed bool
 	pairs  map[[2]int64]int // how often two people met today
 	day    string
+	past   map[string]pastRoom // rooms that are gone, for links that are opened late
 
 	turn, anim, bot, fill time.Duration // overridable in tests
 }
@@ -68,6 +69,7 @@ type seat struct {
 	member   bool
 	grade    int
 	title    string
+	lent     bool // plays with borrowed techniques
 	bot      bool // nobody behind it, or its player left or fell asleep
 	left     bool
 	missed   int
@@ -84,6 +86,7 @@ type room struct {
 	mode     string
 	private  bool
 	host     int64
+	opener   string  // who made it
 	seats    []*seat // game.DuelSides order; nil when free
 	duel     *game.Duel
 	state    string // "lobby", "play" or "over"
@@ -95,7 +98,7 @@ type room struct {
 }
 
 func newArena(settle settleFunc, log *slog.Logger) *arena {
-	a := &arena{rooms: map[string]*room{}, where: map[int64]*room{}, here: map[int64]time.Time{}, settle: settle, log: log, turn: turnTime, anim: perEventTime, bot: botDelay, fill: fillAfter}
+	a := &arena{rooms: map[string]*room{}, where: map[int64]*room{}, here: map[int64]time.Time{}, past: map[string]pastRoom{}, settle: settle, log: log, turn: turnTime, anim: perEventTime, bot: botDelay, fill: fillAfter}
 	go func() {
 		for range time.Tick(time.Minute) {
 			if !a.sweep() {
@@ -120,7 +123,7 @@ func (a *arena) sweep() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, r := range a.rooms {
-		if r.state != "play" && time.Since(r.touched) > roomIdle {
+		if r.state != "play" && time.Since(r.touched) > roomIdle && !r.waitedFor() {
 			a.drop(r)
 		}
 	}
@@ -129,10 +132,16 @@ func (a *arena) sweep() bool {
 			delete(a.here, id)
 		}
 	}
+	for code, p := range a.past {
+		if time.Since(p.at) > pastFor {
+			delete(a.past, code)
+		}
+	}
 	return !a.closed
 }
 
 func (a *arena) drop(r *room) {
+	a.remember(r)
 	delete(a.rooms, r.code)
 	r.step++
 	for _, s := range r.seats {
@@ -162,6 +171,7 @@ type seatView struct {
 	Online bool      `json:"online"`
 	Again  bool      `json:"again,omitempty"`
 	Left   bool      `json:"left,omitempty"`
+	Lent   bool      `json:"lent,omitempty"`
 }
 
 type roomView struct {
@@ -188,7 +198,7 @@ func (r *room) view(playerID int64) roomView {
 			v.You = s.side
 		}
 		v.Seats = append(v.Seats, &seatView{Side: s.side, Name: s.name, Look: s.look, Level: s.level, Rating: s.rating, Member: s.member, Grade: s.grade, Title: s.title,
-			Bot: s.bot, Host: s.playerID != 0 && s.playerID == r.host, Online: s.bell != nil || time.Since(s.asked) < 5*time.Second, Again: s.again, Left: s.left})
+			Bot: s.bot, Host: s.playerID != 0 && s.playerID == r.host, Online: s.bell != nil || time.Since(s.asked) < 5*time.Second, Again: s.again, Left: s.left, Lent: s.lent})
 	}
 	if r.state == "lobby" && !r.fillAt.IsZero() {
 		v.FillIn = max(1, time.Until(r.fillAt).Milliseconds())
@@ -280,7 +290,7 @@ func (a *arena) newCode() string {
 		for i := range b {
 			b[i] = codeLetters[int(b[i])%len(codeLetters)]
 		}
-		if a.rooms[string(b)] == nil {
+		if _, old := a.past[string(b)]; a.rooms[string(b)] == nil && !old {
 			return string(b)
 		}
 	}
@@ -290,7 +300,7 @@ func (a *arena) create(mode string, private bool, s *seat) (*room, error) {
 	if a.where[s.playerID] != nil {
 		return nil, errInRoom
 	}
-	r := &room{code: a.newCode(), mode: mode, private: private, host: s.playerID, state: "lobby", seats: make([]*seat, len(game.DuelSides(mode))), touched: time.Now()}
+	r := &room{code: a.newCode(), mode: mode, private: private, host: s.playerID, opener: s.name, state: "lobby", seats: make([]*seat, len(game.DuelSides(mode))), touched: time.Now()}
 	a.rooms[r.code] = r
 	a.sit(r, 0, s)
 	return r, nil
@@ -751,7 +761,9 @@ func (a *arena) leave(playerID int64) error {
 
 // ---------- HTTP ----------
 
-func (s *Server) seatFor(ctx context.Context, p *store.Player) (*seat, error) {
+// seatFor makes a seat out of a player. In a duel among friends somebody who has
+// not chosen a way yet borrows a few techniques.
+func (s *Server) seatFor(ctx context.Context, p *store.Player, friendly bool) (*seat, error) {
 	moves, err := s.st.Loadout(ctx, p.ID)
 	if err != nil {
 		return nil, err
@@ -760,7 +772,11 @@ func (s *Server) seatFor(ctx context.Context, p *store.Player) (*seat, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &seat{playerID: p.ID, paths: rec.Training(), body: rec.Body(), pouch: rec.Carried(), name: p.Username, look: rec.Dress(p.Look), level: p.Level, rating: p.Rating, moves: rec.Kit(moves), member: p.Member, grade: rec.Grade(), title: p.Title}, nil
+	kit, lent := rec.Kit(moves), false
+	if friendly && len(rec.Natures) == 0 {
+		kit, lent = borrow(kit)
+	}
+	return &seat{lent: lent, playerID: p.ID, paths: rec.Training(), body: rec.Body(), pouch: rec.Carried(), name: p.Username, look: rec.Dress(p.Look), level: p.Level, rating: p.Rating, moves: kit, member: p.Member, grade: rec.Grade(), title: p.Title}, nil
 }
 
 // arenaEnter handles the three ways into a room.
@@ -778,7 +794,12 @@ func (s *Server) arenaEnter(w http.ResponseWriter, r *http.Request, p *store.Pla
 		writeErr(w, http.StatusBadRequest, "mode must be 1v1 or 2v2")
 		return
 	}
-	me, err := s.seatFor(r.Context(), p)
+	if body.Code != "" && !s.linkLim.allow(clientIP(r, s.cfg.TrustProxy)) { // codes are short, so nobody may try many
+		w.Header().Set("Retry-After", "30")
+		writeErr(w, http.StatusTooManyRequests, "too many attempts, wait a moment and try again")
+		return
+	}
+	me, err := s.seatFor(r.Context(), p, body.Private || body.Code != "")
 	if err != nil {
 		s.internal(w, err)
 		return

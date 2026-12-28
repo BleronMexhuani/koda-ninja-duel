@@ -1,6 +1,6 @@
 // Choosing natures, the forms of a technique, and the exams.
 import { $, el, btn, img, api, fail, toast, S, ELEMENT, GLYPH, NATURES, GRADES, glyphs, gradeMark, inWords, plural, purse, coin, num, bondOf, lacks } from "./ui.js";
-import { deal, render, startExam, ask } from "./hub.js";
+import { deal, render, startExam, ask, tryOut } from "./hub.js";
 const Engine = window.KodaEngine, SAYS = { fire: "Burns, blasts and the hardest single blows.", wind: "Many cuts, dodging and fire that spreads.", storm: "Critical hits, stuns and broken spells.", earth: "Armour, thorns and blows nothing stops.", water: "Healing, cold and patience." };
 const N = { picks: null, seen: null, asked: 0 }, name = id => S.me.allTechniques[id].name;
 
@@ -18,7 +18,7 @@ export function naturesView(close) {
     out.push(el("div", "list", ...pairs.map(id => { const t = S.me.allTechniques[id], c = el("article", "bond", img(`img/t/${id}.webp`), el("div", "", el("h3", "", glyphs(t), t.name), el("p", "dim", t.desc))); return c; })), el("p", "dim", `Together they open ${opened(P)} techniques of nature. ${pairs.length > 1 ? "The ones" : "The one"} above ${pairs.length > 1 ? "need" : "needs"} both.`)); }
   const s = N.seen; if (s?.no) out.push(el("p", "lock", s.no[0].toUpperCase() + s.no.slice(1) + "."));
   else if (s) { const l = el("ul", "facts"); if (s.add?.length) l.append(el("li", "good", `You learn ${s.add.map(name).join(" and ")} at once`)); if (s.drop?.length) l.append(el("li", "bad", `You forget ${s.drop.map(name).join(", ")}`)); if (s.back && Object.keys(s.back).length) l.append(el("li", "good", `You get back ${inWords(s.back)}`)); if (l.childNodes.length) out.push(l); }
-  if (moved || !chosen.length) { const cost = s?.pay || {}, short = lacks(cost), go = btn("primary big", chosen.length ? "Change natures" : "This is my way", () => deal(go, () => api("PUT", "/api/natures", { natures: P }), () => `You are a ninja of ${P.map(n => ELEMENT[n].toLowerCase()).join(" and ")}.`, () => { N.picks = N.seen = null; close?.(); })); if (cost.tokens) go.append(purse(cost)); go.disabled = !s || !!s.no || !!short; out.push(el("div", "row", go, short ? el("span", "lock grow", short) : P.length < 2 ? el("span", "dim grow", `Pick ${P.length ? "one more" : "two"}.`) : null)); }
+  if (moved || !chosen.length) { const cost = s?.pay || {}, short = lacks(cost), go = btn("primary big", chosen.length ? "Change natures" : "This is my way", () => deal(go, () => api("PUT", "/api/natures", { natures: P }), () => `You are a ninja of ${P.map(n => ELEMENT[n].toLowerCase()).join(" and ")}.`, () => { const got = [...P]; N.picks = N.seen = null; close?.(); if (!chosen.length) setTimeout(() => tryOut(got), 900); })); if (cost.tokens) go.append(purse(cost)); go.disabled = !s || !!s.no || !!short; out.push(el("div", "row", go, short ? el("span", "lock grow", short) : P.length < 2 ? el("span", "dim grow", `Pick ${P.length ? "one more" : "two"}.`) : null)); }
   return out;
 }
 
