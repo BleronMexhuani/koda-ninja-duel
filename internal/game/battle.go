@@ -17,6 +17,7 @@ type State struct {
 	Clock     float64 `json:"clock,omitempty"` // time since the last full round
 	Moves     int     `json:"moves"`           // how many the player has made
 	Ally      *Ally   `json:"ally,omitempty"`  // who can be called, see allies.go
+	Lesson    int     `json:"lesson,omitempty"` // the first fight of all: which step comes next, see lesson.go
 }
 
 // Battle wraps a state with a random source and an event log for one request.
@@ -46,6 +47,7 @@ type Hero struct {
 	// Member shows the crest of the Storm Circle. It changes nothing in the fight.
 	Member bool
 	Grade  int
+	Pupil  bool // has never fought before
 }
 
 // NewBattle builds the opening state for a mission. The returned events cover
@@ -89,6 +91,9 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 		s.E.Status[twist] = 2
 	} else if twist != "" {
 		s.E.Status[twist] = 99
+	}
+	if h.Pupil && m.ID == "lesson" {
+		b.school()
 	}
 	s.P.Gauge, s.E.Gauge = 0, fullGauge/2 // the player always begins
 	b.begin(&s.P)
@@ -156,7 +161,10 @@ func (b *Battle) PlayerMove(id string) error {
 			break
 		}
 		if !lost {
-			mv, _ := b.think(f, []*Fighter{foe}, []*Fighter{f}, temperOf(s.MissionID))
+			mv := b.planned(f)
+			if mv == "" {
+				mv, _ = b.think(f, []*Fighter{foe}, []*Fighter{f}, temperOf(s.MissionID))
+			}
 			b.perform(f, foe, mv)
 		}
 		b.companion(f, []*Fighter{foe})
