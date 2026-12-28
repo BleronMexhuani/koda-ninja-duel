@@ -22,10 +22,10 @@ const DuelPoints = 10
 
 // PathList in the order of the circle.
 var PathList = []PathInfo{
-	{"fire", "Fire", []string{"+0.6% damage", "+1% more with fire techniques"}, "Backdraft", "One attack in five leaves you kindled: the next one hits 30% harder."},
+	{"fire", "Fire", []string{"+0.5% damage", "+1% more with fire techniques"}, "Backdraft", "One attack in five leaves you kindled: the next one hits 30% harder."},
 	{"wind", "Wind", []string{"+0.3% speed, so your turns come sooner", "+0.2% chance to dodge", "+1% damage with wind techniques"}, "Slipstream", "Every blow you dodge gives you 15 energy."},
-	{"storm", "Storm", []string{"+1% chance of a critical hit", "+2% critical damage", "+1% damage with storm techniques"}, "Overcharge", "Critical hits also burn 10 of the target's energy."},
-	{"earth", "Earth", []string{"+0.3% health", "+1% chance to throw 30% of a blow back", "+1% damage with earth techniques"}, "Bedrock", "Below a third of your health you take 12% less damage."},
+	{"storm", "Storm", []string{"+1% chance of a critical hit", "+1.5% critical damage", "+1% damage with storm techniques"}, "Overcharge", "Critical hits also burn 10 of the target's energy."},
+	{"earth", "Earth", []string{"+0.3% health", "+1% chance to throw 30% of a blow back", "+1% damage with earth techniques"}, "Bedrock", "Below a third of your health you take 10% less damage."},
 	{"water", "Water", []string{"+1 energy each turn for every 5 points", "+0.7% chance to wash a condition off each turn", "+1% damage with water techniques"}, "Deep Well", "Washing a condition off also heals you for 6."},
 }
 
@@ -61,6 +61,21 @@ func (p *Progress) Training() Paths {
 	out := Paths{}
 	for id, n := range p.Paths {
 		out[id] = float64(n)
+	}
+	return out
+}
+
+// rest spreads the points nobody has given out yet evenly over the five natures.
+func (p Paths) rest(level int) Paths {
+	left, out := float64(PointsFor(level)), Paths{}
+	for id, n := range p {
+		out[id] = n
+		left -= n
+	}
+	for _, id := range natures {
+		if left > 0 {
+			out[id] += left / float64(len(natures))
+		}
 	}
 	return out
 }

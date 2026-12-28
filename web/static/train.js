@@ -33,7 +33,7 @@ function bodyPage(render) {
     row.append(el("span", "glyph", ATTR[a.id]), el("h3", "", a.name), el("div", "stepper", less, el("b", "", String(n)), more), bar, el("p", "dim", a.text), el("p", "", say(a.per)), a.cost ? el("p", "takes", say(a.cost)) : ""); return row;
   });
   const back = btn("soft", "Take all back", () => set({})); back.disabled = !used;
-  return [el("div", "row", el("p", "dim grow", "Every level gives you one point for your body. Everything you gain costs a little elsewhere. Move them for free between fights."), el("b", "left" + (left ? " some" : ""), left ? `${plural(left, "point")} to give` : "All points given")), el("h3", "", "Ways to fight"), ready, el("div", "row", el("h3", "grow", "Your own split"), back), el("div", "list", ...rows), el("p", "dim", `In duels everybody fights with ${B.duel} points, split the way you split yours.`)];
+  return [el("div", "row", el("p", "dim grow", "Every level gives you one point for your body. Everything you gain costs a little elsewhere. Move them for free between fights. Points you have not given out are spread evenly for you."), el("b", "left" + (left ? " some" : ""), left ? `${plural(left, "point")} to give` : "All points given")), el("h3", "", "Ways to fight"), ready, el("div", "row", el("h3", "grow", "Your own split"), back), el("div", "list", ...rows), el("p", "dim", `In duels everybody fights with ${B.duel} points, split the way you split yours.`)];
 }
 const ATTR = { health: "命", chakra: "気", attack: "攻", defense: "守", agility: "速", critical: "急", mastery: "五" };
 function pouchPage(render) {

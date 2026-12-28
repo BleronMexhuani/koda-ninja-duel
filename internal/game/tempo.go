@@ -12,6 +12,8 @@ const (
 	fastest   = 1.35
 	stumble   = 250.0 // what somebody steady loses when a stun, ice or sleep would have held it
 	waitKeeps = 350.0 // what is left in the gauge of somebody who only waits
+
+	quickKeeps = 500.0 // and of somebody who used a quick technique
 )
 
 // Energy flows so that one breath is enough for the next technique: a fight
@@ -21,7 +23,7 @@ const (
 	turnEnergy  = 16 // what comes back at the start of every turn
 	foeEnergy   = 13 // the same for the opponents in missions
 	foeStart    = 18 // and what they begin with on top of their own
-	headStart   = 36 // on top, for those who don't begin a duel
+	headStart   = 22 // on top, for those who don't begin a duel
 )
 
 // Wait is the turn nobody uses: no energy, but the next turn comes sooner.

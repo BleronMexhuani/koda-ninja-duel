@@ -4,12 +4,15 @@ import "math"
 
 // worth is roughly how much health a turn of a condition is worth.
 var worth = map[string]float64{
-	"burn": 6, "blackfire": 9.5, "poison": 5, "bleed": 4.5, "stun": 20, "freeze": 24, "sleep": 15, "fear": 6, "confuse": 7,
-	"blind": 7, "seal": 6, "chill": 4, "weak": 4.5, "expose": 4.5, "wet": 3,
-	"wound": 3, "wither": 7, "static": 5, "root": 6, "tag": 6.5, "dream": 8.5, "flow": 7, "keen": 4.5, "evasion": 9, "thorns": 6, "kindled": 6, "warlord": 14,
-	"opening": 5, "bulwark": 6.5, "swift": 6.5, "warded": 5,
-	"echo": 13, "candle": 20, "poised": 14, "guard": 11, "smoke": 12, "veil": 10, "mirror": 15, "regen": 7, "haste": 5, "fury": 6, "steady": 3,
+	"burn": 5.5, "blackfire": 9.5, "poison": 6.5, "bleed": 4.5, "stun": 20, "freeze": 24, "sleep": 15, "fear": 6, "confuse": 7,
+	"blind": 7, "seal": 6, "chill": 4, "weak": 4.5, "expose": 4.5, "wet": 2,
+	"wound": 3, "wither": 7, "static": 5, "root": 4, "tag": 7.5, "dream": 5, "flow": 7, "keen": 4.5, "evasion": 9, "thorns": 6, "kindled": 6, "warlord": 8,
+	"opening": 5, "bulwark": 6.5, "swift": 6.5, "warded": 3,
+	"echo": 13, "candle": 14, "poised": 12, "guard": 11, "smoke": 12, "veil": 7, "mirror": 9, "regen": 7, "haste": 5, "fury": 6, "steady": 1.5,
 }
+
+// quickWorth is what it is worth that the next turn comes sooner.
+const quickWorth = 10
 
 // think chooses a technique and a target. The lower temper is, the more often
 // the best option is taken. It serves enemies, bots and players who ran out of time.
@@ -44,6 +47,9 @@ func (c *core) think(a *Fighter, foes, team []*Fighter, temper float64) (id, tar
 		t, rank, _ := a.move(m.ID)
 		base := price * (float64(min(t.Gain, 100-a.Energy+CostOf(a, t))) - float64(CostOf(a, t)))
 		base += c.selfWorth(a, team, t, rank, threat)
+		if t.Quick {
+			base += quickWorth
+		}
 		if t.Rewind > 0 {
 			for k, n := range a.Cooldowns {
 				if k != m.ID {
@@ -157,11 +163,7 @@ func (c *core) hitWorth(a, d *Fighter, t Technique, rank int) float64 {
 	}
 	if d.Status["guard"] > 0 && !t.Shatter && t.Pierce != "full" {
 		effects = 0
-		if t.Pierce == "half" {
-			dmg *= .6
-		} else {
-			dmg *= .3
-		}
+		dmg *= d.lets(t)
 	}
 	v := min(dmg, float64(d.HP)) * (1 + t.Leech*.6)
 	if dmg >= float64(d.HP) && d.Status["candle"] == 0 {
