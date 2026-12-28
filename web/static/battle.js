@@ -189,7 +189,7 @@ $("forfeitBtn").addEventListener("click", async e => {
 /* ---------- missions, tower and hunts ---------- */
 const PLACE = { lesson: "dusk", bandit: "day", acolyte: "dusk", kunoichi: "night", yuki: "day", varga: "storm", doku: "night", ikaru: "storm", onimaru: "dusk", kuro: "night" };
 const placeOf = m => { const id = m.split(":"); return id[0] === "tower" ? ["dusk", "night", "storm", "day"][Math.floor((id[1] - 1) / 5) % 4] : id[0] === "exam" ? ["night", "day", "dusk", "storm"][(id[2] - 1) % 4] : id[0] === "contract" ? ["dusk", "night", "day", "storm"][(+id[1].slice(-2) + +id[2]) % 4] : S.me.missions.find(x => x.id === id[0])?.place || PLACE[id[1] || id[0]] || "dusk"; };
-function enterFight(f, list, o) { S.fight = f; $("log").replaceChildren(); $("endcard").hidden = true; drawers(); open = false; coach.hush(); show("battle"); say("Get ready"); Engine.preload(list.flatMap(x => (x.moves || []).map(m => m.id))); const p = Engine.setup(list, o); buildHud(); buildMoves(); layout(); return p; }
+function enterFight(f, list, o) { S.fight = f; $("log").replaceChildren(); $("endcard").hidden = true; drawers(); open = false; coach.hush(); show("battle"); say("Get ready"); if (!f.first) Engine.preload(list.flatMap(x => (x.moves || []).map(m => m.id))); const p = Engine.setup(list, o); buildHud(); buildMoves(); layout(); return p; }
 // Whoever has a slow connection waits in front of a painting, not in an empty arena
 const curtain = async p => { const t = setTimeout(() => document.body.classList.add("door-wait"), 400); try { return await p; } finally { clearTimeout(t); document.body.classList.remove("door-wait"); } };
 function enterMission(b) {
