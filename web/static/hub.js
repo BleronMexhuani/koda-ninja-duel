@@ -4,6 +4,7 @@ import { trainTab } from "./train.js";
 import { naturesView, openNatures, unchosen, formsView, examsTab } from "./rites.js";
 import { shopTab, shopNews } from "./shop.js";
 import * as Village from "./village.js";
+import { rankingTab } from "./season.js";
 const Engine = window.KodaEngine, TABS = ["village", "fight", "techniques", "training", "wardrobe", "rewards", "shop", "ranking"];
 const V = { tab: "village", fight: "duels", school: "all", open: "", kind: "outfit", page: -1, try: null, run: 0, rite: false, el: "", q: "", now: false, cut: "" }; // what is open right now
 let on = {}; export const wire = h => { on = h; }; // battle and room actions, handed over by app.js
@@ -43,8 +44,8 @@ new MutationObserver(() => { if (!inHub()) { Village.close(); Engine.start(); } 
 // What each sign says under the name, and whether something new waits behind the door
 function signs() {
   const me = S.me, p = me.player, gifts = (me.gift.taken ? 0 : 1) + [...me.goals, ...me.daily, ...me.weekly].filter(claimable).length + (me.back ? 1 : 0), pts = spare(), known = me.techniques.filter(t => t.owned).length, done = me.missions.filter(m => m.clears).length;
-  const say = { fight: me.activeBattle ? "A fight is waiting" : done < me.missions.length ? `Story ${done} of ${me.missions.length}` : `Tower, floor ${me.tower.next.id.split(":")[1]}`, techniques: unchosen() ? "Choose your natures" : `${known} of ${me.techniques.length} learned`, training: pts > 0 ? plural(pts, "point") + " to spend" : "Nature training", wardrobe: `${me.wardrobe.filter(i => i.owned).length} pieces`, rewards: gifts ? `${gifts} waiting` : "All collected", shop: p.member ? "Storm Circle" : "Gems and more", ranking: `Rating ${p.rating}` };
-  const news = { fight: !!me.activeBattle, techniques: unchosen(), training: pts > 0, rewards: gifts > 0, shop: shopNews() };
+  const say = { fight: me.activeBattle ? "A fight is waiting" : done < me.missions.length ? `Story ${done} of ${me.missions.length}` : `Tower, floor ${me.tower.next.id.split(":")[1]}`, techniques: unchosen() ? "Choose your natures" : `${known} of ${me.techniques.length} learned`, training: pts > 0 ? plural(pts, "point") + " to spend" : "Nature training", wardrobe: `${me.wardrobe.filter(i => i.owned).length} pieces`, rewards: gifts ? `${gifts} waiting` : "All collected", shop: p.member ? "Storm Circle" : "Gems and more", ranking: me.season?.waiting ? "A reward waits" : `${me.season?.ranks[me.season.rank].name || "Rating"}, ${p.rating}` };
+  const news = { fight: !!me.activeBattle, techniques: unchosen(), training: pts > 0, rewards: gifts > 0, shop: shopNews(), ranking: !!me.season?.waiting };
   for (const b of document.querySelectorAll(".signs button")) { b.querySelector("small").textContent = say[b.dataset.tab]; b.classList.toggle("news", !!news[b.dataset.tab]); }
 }
 // One thing worth doing now, for somebody who stands in the village and wonders
@@ -54,10 +55,11 @@ function nextStep() {
   else if (unchosen()) { head = "Choose your natures"; text = "Two of five. They decide which techniques you can learn."; go = btn("primary", "Choose", () => select("techniques")); }
   else if (me.back) { head = "Welcome back"; text = "Hana kept something for you while you were away."; go = btn("primary", "Collect", () => select("rewards")); }
   else if (!me.gift.taken) { head = "Today's gift is here"; text = "It grows with every day you come back."; go = btn("primary", "Collect", () => select("rewards")); }
+  else if (me.season?.waiting) { head = "A season has ended"; text = "Your reward for it is ready."; go = btn("primary", "See it", () => select("ranking")); }
   else if (m) { head = m.name; text = m.brief; go = btn("primary", "Fight", () => on.mission(m, go)); }
   else if (!me.contract.done) { pic = me.contract.enemy; head = me.contract.name; text = me.contract.brief; go = btn("primary", "Fight", () => on.mission(me.contract, go)); }
   else { const n = me.tower.next.id.split(":")[1]; head = `Tower, floor ${n}`; text = "Every floor is stronger than the last, and your wounds come with you."; go = btn("primary", "Climb", () => { V.fight = "tower"; select("fight"); }); }
-  const b = $("next"); b.replaceChildren(el("div", "grow", el("span", "over", me.activeBattle ? "Unfinished" : m && me.gift.taken && !unchosen() ? "Next in the story" : "Next"), el("h3", "", head), el("p", "", text)), go);
+  const b = $("next"); b.replaceChildren(el("div", "grow", el("span", "over", me.activeBattle ? "Unfinished" : m && me.gift.taken && !me.season?.waiting && !unchosen() ? "Next in the story" : "Next"), el("h3", "", head), el("p", "", text)), go);
 }
 export const spare = () => [S.me.paths, S.me.body].reduce((k, P) => k + P.points - Object.values(P.split || {}).reduce((n, x) => n + x, 0), 0);
 const claimable = g => !g.claimed && g.have >= g.need;
@@ -67,11 +69,11 @@ export function render() {
   const home = V.tab === "village"; $("homeB").hidden = home; $("panel").hidden = home; $("next").hidden = !home; $("saveMe").hidden = !p.guest; if (home) { $("detail").hidden = $("tray").hidden = true; signs(); nextStep(); return; }
   const top = $("panel").scrollTop; const kids = { fight: fightTab, techniques: techTab, training: () => trainTab(render), wardrobe: wardrobeTab, rewards: rewardsTab, shop: shopTab, ranking: rankingTab }[V.tab](); $("panel").replaceChildren(...(V.tab === "wardrobe" ? kids : [el("div", "sheet", ...kids)])); $("panel").scrollTop = top; if (V.tab === "wardrobe" && V.kind !== "colours") shelve(); renderDetail(); $("saveMe").hidden = !p.guest; const t = V.tab === "wardrobe" ? tray(V.try || p.look) : null; $("tray").hidden = !t; if (t) $("tray").replaceChildren(...t.childNodes); layout();
 }
-const segment = (items, cur, pick) => { const s = el("div", "seg"); s.setAttribute("role", "tablist"); for (const [id, name] of items) { const b = btn("", name, () => { Engine.sfx("click"); pick(id); }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", id === cur); s.append(b); } requestAnimationFrame(() => { const on = s.querySelector("[aria-selected=true]"); if (on && s.scrollWidth > s.clientWidth) s.scrollLeft = on.offsetLeft - s.offsetLeft - (s.clientWidth - on.offsetWidth) / 2; const ends = () => { s.classList.toggle("more", s.scrollLeft + s.clientWidth < s.scrollWidth - 4); s.classList.toggle("past", s.scrollLeft > 4); }; ends(); s.addEventListener("scroll", ends, { passive: true }); }); return s; };
+export const segment = (items, cur, pick) => { const s = el("div", "seg"); s.setAttribute("role", "tablist"); for (const [id, name] of items) { const b = btn("", name, () => { Engine.sfx("click"); pick(id); }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", id === cur); s.append(b); } requestAnimationFrame(() => { const on = s.querySelector("[aria-selected=true]"); if (on && s.scrollWidth > s.clientWidth) s.scrollLeft = on.offsetLeft - s.offsetLeft - (s.clientWidth - on.offsetWidth) / 2; const ends = () => { s.classList.toggle("more", s.scrollLeft + s.clientWidth < s.scrollWidth - 4); s.classList.toggle("past", s.scrollLeft > 4); }; ends(); s.addEventListener("scroll", ends, { passive: true }); }); return s; };
 // The painted head of a page: a view of the world, what the page is, and what matters there today
-const scene = (pic, title, text, ...more) => { const s = el("header", "scene"), v = img(pic); v.alt = ""; s.append(v, el("div", "", el("h2", "", title), el("p", "", text), ...more)); return s; };
+export const scene = (pic, title, text, ...more) => { const s = el("header", "scene"), v = img(pic); v.alt = ""; s.append(v, el("div", "", el("h2", "", title), el("p", "", text), ...more)); return s; };
 const pips = (n, of, name) => { const p = el("span", "pips"); p.setAttribute("role", "img"); p.setAttribute("aria-label", name); for (let i = 0; i < of; i++) p.append(el("i", i < n ? "on" : "")); return p; };
-const stick = (...k) => el("div", "stick", ...k);
+export const stick = (...k) => el("div", "stick", ...k);
 // Another category starts at its first entry, without sending somebody who has scrolled all the way back up
 function toTabs() { const p = $("panel"), s = p.querySelector(".stick"); if (!s) return; s.style.position = "static"; const y = s.offsetTop + s.offsetParent.offsetTop * (s.offsetParent !== p ? 1 : 0) - 8; s.style.position = ""; p.scrollTop = Math.min(p.scrollTop, y); }
 // Runs one purchase or claim, then shows the new state
@@ -111,7 +113,7 @@ function story() {
     return el("section", "part", b, open ? el("div", "list", ...list.map(mission)) : "");
   })];
 }
-const meter = k => { const m = el("span", "meter"), i = el("i"); i.style.width = `${Math.round(k * 100)}%`; m.append(i); m.setAttribute("aria-hidden", "true"); return m; };
+export const meter = k => { const m = el("span", "meter"), i = el("i"); i.style.width = `${Math.round(k * 100)}%`; m.append(i); m.setAttribute("aria-hidden", "true"); return m; };
 function contract() {
   const c = S.me.contract, e = c.enemyInfo, left = el("b", ""), day = new Date().getUTCDate(), tick = () => { if (new Date().getUTCDate() !== day) { if (left.isConnected) refresh().catch(fail); return; } const m = Math.max(0, Math.ceil((Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1) - Date.now()) / 6e4)); left.textContent = m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; if (!left.dataset.on || left.isConnected) { left.dataset.on = 1; setTimeout(tick, 15000); } }; tick();
   const pay = el("div", "prize", coin("ryo", c.ryo), c.tokens ? coin("tokens", c.tokens) : "", c.gems ? coin("gems", c.gems) : ""), b = btn(c.done ? "soft big" : "primary big", c.done ? "Done today" : `Fight ${e.name}`, () => on.mission(c, b)); b.disabled = c.done || !c.unlocked || !!S.me.activeBattle || !!S.room;
@@ -174,7 +176,7 @@ function lobby() {
   }
   if (S.fillAt && free) { const n = el("b", ""), tick = () => { if (!box.isConnected && n.textContent) return; n.textContent = Math.max(0, Math.ceil((S.fillAt - performance.now()) / 1000)); setTimeout(tick, 250); }; box.append(el("p", "fill", "If nobody comes, bots take the free seats in ", n, " s.")); tick(); }
   const seats = el("div", "seats", el("h4", "", "Team one"), el("h4", "", "Team two"));
-  sides.forEach((side, i) => { const s = room.seats[i]; if (!s) { const b = btn("seat free", two ? "Free, sit here" : room.private ? "Waiting for your friend" : "Waiting for a player", async () => { try { await api("POST", "/api/arena/switch", { side }); } catch (e) { fail(e); } }); b.disabled = !two; seats.append(b); return; } seats.append(el("div", "seat" + (s.side === room.you ? " you" : ""), named(s.name, s), el("span", "dim", `Level ${s.level}, rating ${s.rating}`))); });
+  sides.forEach((side, i) => { const s = room.seats[i]; if (!s) { const b = btn("seat free", two ? "Free, sit here" : room.private ? "Waiting for your friend" : "Waiting for a player", async () => { try { await api("POST", "/api/arena/switch", { side }); } catch (e) { fail(e); } }); b.disabled = !two; seats.append(b); return; } seats.append(el("div", "seat" + (s.side === room.you ? " you" : ""), named(s.name, s), el("span", "dim", `Level ${s.level}, rating ${s.rating}`), s.title ? el("span", "sz-title", s.title) : null)); });
   const start = btn("primary big", free ? "Start with bots" : "Start the duel", async () => { try { await api("POST", "/api/arena/start"); } catch (e) { fail(e); } }); start.hidden = !room.host;
   box.append(seats, el("p", "dim", free ? "Duels with bots don't change your rating and pay less." : room.host ? "" : "Waiting for the host to start."), el("div", "row", start, btn("soft big", "Leave", on.leave))); return box;
 }
@@ -364,11 +366,4 @@ function rewardsTab() {
   const hello = me.back ? el("div", "gift", el("div", "grow", el("h3", "", "Welcome back"), el("span", "dim", "Hana kept this for you.")), pay(me.back), btn("gold", "Collect", e => deal(e.currentTarget, () => api("POST", "/api/claim", { kind: "back", id: "" }), got))) : "";
   const order = x => (claimable(x) ? 0 : x.claimed ? 2 : 1), by = (a, b) => order(a) - order(b), n = me.goals.filter(x => x.claimed).length;
   return [scene("img/vista-day-m.webp", "Rewards", "A gift every day, three tasks, and achievements that stay.", el("p", "left", n < me.goals.length ? `${n} of ${me.goals.length} achievements` : "Every achievement is yours")), me.player.guest ? keepBar() : "", hello, week, gift, el("h3", "", "This week"), el("p", "dim", T >= most ? "Every task of the week is done. New ones on Monday." : `Collect daily tasks: ${T} of ${most} so far. It starts again on Monday.`), bar, el("h3", "", "Today"), el("div", "list", ...[...me.daily].sort(by).map(x => goal(x, "daily"))), el("h3", "", `Achievements, ${n} of ${me.goals.length}`), el("div", "list", ...[...me.goals].filter(x => !x.claimed).sort(by).map(x => goal(x, "goal"))), n ? kept(me.goals.filter(x => x.claimed)) : ""].filter(Boolean);
-}
-
-/* ---------- ranking ---------- */
-function rankingTab() {
-  const t = el("table"), h = el("tr"); for (const x of ["", "Ninja", "Rating", "Duels won", "Tower", "Level"]) h.append(el("th", "", x)); const body = el("tbody"); t.append(el("thead", "", h), body);
-  const top = el("div", "podium-row"), me = el("b", "");
-  api("GET", "/api/leaderboard").then(d => { const at = d.rows.findIndex(r => r.username === d.you); me.textContent = at >= 0 ? `Place ${at + 1}` : "Not in the list yet"; top.replaceChildren(...[1, 0, 2].filter(i => d.rows[i]).map(i => { const r = d.rows[i]; return el("div", `stand s${i + 1}` + (r.username === d.you ? " you" : ""), el("span", "medal", String(i + 1)), named(r.username, r), el("span", "dim", `Level ${r.level}`), el("div", "block", el("b", "", String(r.rating)))); })); body.replaceChildren(...d.rows.map((r, i) => { const tr = el("tr", (r.username === d.you ? "you" : "") + (i < 3 ? ` podium t${i + 1}` : "")); for (const x of [i < 3 ? el("span", "medal", String(i + 1)) : i + 1, named(r.username, r), r.rating, r.duelWins, r.floor, r.level]) tr.append(el("td", "", x)); return tr; }).slice(3)); }).catch(fail); return [scene("img/vista-dusk-m.webp", "Ranking", "Duels against real people move your rating.", el("p", "left", me)), top, t];
 }

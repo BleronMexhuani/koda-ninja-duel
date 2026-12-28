@@ -437,7 +437,13 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		s.internal(w, err)
 		return
 	}
+	season, err := s.seasonBrief(ctx, p)
+	if err != nil {
+		s.internal(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"season": season,
 		"player": p, "techniques": techs, "missions": missions, "activeBattle": active, "inRoom": s.arena.has(p.ID), "solo": s.cfg.Solo,
 		"wardrobe": wardrobe, "legends": game.Legends, "goals": goals, "daily": daily,
 		"gift":  map[string]any{"taken": rec.Gift, "day": day, "ryo": giftRyo, "tokens": giftTokens, "grace": rec.Grace},

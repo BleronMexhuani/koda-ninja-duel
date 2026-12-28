@@ -67,6 +67,7 @@ type seat struct {
 	pouch    []string
 	member   bool
 	grade    int
+	title    string
 	bot      bool // nobody behind it, or its player left or fell asleep
 	left     bool
 	missed   int
@@ -155,6 +156,7 @@ type seatView struct {
 	Rating int       `json:"rating"`
 	Member bool      `json:"member,omitempty"`
 	Grade  int       `json:"grade,omitempty"`
+	Title  string    `json:"title,omitempty"`
 	Bot    bool      `json:"bot"`
 	Host   bool      `json:"host"`
 	Online bool      `json:"online"`
@@ -185,7 +187,7 @@ func (r *room) view(playerID int64) roomView {
 		if s.playerID == playerID && !s.left {
 			v.You = s.side
 		}
-		v.Seats = append(v.Seats, &seatView{Side: s.side, Name: s.name, Look: s.look, Level: s.level, Rating: s.rating, Member: s.member, Grade: s.grade,
+		v.Seats = append(v.Seats, &seatView{Side: s.side, Name: s.name, Look: s.look, Level: s.level, Rating: s.rating, Member: s.member, Grade: s.grade, Title: s.title,
 			Bot: s.bot, Host: s.playerID != 0 && s.playerID == r.host, Online: s.bell != nil || time.Since(s.asked) < 5*time.Second, Again: s.again, Left: s.left})
 	}
 	if r.state == "lobby" && !r.fillAt.IsZero() {
@@ -452,7 +454,7 @@ func (a *arena) start(r *room) error {
 			r.withBots = true
 		}
 		s := r.seats[i]
-		entries[i] = game.DuelEntry{Name: s.name, Look: s.look, Moves: s.moves, Paths: s.paths, Body: s.body, Pouch: s.pouch, Member: s.member, Grade: s.grade}
+		entries[i] = game.DuelEntry{Name: s.name, Look: s.look, Moves: s.moves, Paths: s.paths, Body: s.body, Pouch: s.pouch, Member: s.member, Grade: s.grade, Title: s.title}
 	}
 	d, events, err := game.NewDuel(r.mode, entries, rng)
 	if err != nil {
@@ -551,7 +553,7 @@ func (a *arena) after(r *room, events []game.Event) func() {
 				s.tell("reward", map[string]any{"error": "The result could not be saved, so nothing was paid out."})
 			} else {
 				p := seats[i]
-				s.tell("reward", map[string]any{"reward": map[string]any{"won": p.Won, "ryo": p.Ryo, "tokens": p.Tokens, "xp": p.XP, "rating": p.Rating, "ranked": ranked}})
+				s.tell("reward", map[string]any{"reward": map[string]any{"won": p.Won, "ryo": p.Ryo, "tokens": p.Tokens, "xp": p.XP, "rating": p.Rating, "rank": p.Rank, "ranked": ranked}})
 			}
 		}
 	}
@@ -642,6 +644,7 @@ func settlement(r *room, ranked bool) []store.DuelSeat {
 	for _, s := range r.seats {
 		early = early || s.left && r.duel.Turn < earlyTurns
 	}
+	short := r.duel.Turn < earlyTurns // over in a moment: it pays, but it says nothing about who is better
 	out := make([]store.DuelSeat, len(r.seats))
 	for i, s := range r.seats {
 		won := s.side[:1] == r.duel.Winner
@@ -671,9 +674,12 @@ func settlement(r *room, ranked bool) []store.DuelSeat {
 		}
 		if s.left { // walking out forfeits the payout, even if the partner wins
 			p.Ryo, p.XP, p.Tokens, p.Rating = 0, 0, 0, min(p.Rating, 0)
-		} else if early {
+		} else if early || short {
 			p.Rating = 0
+		} else if s.bot { // it slept, and a bot finished the duel
+			p.Rating = min(p.Rating, 0)
 		}
+		p.Counts = ranked && !short && !s.left && !s.bot
 		out[i] = p
 	}
 	return out
@@ -754,7 +760,7 @@ func (s *Server) seatFor(ctx context.Context, p *store.Player) (*seat, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &seat{playerID: p.ID, paths: rec.Training(), body: rec.Body(), pouch: rec.Carried(), name: p.Username, look: p.Look, level: p.Level, rating: p.Rating, moves: rec.Kit(moves), member: p.Member, grade: rec.Grade()}, nil
+	return &seat{playerID: p.ID, paths: rec.Training(), body: rec.Body(), pouch: rec.Carried(), name: p.Username, look: p.Look, level: p.Level, rating: p.Rating, moves: rec.Kit(moves), member: p.Member, grade: rec.Grade(), title: p.Title}, nil
 }
 
 // arenaEnter handles the three ways into a room.
