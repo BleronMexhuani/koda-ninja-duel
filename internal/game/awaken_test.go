@@ -54,7 +54,7 @@ func TestAwakeningsAreFair(t *testing.T) {
 		}
 		rate := contest(t, 5000, first(true), first(false))
 		t.Logf("%-10s %d%%", a.Of, rate)
-		if rate < 48 || rate > 60 {
+		if rate < 50 || rate > 58 {
 			t.Errorf("an awakened %s wins %d%% of duels against the old one", a.Of, rate)
 		}
 	}

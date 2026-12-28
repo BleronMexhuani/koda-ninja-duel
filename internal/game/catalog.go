@@ -45,7 +45,7 @@ type Technique struct {
 	Pass      bool     `json:"pass,omitempty"`     // hands every condition of the caster to the target
 	Delay     int      `json:"delay,omitempty"`    // turns of rest added to everything the target knows
 	Steal     bool     `json:"steal,omitempty"`    // takes the target's good conditions for the caster
-	Quick     bool     `json:"quick,omitempty"`    // the next turn comes a third sooner
+	Quick     bool     `json:"quick,omitempty"`    // the next turn comes in half the time
 	Effects   []Effect `json:"effects,omitempty"`
 
 	// Shop data. Only techniques with Shop=true can be owned by players.
@@ -295,7 +295,7 @@ func init() {
 			Desc: "They hang in the dark and sing. One by one they turn around, and every one of them wears a face you know."},
 		{ID: "ownfuneral", Name: "Your Own Funeral", School: "illusion", Element: "illusion", Cost: 70, Cooldown: 5, Attack: true, Lo: 27, Hi: 32, Hits: 1, Pierce: "full", Finish: .9, Effects: []Effect{fx("fear", 2), fx("wound", 2)}, Shop: true, Price: 18000, Gems: 420, ReqLevel: 10,
 			Desc: "Lanterns on black water, and people in white who won't look up. Then they see whose name is on the stone."},
-		{ID: "redmoon", Name: "Thousand Nights", School: "illusion", Element: "illusion", Cost: 75, Cooldown: 5, Attack: true, Lo: 6, Hi: 8, Hits: 4, Pierce: "full", Sure: true, Effects: []Effect{fx("fear", 2), fx("weak", 1), fx("sleep", 1)}, Shop: true, Price: 20000, Gems: 450, ReqLevel: 9, ReqGoal: "crowhunter",
+		{ID: "redmoon", Name: "Thousand Nights", School: "illusion", Element: "illusion", Cost: 75, Cooldown: 5, Attack: true, Lo: 6, Hi: 8, Hits: 4, Pierce: "full", Sure: true, Effects: []Effect{fx("fear", 2), fx("weak", 2), fx("sleep", 1)}, Shop: true, Price: 20000, Gems: 450, ReqLevel: 9, ReqGoal: "crowhunter",
 			Desc: "Under the red moon a second lasts a thousand nights. They live through every one of them."},
 
 		{ID: Focus, Name: "Charge", School: "support", Element: "spirit", Gain: 55, Desc: "Gather your energy in one deep breath. Enough for most techniques. Always available."},
@@ -357,21 +357,21 @@ var Enemies = map[string]Enemy{
 		Look: Look{Face: "wise", Hair: "topknot", Outfit: "kimono", Weapon: "staff", Skin: "honey", HairC: "#b9b4aa", Eyes: "#5d7a4a", A: "#6f8a5a", B: "#e6dcc4", T: "#b07a3c"}},
 	"bandit": {ID: "bandit", Name: "Gorou", Title: "Road bandit", MaxHP: 90, Power: .8, Moves: []string{"strike", "shuriken", "guard"}, Energy: 20,
 		Look: Look{Face: "worn", Hair: "dreads", Outfit: "rogue", Weapon: "odachi", Pet: "wolf", Skin: "bronze", HairC: "#2b1d14", Eyes: "#5a3c1c", A: "#7a3b22", B: "#3a3f34", T: "#8d7a58"}},
-	"acolyte": {ID: "acolyte", Name: "Sen", Title: "Ash acolyte", MaxHP: 120, Power: .92, Moves: []string{"staff", "orbs", "barrier", "purify"}, Energy: 25,
+	"acolyte": {ID: "acolyte", Name: "Sen", Title: "Ash acolyte", MaxHP: 82, Power: .78, Moves: []string{"staff", "orbs", "barrier", "purify"}, Energy: 25,
 		Look: Look{Face: "young", Hair: "shaved", Outfit: "monk", Weapon: "staff", Pet: "turtle", Skin: "sand", HairC: "#1c1a1a", Eyes: "#4d6b8c", A: "#55606e", B: "#2b323c", T: "#a9b6c4"}},
-	"kunoichi": {ID: "kunoichi", Name: "Mirei", Title: "Reed-marsh kunoichi", MaxHP: 140, Power: .93, Swift: .05, Moves: []string{"strike", "shuriken", "smoke", "windblade", "viperkiss", "guard"}, Energy: 30,
+	"kunoichi": {ID: "kunoichi", Name: "Mirei", Title: "Reed-marsh kunoichi", MaxHP: 140, Power: 0.95, Swift: .05, Moves: []string{"strike", "shuriken", "smoke", "windblade", "viperkiss", "guard"}, Energy: 30,
 		Look: Look{Face: "sharp", Hair: "twintails", Outfit: "shinobi", Gear: "halfmask", Weapon: "daggers", Pet: "cat", Skin: "ivory", HairC: "#1d2b33", Eyes: "#3f8f88", A: "#1f4a4a", B: "#2f6a62", T: "#cfd8c8"}},
-	"yuki": {ID: "yuki", Name: "Yuki", Title: "Widow of the white pass", MaxHP: 145, Power: .93, Moves: []string{"strike", "frostlance", "glaciertomb", "mirage", "purify", "guard"}, Energy: 30,
+	"yuki": {ID: "yuki", Name: "Yuki", Title: "Widow of the white pass", MaxHP: 145, Power: 0.93, Moves: []string{"strike", "frostlance", "glaciertomb", "mirage", "purify", "guard"}, Energy: 30,
 		Look: Look{Face: "fair", Hair: "princess", Outfit: "kimono", Weapon: "fan", Pet: "fox", Skin: "ivory", HairC: "#d8dde6", Eyes: "#6fb7dd", A: "#b9c9da", B: "#3c5878", T: "#eef3f8"}},
-	"varga": {ID: "varga", Name: "Varga", Title: "Storm-monk of the pass", MaxHP: 190, Power: 1.04, Moves: []string{"staff", "bolt", "orbs", "barrier", "storm", "mend"}, Energy: 30,
+	"varga": {ID: "varga", Name: "Varga", Title: "Storm-monk of the pass", MaxHP: 190, Power: 1.00, Moves: []string{"staff", "bolt", "orbs", "barrier", "storm", "mend"}, Energy: 30,
 		Look: Look{Face: "elder", Hair: "long", Outfit: "monk", Gear: "straw", Weapon: "ringstaff", Pet: "owl", Skin: "honey", HairC: "#3a3340", Eyes: "#8a5fd0", A: "#3b2c5c", B: "#1f1a30", T: "#b89c5a"}},
-	"doku": {ID: "doku", Name: "Doku", Title: "Apothecary of the black marsh", MaxHP: 195, Power: 1.00, Moves: []string{"strike", "viperkiss", "fireball", "quagmire", "smoke", "shadowbind"}, Energy: 30,
+	"doku": {ID: "doku", Name: "Doku", Title: "Apothecary of the black marsh", MaxHP: 195, Power: 1.04, Moves: []string{"strike", "viperkiss", "fireball", "quagmire", "smoke", "shadowbind"}, Energy: 30,
 		Look: Look{Face: "steady", Hair: "swept", Outfit: "wanderer", Gear: "hood", Back: "scroll", Weapon: "daggers", Pet: "toad", Skin: "ash", HairC: "#23301f", Eyes: "#9ab83a", A: "#2f3a26", B: "#4a4030", T: "#7d8a3c"}},
-	"ikaru": {ID: "ikaru", Name: "Ikaru", Title: "The Thunder Sage", MaxHP: 205, Power: .95, Swift: -.03, Moves: []string{"staff", "bolt", "thunderhawk", "barrier", "storm", "mend", "thunderstep"}, Energy: 40, Rank: 2,
+	"ikaru": {ID: "ikaru", Name: "Ikaru", Title: "The Thunder Sage", MaxHP: 205, Power: 0.95, Swift: -.03, Moves: []string{"staff", "bolt", "thunderhawk", "barrier", "storm", "mend", "thunderstep"}, Energy: 40, Rank: 2,
 		Look: Look{Face: "stern", Hair: "mane", Outfit: "monk", Back: "drums", Weapon: "ringstaff", Pet: "dragon", Skin: "honey", HairC: "#e8e6df", Eyes: "#ffd25e", A: "#d9d2bf", B: "#2c4a78", T: "#d6a53e"}},
-	"onimaru": {ID: "onimaru", Name: "Onimaru", Title: "General of the red gate", MaxHP: 245, Power: 0.97, Moves: []string{"strike", "stonefang", "mountainfist", "emberheart", "phoenix", "guard"}, Energy: 40, Rank: 2,
+	"onimaru": {ID: "onimaru", Name: "Onimaru", Title: "General of the red gate", MaxHP: 245, Power: 0.90, Moves: []string{"strike", "stonefang", "mountainfist", "emberheart", "phoenix", "guard"}, Energy: 40, Rank: 2,
 		Look: Look{Face: "fierce", Hair: "spikytail", Outfit: "samurai", Gear: "oni", Back: "cape", Weapon: "odachi", Skin: "bronze", HairC: "#17120f", Eyes: "#d8782a", A: "#7d1c18", B: "#1b1c24", T: "#c9963c"}},
-	"kuro": {ID: "kuro", Name: "Kuro", Title: "The Crow Sage", MaxHP: 215, Power: .98, Moves: []string{"strike", "crowstorm", "crowveil", "foxlantern", "nightmaregate", "fireball", "blacksun"}, Energy: 45, Rank: 2,
+	"kuro": {ID: "kuro", Name: "Kuro", Title: "The Crow Sage", MaxHP: 215, Power: 1.13, Moves: []string{"strike", "crowstorm", "crowveil", "foxlantern", "nightmaregate", "fireball", "blacksun"}, Energy: 45, Rank: 2,
 		Look: Look{Face: "refined", Hair: "long", Outfit: "crow", Back: "wings", Weapon: "scythe", Pet: "crow", Skin: "ivory", HairC: "#121116", Eyes: "#c0161a", A: "#17161b", B: "#6e1214", T: "#8f8a80"}},
 }
 

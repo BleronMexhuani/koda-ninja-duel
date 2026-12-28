@@ -206,7 +206,7 @@ func TestTechniqueBalance(t *testing.T) {
 		}
 		rate := 100 * won[x.ID] / played[x.ID]
 		t.Logf("%-13s cost %3d  %2d%%", x.ID, x.Cost, rate)
-		if rate < 36 || rate > 66 {
+		if rate < 40 || rate > 65 {
 			t.Errorf("%s wins %d%% of duels", x.ID, rate)
 		}
 	}
@@ -276,7 +276,7 @@ func TestNatureTrainingIsFair(t *testing.T) {
 	for _, id := range natures {
 		rate := contest(t, 10000, func(e *DuelEntry) { e.Paths = Paths{id: 1} }, func(e *DuelEntry) { e.Paths = nil })
 		t.Logf("all points in %-5s against an even split: %d%%", id, rate)
-		if rate < 44 || rate > 58 {
+		if rate < 46 || rate > 58 {
 			t.Errorf("%s training wins %d%% of duels", id, rate)
 		}
 	}

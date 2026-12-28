@@ -621,7 +621,7 @@ func TestNobodyLosesMoreThanTwoTurnsInARow(t *testing.T) {
 	}
 	most, lost, all := 0, 0, 0
 	for _, mode := range []string{"1v1", "2v2"} {
-		for seed := range uint64(400) {
+		for seed := range uint64(1500) {
 			d, _, err := NewDuel(mode, testEntries(len(DuelSides(mode)), append([]string{"strike"}, holds...)...), rnd(seed))
 			if err != nil {
 				t.Fatal(err)

@@ -35,15 +35,15 @@ The server creates its tables on startup.
 
 ## How the game works
 
-**Turns.** Every technique costs or gives energy, and strong ones rest for a few turns. A fight starts half full, and both sides gain 16 energy at the start of their turn. Attacks crit 10% of the time for 1.5×. Charge (+45 energy, enough for most techniques) is always available and needs no slot. You take up to 8 techniques into a fight.
+**Turns.** Every technique costs or gives energy, and strong ones rest for a few turns. A fight begins with a full pool (100 energy at level 1, 6 more with every level, 200 for everybody in duels), and 8 energy come back at the start of every turn. Attacks crit 10% of the time for 1.5×. Charge (+55 energy, enough for most techniques) is always available and needs no slot. You take up to 8 techniques into a fight. Nobody loses more than two turns in a row, whatever holds them.
 
 **Nature.** Fire beats wind, wind beats storm, storm beats earth, earth beats water, water beats fire. A fighter takes on the nature of the last technique they used.
 
 **Combinations.** Some techniques react to a condition the target already has: steel and earth shatter a frozen target, storm runs through a soaked one, fire makes poison explode, wind spreads a fire, and water turns it to blinding steam.
 
-**Conditions.** 34 of them, from Burn and Black Flame to Sleep, Fear and Crow Veil. The game explains each one when you point at it or tap it.
+**Conditions.** 43 of them, from Burn and Black Flame to Sleep, Fear and Crow Veil. The game explains each one when you point at it or tap it.
 
-**Duels.** Pick 1 vs 1 or 2 vs 2 for a ranked match, or open a private room and share its five-letter code. The host can fill free seats with bots. Everyone has 175 health whatever their level, and each turn lasts 30 seconds. A bot takes over for anyone who misses two turns in a row.
+**Duels.** Pick 1 vs 1 or 2 vs 2 for a ranked match, or open a private room and share its five-letter code. The host can fill free seats with bots. The faster ninja begins, and everybody else stands ready behind Guard and Bulwark until their own first turn. Everyone has 175 health whatever their level, and each turn lasts 30 seconds. A bot takes over for anyone who misses two turns in a row.
 
 | Duel | Win | Loss | Rating |
 |---|---|---|---|
@@ -81,11 +81,11 @@ The server creates its tables on startup.
 | Technique | Nature | Energy | Price | What it does |
 |---|---|---|---|---|
 | Shuriken Volley | steel | 15 | starter | 3 × 5–6 damage, Bleed 2 (30%), breaks storms, slips past guard |
-| Strike | steel | +10 | starter | 2 × 5–7 damage |
+| Strike | steel | +10 | starter | 2 × 6–8 damage |
 | Viper Kiss | void | 30 | 550 ryo | 3 × 5–6 damage, Poison 4 |
-| Mirage Rush | steel | 50 | 1500 ryo | 5 × 7–8 damage, Blind (50%), breaks storms |
-| Thousand Blades | steel | 60 | 1600 ryo | 6 × 6–7 damage, Bleed 3, slips past guard |
-| Moonlit Cut | spirit | 85 | 3400 ryo | 44–50 damage, Exposed 2, heals from damage, ignores guard |
+| Mirage Rush | steel | 55 | 1500 ryo | 5 × 7–8 damage, Blind (50%), breaks storms |
+| Thousand Blades | steel | 55 | 1600 ryo | 6 × 5–7 damage, Bleed 3, slips past guard |
+| Moonlit Cut | spirit | 70 | 3400 ryo | 36–40 damage, Exposed 2, heals from damage, ignores guard |
 
 **Nature**
 
@@ -94,42 +94,42 @@ The server creates its tables on startup.
 | Fireball | fire | 35 | 250 ryo | 21–26 damage, Burn 2 |
 | Wind Blade | wind | 25 | 450 ryo | 15–19 damage, Bleed 2, breaks guards |
 | Void Orbs | void | 25 | 650 ryo | 3 × 5–7 damage, Weakened (40%), heals from damage |
-| Frost Lance | water | 33 | 700 ryo | 3 × 7–8 damage, Chilled 2, Frozen (20%), slips past guard |
+| Frost Lance | water | 33 | 700 ryo | 3 × 6–8 damage, Chilled 2, Frozen (20%), slips past guard |
 | Thunder Step | storm | 30 | 750 ryo | 15–19 damage, Haste 2, can't be dodged, breaks storms |
-| Quagmire | earth | 35 | 850 ryo | 9–12 damage to every opponent, Chilled 3, Exposed 2, can't be dodged |
+| Quagmire | earth | 35 | 850 ryo | 13–16 damage to every opponent, Chilled 3, Exposed 2, can't be dodged |
 | Lightning Strike | storm | 35 | 950 ryo | 18–23 damage, Stun (25%), drains 15 energy |
-| Stone Fang | earth | 45 | 1000 ryo | 19–24 damage to every opponent, Bleed 2, breaks guards, breaks storms |
-| Cyclone | wind | 40 | 1100 ryo | 15–19 damage to every opponent, Weakened 2, breaks guards, can't be dodged |
-| Ink Seal | void | 30 | 1200 ryo | 10–13 damage, Sealed 2 |
+| Stone Fang | earth | 45 | 1000 ryo | 19–24 damage to every opponent, Bleed 2, breaks storms, breaks guards |
+| Cyclone | wind | 40 | 1100 ryo | 15–19 damage to every opponent, Weakened 2, can't be dodged, breaks guards |
+| Ink Seal | void | 30 | 1200 ryo | 14–17 damage, Sealed 2 |
 | Thunder Palm | storm | 40 | 1700 ryo | 26–32 damage, Stun (35%), breaks storms |
-| Phoenix Dive | fire | 80 | 1800 ryo | 40–47 damage, Burn 3, ignores guard |
+| Phoenix Dive | fire | 70 | 1800 ryo | 32–38 damage, Burn 3, ignores guard |
 | Shadow Bind | void | 50 | 1900 ryo | 12–16 damage, Stun (70%), Weakened 2, can't be dodged |
-| Mountain Fist | earth | 60 | 2000 ryo | 34–40 damage, Stun (35%), breaks storms |
-| Tide Wyrm | water | 70 | 2200 ryo | 30–36 damage to every opponent, Soaked 3, drains 10 energy |
-| Dune Grave | earth | 60 | 2300 ryo | 26–32 damage, Sealed 2, breaks guards |
-| Glacier Tomb | water | 65 | 2400 ryo | 20–25 damage, Frozen |
-| Thunder Hawk | storm | 75 | 2600 ryo | 40–46 damage, Exposed 2, drains 20 energy |
-| Starfall | fire | 85 | 3000 ryo | 4 × 8–10 damage to every opponent, Burn 2 |
-| Void Lotus | void | 100 | 4500 ryo | 56–64 damage, Weakened 2, breaks storms, ignores guard |
-| Black Sun | fire | 75 | 60 tokens | 24–30 damage, Black Flame 4, can't be dodged, ignores guard |
-| Static Field | storm | 40 | 1300 ryo | 14–18 damage to all opponents, Static 3, can't be dodged |
-| Violet Rain | void | 45 | 1450 ryo | 4 × 3–4 damage to all opponents, Poison 3, Open Wound 1, can't be dodged |
-| Thorn Garden | earth | 40 | 1500 ryo | 14–18 damage to all opponents, Rooted 2, Bleed 2, can't be dodged |
-| Falling Leaf | wind | 40 | 1600 ryo | 20–24 damage, Weakened 1, blows away the target's good conditions, can't be dodged |
-| Ink Torrent | void | 50 | 2350 ryo | 20–25 damage to all opponents, Withered 2, drains 8 energy |
-| Ash Colossus | fire | 95 | 4200 ryo | 40–46 damage to all opponents, Burn 3, Open Wound 2, breaks Guard |
+| Mountain Fist | earth | 55 | 2000 ryo | 31–37 damage, Stun (35%), breaks storms |
+| Tide Wyrm | water | 60 | 2200 ryo | 30–36 damage to every opponent, Soaked 3, drains 10 energy |
+| Dune Grave | earth | 55 | 2300 ryo | 26–32 damage, Sealed 2, breaks guards |
+| Glacier Tomb | water | 60 | 2400 ryo | 20–25 damage, Frozen |
+| Thunder Hawk | storm | 65 | 2600 ryo | 34–40 damage, Exposed 2, drains 20 energy |
+| Starfall | fire | 70 | 3000 ryo | 4 × 8–10 damage to every opponent, Burn 2 |
+| Void Lotus | void | 80 | 4500 ryo | 44–50 damage, Weakened 2, breaks storms, ignores guard |
+| Black Sun | fire | 65 | 60 tokens | 20–25 damage, Black Flame 3, can't be dodged, ignores guard |
+| Static Field | storm | 40 | 1300 ryo | 19–23 damage to every opponent, Static 3, can't be dodged |
+| Violet Rain | void | 45 | 1450 ryo | 4 × 5–6 damage to every opponent, Poison 3, Open Wound, can't be dodged |
+| Thorn Garden | earth | 40 | 1500 ryo | 17–21 damage to every opponent, Rooted 2, Bleed 2, can't be dodged |
+| Falling Leaf | wind | 40 | 1600 ryo | 20–24 damage, Weakened, blows away the target's good conditions, can't be dodged |
+| Ink Torrent | void | 50 | 2350 ryo | 24–29 damage to every opponent, Withered 2, drains 8 energy |
+| Ash Colossus | fire | 75 | 4200 ryo | 37–42 damage to every opponent, Burn 3, Open Wound 2, breaks guards |
 
 **Genjutsu**
 
 | Technique | Nature | Energy | Price | What it does |
 |---|---|---|---|---|
-| Crow Veil | illusion | 30 | 1400 ryo | Crow Veil 2 |
-| Fox Lantern | illusion | 40 | 1500 ryo | Asleep 2, can't be dodged |
-| Puppet Strings | illusion | 45 | 1700 ryo | 11–14 damage, Confused 3 |
-| Crow Storm | illusion | 50 | 2100 ryo | 5 × 6–7 damage, Blind 2 |
-| Mirror Eye | illusion | 35 | 2500 ryo | Mirror |
-| Nightmare Gate | illusion | 60 | 2800 ryo | 18–22 damage to every opponent, Fear 3 |
-| Thousand Nights | illusion | 95 | 90 tokens | 4 × 9–11 damage, Fear 2, Weakened 2, Asleep, can't be dodged, ignores guard |
+| Crow Veil | illusion | 25 | 4500 ryo | Crow Veil 2 |
+| Fox Lantern | illusion | 40 | 5000 ryo | Asleep 2, Exposed 2, can't be dodged |
+| Puppet Strings | illusion | 45 | 5500 ryo | 17–21 damage, Confused 3 |
+| Crow Storm | illusion | 50 | 7000 ryo | 5 × 6–7 damage, Blind 2 |
+| Mirror Eye | illusion | 25 | 8000 ryo | Mirror |
+| Nightmare Gate | illusion | 55 | 10000 ryo | 26–31 damage to every opponent, Fear 3 |
+| Thousand Nights | illusion | 75 | 20000 ryo | 4 × 6–8 damage, Fear 2, Weakened 2, Asleep, can't be dodged, ignores guard |
 
 **Support**
 
@@ -138,17 +138,17 @@ The server creates its tables on startup.
 | Guard | steel | +15 | starter | Guard |
 | Meditate | spirit | +14 | starter | heals 14, clears conditions |
 | Smoke Bomb | wind | 20 | 300 ryo | Smoke |
-| Purify | spirit | 25 | 600 ryo | heals 10 for the team, Steady 2, clears conditions |
+| Purify | spirit | 25 | 600 ryo | heals 16 for the team, Steady 2, clears conditions |
 | Ember Heart | fire | 25 | 800 ryo | Fury 3, clears conditions |
 | Spring Rain | spirit | 40 | 900 ryo | heals 22 for the team, Renewal 3 |
-| Blood Oath | void | +45 | 1300 ryo | Fury 2, costs 18 health |
-| Dance of Leaves | wind | 30 | 1000 ryo | Evasion 3 |
-| Storm Vein | storm | 30 | 1100 ryo | Keen 3, Haste 1 |
-| Still Water | water | 25 | 1200 ryo | heals 8, Still Water 3, clears conditions |
+| Blood Oath | void | +45 | 1300 ryo | Fury 2, costs 12 health |
+| Dance of Leaves | wind | 25 | 1000 ryo | Evasion 3 |
+| Storm Vein | storm | 30 | 1100 ryo | Keen 3, Haste |
+| Still Water | water | 25 | 1200 ryo | heals 11, Still Water 3, clears conditions |
 | Golem's Embrace | earth | 45 | 1900 ryo | heals 18, Thorns 3, clears conditions |
-| Borrowed Hour | spirit | 15 | 2000 ryo | heals 6, Haste 3, other techniques are ready 2 turns sooner |
-| Dawn Guardian | spirit | 70 | 3200 ryo | heals 28 for the team, Fury 2, Steady 2, clears conditions |
-| Violet Warlord | spirit | 85 | 75 tokens | heals 8, Spirit Armour 3 |
+| Borrowed Hour | spirit | 15 | 2000 ryo | heals 12, Haste 3, other techniques are ready 2 turns sooner |
+| Dawn Guardian | spirit | 55 | 3200 ryo | heals 28 for the team, Fury 2, Steady 2, clears conditions |
+| Violet Warlord | spirit | 50 | 75 tokens | Spirit Armour 3 |
 
 **Strategy scripts.** In missions, the Autoplay panel runs your own JavaScript at the start of each turn and returns a technique id.
 

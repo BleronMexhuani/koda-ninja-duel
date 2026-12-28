@@ -46,6 +46,7 @@ type Fighter struct {
 	Streak    int            `json:"streak,omitempty"` // and how often in a row before that
 	Healed    int            `json:"healed,omitempty"` // times it was healed by a technique or a thing
 	Spare     float64        `json:"spare,omitempty"`  // part of a point of energy, kept for the next turn
+	Lost      int            `json:"lost,omitempty"`   // turns it has just lost in a row
 }
 
 // Hit is one landed (or missed) blow, in the order the client should animate it.
@@ -354,8 +355,12 @@ func (c *core) lost(f *Fighter) bool {
 }
 
 // regain steadies somebody who has just lost a turn, whatever took it: nobody
-// is held twice in a row. Only a sleep that goes on may take a second turn.
+// is held twice in a row. Only a sleep that goes on may take a second turn,
+// and nothing takes a third.
 func (f *Fighter) regain() {
+	if f.Lost++; f.Lost > 1 {
+		delete(f.Status, "sleep")
+	}
 	if f.Status["sleep"] == 0 {
 		f.Status["steady"] = max(f.Status["steady"], 1)
 	}
@@ -878,6 +883,7 @@ func (c *core) act(a *Fighter, targets, foes, team []*Fighter, id string) {
 		c.push(Event{Kind: "confused", Actor: a.Side, Move: id, Hits: []Hit{{Target: a.Side, Amount: n}}})
 		return
 	}
+	a.Lost = 0
 	a.Energy -= CostOf(a, t)
 	if t.Cooldown > 0 {
 		a.Cooldowns[id] = t.Cooldown + 1
