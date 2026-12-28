@@ -64,6 +64,43 @@ def radius(d):
     return (g(j, i) * (1 - fx) + g(j, i + 1) * fx) * (1 - fy) + (g(j + 1, i) * (1 - fx) + g(j + 1, i + 1) * fx) * fy
 
 
+# ---------- the clothes hair lies on: how far they stand off the back and the front ----------
+CX, CZ = np.linspace(-.24, .24, 49), np.linspace(1.10, 1.56, 47)
+
+
+def cloth():
+    """Most of the outfits fit under this surface. It leans out above the shoulders, so hair slides onto them instead of stepping over an edge."""
+    f = os.path.join(CACHE, "cloth.npy")
+    if os.path.exists(f):
+        return np.load(f)
+    import glob, json, struct
+    A = []
+    for name in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "static", "parts", "outfit_*.bin"))):
+        b = open(name, "rb").read(); h = struct.unpack("<I", b[:4])[0]; H_ = json.loads(b[4:4 + h]); at_ = 4 + h; B = np.full((2, 47, 49), -9.)
+        for q in H_["meshes"]:
+            P = np.frombuffer(b, np.float32, q["n"] * 3, at_ + q["pos"]).reshape(-1, 3); T = P[np.frombuffer(b, np.uint32 if q["big"] else np.uint16, q["i"], at_ + q["idx"]).reshape(-1, 3)]
+            for w in ((1 / 3, 1 / 3, 1 / 3), (.6, .2, .2), (.2, .6, .2), (.2, .2, .6), (1, 0, 0)):
+                C = (T * np.array(w)[None, :, None]).sum(1); i, j = np.rint((C[:, 0] + .24) / .01).astype(int), np.rint((C[:, 1] - 1.10) / .01).astype(int); ok = (i >= 0) & (i < 49) & (j >= 0) & (j < 47)
+                np.maximum.at(B[0], (j[ok], i[ok]), -C[ok, 2]); np.maximum.at(B[1], (j[ok], i[ok]), C[ok, 2])
+        A.append(np.maximum(B, B[:, :, ::-1]))
+    B = np.percentile(np.stack(A), 72, axis=0); E = B.copy(); g = np.arange(49)
+    for j in range(47):
+        for i in range(49):
+            dz = (j - np.arange(j + 1))[:, None] * .01; E[:, j, i] = (B[:, :j + 1] - .75 * dz[None] - 1.2 * np.abs(g - i)[None, None] * .01).max((1, 2))
+    np.save(f, E.astype(np.float32)); return E
+
+
+CL = None
+
+
+def off_cloth(x, z, back):
+    global CL
+    if CL is None:
+        CL = cloth()
+    u, v = (min(.2399, max(-.24, x)) + .24) / .01, (min(1.5599, max(1.10, z)) - 1.10) / .01; i, j = min(47, int(u)), min(45, int(v)); a, b = u - i, v - j; G = CL[0 if back else 1]
+    return (G[j, i] * (1 - a) + G[j, i + 1] * a) * (1 - b) + (G[j + 1, i] * (1 - a) + G[j + 1, i + 1] * a) * b
+
+
 def scalp(a, p):
     """a: angle around (0 = front, + = left), p: angle from the crown."""
     d = V(math.sin(p) * math.sin(a) * HR[0], math.sin(p) * math.cos(a) * HR[1], math.cos(p) * HR[2])
@@ -91,6 +128,8 @@ def strands(k=2, fine=1.):
     for i in range(int(900 / fine)):  # hair by hair, bundles lighter and darker
         x = r.uniform(x0 - 8, x1 + 8); a, b, c = r.uniform(-5, 5), r.uniform(1, 4), r.uniform(0, 6); v = 168 + 46 * math.sin(x * .11 + 1) * math.sin(x * .037) + r.normal(0, 34); t0, t1 = sorted(r.uniform(-.2, 1.2, 2)); t1 = max(t1, t0 + .35)
         pts = [((x + a * math.sin(b * t + c)) * k, t * H * k) for t in np.linspace(t0, t1, 26)]; e.line(pts, fill=int(max(60, min(255, v))), width=max(1, round(r.uniform(1.0, 2.6) * k * fine)))
+    g = np.random.default_rng(11); n = x1 - x0 + 16; xs = np.arange(n * k) / k; knots = np.interp(xs, np.linspace(0, n, 34), g.uniform(0, 1, 34)); hair = np.interp(xs, np.linspace(0, n, 150), g.uniform(0, 1, 150))   # a lock ends hair by hair, not as if cut with a knife
+    end = (1 - .005 - .11 * knots ** 1.3 - .06 * hair) * H * k; ys = np.arange(H * k)[:, None]; A = np.array(im); q = A[:, int((x0 - 8) * k):int((x0 - 8) * k) + n * k]; q[:] = np.minimum(q, np.clip((end[None] - ys) / (H * k * .020) + .5, 0, 1) * 255); im = Image.fromarray(A); d = ImageDraw.Draw(im)
     x0, x1 = COLS["wispy"]; w = x1 - x0
     for i in range(int(34 / fine)):
         u = r.beta(1.25, 1.25); x = x0 + 8 + u * (w - 16); L = r.uniform(.6, 1.0); a, b, c = r.uniform(-15, 15), r.uniform(2, 7), r.uniform(0, 6); cv = (x0 + w / 2 - x) * r.uniform(.10, .45); v = int(r.uniform(110, 235))
@@ -124,7 +163,7 @@ class Hair:
     def quad(self, a, b, c, d):
         self.idx += [a, b, c, a, c, d]
 
-    def path(self, p, d, length, segs=8, grav=0., stiff=.5, flow=None, curl=0., clear=.006, wave=0., to=None, hug=9.):
+    def path(self, p, d, length, segs=8, grav=0., stiff=.5, flow=None, curl=0., clear=.006, wave=0., to=None, hug=9., aside=0):
         p, d = np.array(p, float), unit(np.array(d, float)); pts = [p.copy()]; step = length / segs; ph = self.r.uniform(0, 6)
         for i in range(segs):
             d = d + np.array([0, 0, -grav * (i + 1) / segs]) * stiff + (flow if flow is not None else 0) * stiff * .5
@@ -140,15 +179,18 @@ class Hair:
                 rr = radius(o) + clear * min(1, (i + 1) / 2)
                 if l < rr or p[2] > hug:  # combed flat as long as it is above this height
                     p = HC + o / l * rr
+            if aside and p[1] < -.03 and 1.52 < p[2] < 1.705:   # drawn aside before it reaches the eye, and laid around the cheek
+                lim = lerp(-.022, .060, S((1.705 - p[2]) / .080)); x = p[0] * aside
+                if x < lim:
+                    p[0] = aside * (x + (lim - x) * .8); o = p - HC; l = np.linalg.norm(o); rr = radius(o) + clear; p = HC + o / l * max(l, rr)
             if p[2] < 1.50:   # shoulders and back, with room for clothes
-                k = S((1.50 - p[2]) / .09); ax, ay = lerp(.066, .118, k), lerp(.072, .129, k); q = math.hypot(p[0] / ax, (p[1] - .005) / ay)
+                k = S((1.50 - p[2]) / .09); ax, ay = lerp(.066, .110, k), lerp(.072, .100, k); q = math.hypot(p[0] / ax, (p[1] - .005) / ay)
                 if q < 1:
                     p[0] /= max(q, .3); p[1] = .005 + (p[1] - .005) / max(q, .3)
-                x = abs(p[0]); k = S((1.505 - .36 * max(0, x - .05) - p[2]) / .12) * S((x - .030) / .05)   # falls over the shoulder in front or behind, never into it
-                if k and x < .225:
-                    y = (.142 if p[1] > -.02 else .146) * math.sqrt(1 - (x / .250) ** 2) * k
-                    if abs(p[1]) < y:
-                        p[1] = y if p[1] > -.02 else -y
+            if p[2] < 1.555 and abs(p[0]) < .235:   # over the shoulder, in front or behind, never into it
+                back = p[1] > -.012; y = off_cloth(p[0], p[2], back) + .006 + clear * .55
+                if (p[1] if back else -p[1]) < y:
+                    p[1] = y if back else -y
             d = unit(p - pts[-1]); pts.append(p.copy())
         return pts
 
@@ -293,7 +335,7 @@ def fringe(h, n, length, part=None, width=.030, drop=2.0, tip=0., point=1.7, w=.
         m = n - row
         for i in range(m):
             a = lerp(-w, w, (i + .5) / m) + R(-.03, .03); s = a * .45 if part is None else (1 if a > part else -1) * lerp(.95, .55, min(1, abs(a - part)))
-            at(h, a, p[row] + R(-.03, .03), (rise, V(s, .9, .0), .8), length * (1.16 if not row else .94) * R(.93, 1.07), width * R(.9, 1.12), **{**dict(tip=tip, point=point, grav=drop, stiff=.48, segs=9, thick=.34, kids=2, clear=.010 - .003 * row, col=1 if row == 0 else .9, soft=.5), **k})
+            at(h, a, p[row] + R(-.03, .03), (rise, V(s, .9, .0), .8), length * (1.16 if not row else .94) * R(.93, 1.07), width * R(.9, 1.12), **{**dict(tip=tip, point=point, grav=drop, stiff=.48, segs=9, thick=.34, kids=2, clear=.010 - .003 * row, col=1 if row == 0 else .9, soft=.5, aside=0 if part is None else 1 if a > part else -1), **k})
 
 
 def sidelocks(h, length, n=2, width=.026, out=.30, **k):
@@ -503,7 +545,7 @@ def raven(h):
     h.rows([(.55, 6), (.32, 5)], lambda a, p, n: dict(d=tan(n, V(.9 * (1 if a > 0 else -1), -.20, .1)) + n * .45, length=R(.115, .140), width=R(.042, .050), grav=1.1, stiff=.42, clear=.014, thick=.42, kids=2, segs=8, soft=.55), -1.25, 1.25)
     for q in (1, -1):
         for i, (a, p, l, w) in enumerate(((.10, .60, .165, .032), (.24, .52, .205, .038), (.42, .58, .225, .040), (.62, .56, .225, .040), (.84, .64, .200, .036), (1.05, .74, .165, .032))):
-            at(h, q * a, p, (.55, V(q * .66, .80, .05), .85), l, w, grav=2.1, stiff=.50, flow=V(-q * .10, .10, 0), segs=12, clear=.013 + .002 * (i % 2), thick=.42, point=1.6, kids=2, belly=.34, soft=.55)
+            at(h, q * a, p, (.55, V(q * .66, .80, .05), .85), l, w, grav=2.1, stiff=.50, flow=V(-q * .10, .10, 0), segs=12, clear=.013 + .002 * (i % 2), thick=.42, point=1.6, kids=2, belly=.34, soft=.55, aside=q)
 
 
 def undercut(h):
@@ -648,13 +690,13 @@ def mohawk(h):
 
 
 # ---------- the second book of cuts ----------
-def curtain(h, a0, a1, n, length, p=(.55, .80), side=1, width=.036, rise=.24, drop=3.0, tip=0., point=1.6, **k):
+def curtain(h, a0, a1, n, length, p=(.55, .80), side=1, width=.036, rise=.24, drop=3.0, tip=0., point=1.6, open=True, **k):
     """Hair thrown from one parting across the forehead: the first lock short, the last one long."""
     R = h.r.uniform; L = length if isinstance(length, tuple) else (length, length)
     for row in (0, 1):
         m = n - row
         for i in range(m):
-            t = (i + .5) / m; a = lerp(a0, a1, t); at(h, a, p[row] + R(-.03, .03), (rise, V(side * lerp(.85, .35, t), .95, .05 - .5 * max(0, .5 - rise)), .85), lerp(L[0], L[1], t) * (1.1 if not row else .95) * R(.94, 1.06), width * R(.9, 1.1), **{**dict(grav=drop, stiff=.50, segs=13, clear=.013 - .004 * row, thick=.38, kids=2, tip=tip, point=point, soft=.52, col=1 if not row else .9), **k})
+            t = (i + .5) / m; a = lerp(a0, a1, t); at(h, a, p[row] + R(-.03, .03), (rise, V(side * lerp(.85, .35, t), .95, .05 - .5 * max(0, .5 - rise)), .85), lerp(L[0], L[1], t) * (1.1 if not row else .95) * R(.94, 1.06), width * R(.9, 1.1), **{**dict(grav=drop, stiff=.50, segs=13, clear=.013 - .004 * row, thick=.38, kids=2, tip=tip, point=point, soft=.52, aside=side if open else 0, col=1 if not row else .9), **k})
 
 
 def dome(h, length, n=13, width=.050, **k):
@@ -871,7 +913,7 @@ def cascade(h):
 
 def onlooker(h):
     """A smooth, heavy bob: one half of the face is nobody's business."""
-    h.cap(line=-.02); shell(h, 1.470, tip=.05, point=1.6, jag=.08, width=.042); dome(h, .24, tip=.05, point=1.6); curtain(h, .52, -.95, 12, (.215, .245), side=-1, width=.044, rise=.22, p=(.42, .66), drop=3.0); curtain(h, .58, 1.0, 5, (.160, .225), side=1, width=.036); flick(h, 11, 1.0, .080, .030, 1.9, .15); sidelocks(h, .225, 1, .030)
+    h.cap(line=-.02); shell(h, 1.470, tip=.05, point=1.6, jag=.08, width=.042); dome(h, .24, tip=.05, point=1.6); curtain(h, .52, -.95, 12, (.215, .245), side=-1, width=.044, rise=.22, p=(.42, .66), open=False, drop=3.0); curtain(h, .58, 1.0, 5, (.160, .225), side=1, width=.036); flick(h, 11, 1.0, .080, .030, 1.9, .15); sidelocks(h, .225, 1, .030)
 
 
 def quill(h):
@@ -892,7 +934,7 @@ def halfcut(h):
     """One side shaved to the skin, the other falls over the eye."""
     h.cap(.42, .0014, .01); R = h.r.uniform; h.grow(70, -2.6, .30, .04, .82, lambda a, p, n: dict(d=tan(n, V(-.95, -.05, 0)) + n * .16, length=R(.060, .080), width=.038, thick=.22, kids=0, segs=5, col=.5, clear=.004, root=.8))
     h.rows([(.10, 7), (.26, 9), (.44, 9), (.62, 9)], lambda a, p, n: dict(d=n * 1.0 + V(-.55, .35 * math.cos(a) - .1, .35), length=lerp(.150, .185, p) * R(.9, 1.1), width=R(.040, .050), grav=1.55, stiff=.44, flow=V(-.25, .12 * math.cos(a), 0), segs=11, clear=.014 + .012 * (1 - p), thick=.50, kids=2, point=1.4, belly=.34), -2.2, .28)
-    curtain(h, .24, -.92, 9, (.185, .215), side=-1, width=.036, rise=.95, p=(.42, .66), drop=2.3)
+    curtain(h, .24, -.92, 9, (.185, .215), side=-1, width=.036, rise=.95, p=(.42, .66), open=False, drop=2.3)
     for i in range(9):
         t = i / 8; b, n = scalp(0 if t < .5 else PI, abs(t - .5) * 1.5); h.lock(b + V(.004, 0, 0), n + V(-.35, -.1, .2), .085 * R(.9, 1.15), .040, grav=.4, stiff=.4, segs=7, clear=.004, thick=.55, point=1.3, kids=2)
 
@@ -993,7 +1035,7 @@ def breeze(h):
 
 def drape(h):
     """Smooth and blue-black, longer on the side you cannot see."""
-    h.cap(line=-.01); fall(h, .30, .35, a0=.34, tip=.0, point=1.6); dome(h, .30, point=1.6); curtain(h, .44, -.92, 11, (.235, .330), side=-1, width=.044, rise=.18, p=(.42, .66), drop=3.2); curtain(h, .50, .98, 5, (.190, .310), side=1, width=.036, rise=.18)
+    h.cap(line=-.01); fall(h, .30, .35, a0=.34, tip=.0, point=1.6); dome(h, .30, point=1.6); curtain(h, .44, -.92, 11, (.235, .330), side=-1, width=.044, rise=.18, p=(.42, .66), open=False, drop=3.2); curtain(h, .50, .98, 5, (.190, .310), side=1, width=.036, rise=.18)
 
 
 def horns(h):
@@ -1038,9 +1080,9 @@ STYLES = {f.__name__: f for f in (spiky, crop, swept, veil, thorn, ronin, long, 
 if __name__ == "__main__":
     out = os.path.abspath(sys.argv[1]); os.makedirs(os.path.join(out, "lite"), exist_ok=True); todo = sys.argv[2:] or list(STYLES)
     if "strands" in todo:
-        im = strands(); im.save(os.path.join(out, "strands.webp"), quality=80, alpha_quality=90, method=6); im.resize((512, 512), Image.LANCZOS).save(os.path.join(out, "lite", "strands.webp"), quality=80, alpha_quality=90, method=6); todo.remove("strands")
+        im = strands(); im.save(os.path.join(out, "strands.webp"), quality=80, alpha_quality=90, method=6, exact=True); im.resize((512, 512), Image.LANCZOS).save(os.path.join(out, "lite", "strands.webp"), quality=80, alpha_quality=90, method=6, exact=True); todo.remove("strands")
     if "hd" in todo:
-        HD = True; todo.remove("hd"); out = os.path.join(out, "hd"); os.makedirs(out, exist_ok=True); strands(4, .62).save(os.path.join(out, "strands.webp"), quality=84, alpha_quality=92, method=6); todo = todo or list(STYLES)
+        HD = True; todo.remove("hd"); out = os.path.join(out, "hd"); os.makedirs(out, exist_ok=True); strands(4, .62).save(os.path.join(out, "strands.webp"), quality=84, alpha_quality=92, method=6, exact=True); todo = todo or list(STYLES)
     for n in todo:
         h = Hair(3); STYLES[n](h); print("HAIR", n, h.save(out, n), flush=True)
         if not HD:

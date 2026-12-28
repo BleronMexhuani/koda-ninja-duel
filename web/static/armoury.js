@@ -215,7 +215,7 @@ export const ARMS = {
   raccoondrum: { of: "ringstaff", pal: "wood", parts: [["pole_ring"], ["tanuki", .78, 1.12], ["hang_beads", .7, 1]] },
   cranestaff: { of: "ringstaff", pal: "white", parts: [["pole_spiral"], ["crane", .78, 1.12], ["hang_ribbon", .7, 1]] },
   sundisc: { of: "ringstaff", pal: "bronze", parts: [["pole_spiral"], ["sundisc", .78, 1.12], ["hang_charm", .7, 1]] },
-  bellringer: { of: "ringstaff", pal: "copper", parts: [["pole_spiral"], ["greatbell", .46, 1], ["hang_charm", .7, 1]] },
+  bellringer: { of: "ringstaff", pal: "copper", parts: [["pole_spiral"], ["standbell", .62, 1], ["hang_charm", .7, 1]] },
   nightlotus: { of: "ringstaff", pal: "violet", parts: [["pole_iron"], ["lotusbud", .78, 1.12], ["hang_bells", .7, 1]] },
   battlestandard: { of: "ringstaff", pal: "blue", parts: [["pole_bamboo"], ["pennant", .78, 1.12], ["hang_ribbon", .7, 1]] },
   wheelofseasons: { of: "ringstaff", pal: "jade", parts: [["pole_spiral"], ["wheel", .78, 1.12], ["hang_feather", .7, 1]] },
@@ -227,7 +227,7 @@ export const ARMS = {
   harvestbanner: { of: "ringstaff", pal: "sun", parts: [["pole_spiral"], ["pennant", .78, 1.12], ["hang_charm", .7, 1]] },
   snowlotus: { of: "ringstaff", pal: "ice", parts: [["pole_bamboo"], ["lotusbud", .78, 1.12], ["hang_twin", .7, 1]] },
   glasssun: { of: "ringstaff", pal: "sea", parts: [["pole_branch"], ["sundisc", .78, 1.12], ["hang_bells", .7, 1]] },
-  templevoice: { of: "ringstaff", pal: "gold", parts: [["pole_branch"], ["greatbell", .46, 1], ["hang_bells", .7, 1]] },
+  templevoice: { of: "ringstaff", pal: "gold", parts: [["pole_branch"], ["standbell", .62, 1], ["hang_bells", .7, 1]] },
   redcrownedcrane: { of: "ringstaff", pal: "blood", parts: [["pole_spiral"], ["crane", .78, 1.12], ["hang_tassel", .7, 1]] },
 };
 export const PACKS = {
