@@ -4,6 +4,7 @@ import { enterHub, loadMe, render, select, spare } from "./hub.js";
 import { openRanking } from "./season.js";
 import { scored } from "./trial.js";
 import { struck } from "./clan.js";
+import { loot } from "./workshop.js";
 import * as coach from "./coach.js";
 const Engine = window.KodaEngine, FOCUS = "focus", WAIT = "wait", pause = ms => new Promise(r => setTimeout(r, ms));
 let stream = null, serial = 0, target = null, open = false, busy = false, deadline = 0;
@@ -160,7 +161,7 @@ function finish(r, error) {
   const f = S.fight; if (!f || f.over) return; f.over = true; closeTurn(); coach.end(); say(""); drawers(); const ul = $("endRewards"); ul.replaceChildren(); $("endcard").classList.toggle("lost", !(r && r.won)); $("endTitle").textContent = r ? (r.won ? "Victory" : "Defeat") : "Finished";
   const li = (k, v) => ul.append(el("li", "", el("span", "", k), typeof v === "string" ? el("b", "", v) : v));
   if (error) ul.append(el("li", "", error));
-  else { if (r.grade) li("New grade", GRADES[r.grade]); if (r.ryo) li(r.firstClear ? `Reward, with ${r.bonus} for the first time` : "Reward", coin("ryo", r.ryo)); if (r.extra) li("Of that, as a member", coin("ryo", r.extra)); if (r.tokens) li("Tokens", coin("tokens", r.tokens)); if (r.gems) li("Gems", coin("gems", r.gems)); for (const v of r.vows || []) li("Vow kept", v); if (r.xp) li("Experience", `+${r.xp}`); if (r.ranked) li("Rating", (r.rating >= 0 ? "+" : "−") + Math.abs(r.rating)); if (r.rank) li("New rank", r.rank); if (r.trial) scored(r.trial, li); if (r.clan) { $("endTitle").textContent = "Well fought"; $("endcard").classList.remove("lost"); struck(r.clan, li); } if (r.levelTo > r.levelFrom) li("New level", String(r.levelTo)); for (const g of r.goals || []) li("Achievement", g); }
+  else { if (r.grade) li("New grade", GRADES[r.grade]); if (r.ryo) li(r.firstClear ? `Reward, with ${r.bonus} for the first time` : "Reward", coin("ryo", r.ryo)); if (r.extra) li("Of that, as a member", coin("ryo", r.extra)); if (r.tokens) li("Tokens", coin("tokens", r.tokens)); if (r.gems) li("Gems", coin("gems", r.gems)); for (const v of r.vows || []) li("Vow kept", v); if (r.xp) li("Experience", `+${r.xp}`); if (r.ranked) li("Rating", (r.rating >= 0 ? "+" : "−") + Math.abs(r.rating)); if (r.rank) li("New rank", r.rank); if (r.trial) scored(r.trial, li); if (r.clan) { $("endTitle").textContent = "Well fought"; $("endcard").classList.remove("lost"); struck(r.clan, li); } if (r.levelTo > r.levelFrom) li("New level", String(r.levelTo)); for (const g of r.goals || []) li("Achievement", g); if (r.loot?.length) li("Found", loot(r.loot)); }
   const hint = r && !r.won && !error ? advice(f) : ""; $("endTip").textContent = hint; $("endTip").hidden = !hint;
   $("endAgain").textContent = f.kind === "duel" ? "Next duel" : f.missionId.startsWith("tower:") && r?.won ? "Next floor" : f.missionId.startsWith("exam:") ? "Next fight" : f.missionId.startsWith("trial:") ? "Try again" : "Fight again"; $("endAgain").hidden = f.kind === "duel" ? f.private : f.missionId.startsWith("contract:") ? !!r?.won : f.missionId.startsWith("clan:") || f.missionId.startsWith("exam:") && (!r?.won || !!r.grade); rematch(); $("endcard").hidden = false; layout(); $("endBack").focus({ preventScroll: true });
 }

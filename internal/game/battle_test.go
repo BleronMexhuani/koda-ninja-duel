@@ -109,7 +109,7 @@ func TestMissionsAreWinnable(t *testing.T) {
 		level := m.ReqLevel + 1
 		rate, turns := winRate(t, m, hero(level, nil), 300)
 		t.Logf("%-9s level %2d: won %3d%%, %d turns", m.ID, level, rate, turns)
-		if rate < 25 || rate > 97 && m.Rank < "C" || rate > 97 && m.Rank == "S" {
+		if rate < 28 || rate > 97 && m.Rank < "C" || rate > 97 && m.Rank == "S" {
 			t.Errorf("mission %s is won %d%% of the time", m.ID, rate)
 		}
 	}
@@ -119,7 +119,7 @@ func TestMissionsAreWinnable(t *testing.T) {
 		level := base.ReqLevel + 3
 		rate, turns := winRate(t, m, hero(level, nil), 300)
 		t.Logf("hunt %-9s level %2d: won %3d%%, %d turns", x.Enemy, level, rate, turns)
-		if rate < 12 {
+		if rate < 40 {
 			t.Errorf("hunt %s is won only %d%% of the time", x.Enemy, rate)
 		}
 	}

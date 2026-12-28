@@ -99,7 +99,7 @@ func TestContractsAreWinnable(t *testing.T) {
 			m, _ := MissionByID(ContractFor(Today(day.AddDate(0, 0, d)), tier.Level))
 			rate, turns := winRate(t, m, hero(tier.Level+1, nil), 80)
 			t.Logf("level %2d %-10s rule %-6s twist %-6s: won %3d%%, %d turns", tier.Level+1, m.Enemy, m.Rule, m.Twist, rate, turns)
-			if rate < 12 {
+			if rate < 30 {
 				t.Errorf("contract %d against %s (%s%s) is won only %d%% of the time", i, m.Enemy, m.Rule, m.Twist, rate)
 			}
 		}

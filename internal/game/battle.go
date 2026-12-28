@@ -60,7 +60,7 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 	if len(h.Moves) == 0 {
 		return nil, errors.New("equip at least one technique")
 	}
-	boons, paths := h.Look.Boons().with(h.Body.rest(h.Level)), h.Paths.rest(h.Level)
+	boons, paths := h.Look.forged(h.Look.Boons()).with(h.Body.rest(h.Level)), h.Paths.rest(h.Level)
 	if h.Lent {
 		boons = nil
 	}

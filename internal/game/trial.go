@@ -42,33 +42,33 @@ type WeekTrial struct {
 
 // Trials follow one another week by week, then begin again.
 var Trials = []WeekTrial{
-	{Name: "The Burning Floor", Brief: "Somebody has lit the boards of the old dojo. Saya calls that a proper greeting.", Law: "Both of you burn for the whole fight.", Enemy: "saya", hp: 285, power: .95, rule: "burn", weapon: "katana", pet: "fox", Place: "dusk",
+	{Name: "The Burning Floor", Brief: "Somebody has lit the boards of the old dojo. Saya calls that a proper greeting.", Law: "Both of you burn for the whole fight.", Enemy: "saya", hp: 278, power: .92, rule: "burn", weapon: "katana", pet: "fox", Place: "dusk",
 		Kit: []string{"guard", "frostlance", "tidewyrm", "springrain", "undertow", "moonslash", "echo"}, Pouch: []string{"riceball", "stonebun"}},
 	{Name: "Two Tempers", Brief: "Onimaru drinks before he fights. Today he has poured you a cup as well.", Law: "Every blow is 25% stronger, his and yours.", Enemy: "onimaru", hp: 300, power: .84, rule: "fury", weapon: "odachi", pet: "wolf", Place: "dusk",
 		Kit: []string{"guard", "windblade", "mountainfist", "smoke", "waitingblade", "purify", "phoenix"}, Pouch: []string{"embertea", "willowsalve"}},
-	{Name: "Hedge of Needles", Brief: "Akane trimmed the hedge herself, and she is wearing what was left over.", Law: "Akane throws 30% of every blow back at you.", Enemy: "akane", hp: 255, power: .94, twist: "thorns", weapon: "fan", pet: "toad", Place: "day",
+	{Name: "Hedge of Needles", Brief: "Akane trimmed the hedge herself, and she is wearing what was left over.", Law: "Akane throws 30% of every blow back at you.", Enemy: "akane", hp: 235, power: 1.0, twist: "thorns", weapon: "fan", pet: "toad", Place: "day",
 		Kit: []string{"guard", "viperkiss", "fireball", "blacksun", "springrain", "papercranes", "violetrain"}, Pouch: []string{"riceball", "embertea"}},
 	{Name: "Thin Air", Brief: "Above the clouds even a whisper costs breath. Ikaru has lived up here for forty years.", Law: "Techniques cost both of you half as much energy again.", Enemy: "ikaru", hp: 300, power: 1.2, rule: "wither", weapon: "staff", pet: "owl", Place: "storm",
 		Kit: []string{"guard", "meditate", "thunderstep", "windblade", "bolt", "hourglass", "purify"}, Pouch: []string{"embertea", "riceball"}},
 	{Name: "The Well That Heals", Brief: "Nobu stands knee-deep in the old spring. The water is on his side.", Law: "Nobu heals at the start of each of his turns.", Enemy: "nobu", hp: 235, power: 1, twist: "regen", weapon: "katana", pet: "cat", Place: "day",
 		Kit: []string{"guard", "ashcolossus", "fireball", "viperkiss", "emberheart", "bolt", "ownfuneral"}, Pouch: []string{"embertea", "stonebun"}},
-	{Name: "Charm Against Everything", Brief: "Five knotted threads protect the general from fire, water, wind, storm and earth. Nobody told him about steel.", Law: "Tetsuo takes 45% less damage from the five natures.", Enemy: "tetsuo", hp: 280, power: .88, twist: "warded", weapon: "odachi", pet: "wolf", Place: "dusk",
+	{Name: "Charm Against Everything", Brief: "Five knotted threads protect the general from fire, water, wind, storm and earth. Nobody told him about steel.", Law: "Tetsuo takes 45% less damage from the five natures.", Enemy: "tetsuo", hp: 274, power: .87, twist: "warded", weapon: "odachi", pet: "wolf", Place: "dusk",
 		Kit: []string{"guard", "blades", "moonslash", "swallowcut", "shuriken", "purify", "fireball"}, Pouch: []string{"swifttonic", "riceball"}},
 	{Name: "Rooted", Brief: "The bamboo grew through the arena overnight, and it is still growing.", Law: "Nobody can dodge, and nobody can run in with a melee technique.", Enemy: "kunoichi", hp: 295, power: 1.1, rule: "root", weapon: "fan", pet: "crow", Place: "night",
 		Kit: []string{"guard", "fireball", "mountainfist", "frostlance", "springrain", "inkseal", "dawnbow"}, Pouch: []string{"embertea", "riceball"}},
-	{Name: "One Foot in the Grave", Brief: "Brother Onen starts every lesson where others end theirs.", Law: "You begin with half of your health.", Enemy: "onen", hp: 220, power: .85, start: 50, weapon: "ringstaff", pet: "turtle", Place: "night",
+	{Name: "One Foot in the Grave", Brief: "Brother Onen starts every lesson where others end theirs.", Law: "You begin with half of your health.", Enemy: "onen", hp: 208, power: .8, start: 50, weapon: "ringstaff", pet: "turtle", Place: "night",
 		Kit: []string{"guard", "orbs", "moonslash", "golem", "waitingblade", "lastcandle", "voidlotus"}, Pouch: []string{"riceball", "stonebun"}},
-	{Name: "Drums of War", Brief: "The drummers of the pass know only one speed.", Law: "Both of you get more energy, and your turns come sooner.", Enemy: "varga", hp: 350, power: 1.1, rule: "haste", weapon: "daggers", pet: "dragon", Place: "storm",
+	{Name: "Drums of War", Brief: "The drummers of the pass know only one speed.", Law: "Both of you get more energy, and your turns come sooner.", Enemy: "varga", hp: 335, power: 1.1, rule: "haste", weapon: "daggers", pet: "dragon", Place: "storm",
 		Kit: []string{"guard", "thunderpalm", "phoenix", "voidlotus", "starfall", "purify", "thunderhawk"}, Pouch: []string{"willowsalve", "stonebun"}},
 	{Name: "No Second Chances", Brief: "The apothecary has bought every bandage in the province. All of them.", Law: "Nobody can be healed by anything.", Enemy: "doku", hp: 275, power: .92, rule: "wound", weapon: "daggers", pet: "cat", Place: "night",
 		Kit: []string{"guard", "smoke", "bolt", "stonefang", "waitingblade", "warlord", "sunspear"}, Pouch: []string{"embertea", "stonebun"}},
 	{Name: "Hard to Hit", Brief: "Rina stands on the ferry rope and invites you to push her off it.", Law: "Rina slips past one in three attacks that can be dodged.", Enemy: "rina", hp: 225, power: .92, twist: "evasion", weapon: "katana", pet: "crow", Place: "dusk",
 		Kit: []string{"guard", "thunderstep", "cyclone", "quagmire", "thorngarden", "purify", "blades"}, Pouch: []string{"riceball", "swifttonic"}},
-	{Name: "Deep Breath", Brief: "The lake has frozen over the two of you. There is some air left, and it is shared.", Law: "Half of every blow is paid with energy instead of health.", Enemy: "yuki", hp: 165, power: 1.3, rule: "flow", weapon: "fan", pet: "fox", Place: "day",
+	{Name: "Deep Breath", Brief: "The lake has frozen over the two of you. There is some air left, and it is shared.", Law: "Half of every blow is paid with energy instead of health.", Enemy: "yuki", hp: 145, power: 1.5, rule: "flow", weapon: "fan", pet: "fox", Place: "day",
 		Kit: []string{"guard", "meditate", "bolt", "undertow", "inktorrent", "springrain", "phoenix"}, Pouch: []string{"embertea", "riceball"}},
 	{Name: "Sharp Eyes", Brief: "The two of you have watched each other for three days. Now every opening is known.", Law: "Both of you land critical hits far more often.", Enemy: "jubei", hp: 310, power: .92, rule: "keen", weapon: "katana", pet: "wolf", Place: "dusk",
 		Kit: []string{"guard", "blades", "mirage", "crowveil", "waitingblade", "springrain", "swallowcut"}, Pouch: []string{"riceball", "stonebun"}},
-	{Name: "The Giant Behind Him", Brief: "Kuro is not alone this evening. The one behind him is forty feet tall.", Law: "A giant in spirit armour shields Kuro and strikes along with him.", Enemy: "kuro", hp: 178, power: .8, twist: "warlord", weapon: "scythe", pet: "dragon", Place: "night",
+	{Name: "The Giant Behind Him", Brief: "Kuro is not alone this evening. The one behind him is forty feet tall.", Law: "A giant in spirit armour shields Kuro and strikes along with him.", Enemy: "kuro", hp: 172, power: .8, twist: "warlord", weapon: "scythe", pet: "dragon", Place: "night",
 		Kit: []string{"guard", "phoenix", "mirroreye", "purify", "fireball", "dawnguardian", "voidlotus"}, Pouch: []string{"embertea", "willowsalve"}},
 }
 
@@ -112,6 +112,7 @@ func trialFight(id string) (Mission, bool) {
 func (t WeekTrial) Lend(h Hero) Hero {
 	h.Level, h.Paths, h.Body, h.HP, h.Moves, h.Lent = trialLevel, nil, nil, 0, nil, true
 	h.Look.Weapon, h.Look.Pet, h.Pouch = t.weapon, t.pet, t.Pouch
+	h.Look.Honed, h.Look.Bound = 0, 0
 	for _, id := range t.Kit {
 		h.Moves = append(h.Moves, MoveSlot{ID: id, Rank: lentRank})
 	}

@@ -65,4 +65,7 @@ func (p *Progress) Everything() {
 	for _, a := range Awakenings {
 		p.Awake[a.Of] = true
 	}
+	for _, m := range Materials {
+		p.stow(Bag{m.ID: max(0, 500-p.Mats[m.ID])})
+	}
 }

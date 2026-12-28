@@ -3,6 +3,7 @@ package game
 import (
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -22,9 +23,11 @@ type Look struct {
 	Skin   string `json:"skin"`
 	HairC  string `json:"hairC"`
 	Eyes   string `json:"eyes"`
-	A      string `json:"a"` // main cloth colour
-	B      string `json:"b"` // second cloth colour
-	T      string `json:"t"` // trim
+	A      string `json:"a"`               // main cloth colour
+	B      string `json:"b"`               // second cloth colour
+	T      string `json:"t"`               // trim
+	Honed  int    `json:"honed,omitempty"` // how far the weapon is forged, and what is worn on the back. The server fills them in
+	Bound  int    `json:"bound,omitempty"`
 }
 
 // DefaultLook is what a new player wears.
@@ -41,7 +44,8 @@ type Item struct {
 	Tokens   int    `json:"tokens,omitempty"`
 	ReqLevel int    `json:"reqLevel,omitempty"`
 	ReqGoal  string `json:"reqGoal,omitempty"`
-	Side     bool   `json:"side,omitempty"` // can also be worn on the side of the head
+	Craft    bool   `json:"craft,omitempty"` // made in the Workshop, never sold
+	Side     bool   `json:"side,omitempty"`  // can also be worn on the side of the head
 
 	Boons  []Boon     `json:"boons,omitempty"`  // what it gives in a fight
 	Nature string     `json:"nature,omitempty"` // only for masters of this nature
@@ -51,7 +55,7 @@ type Item struct {
 }
 
 // Free items belong to everyone.
-func (i Item) Free() bool { return i.Price == 0 && i.Tokens == 0 && i.ReqGoal == "" }
+func (i Item) Free() bool { return i.Price == 0 && i.Tokens == 0 && i.ReqGoal == "" && !i.Craft }
 
 func item(kind, part, name string, price int) Item {
 	return Item{ID: kind + ":" + part, Kind: kind, Part: part, Name: name, Price: price}
@@ -196,7 +200,7 @@ var Wardrobe = []Item{
 }
 
 func init() {
-	Wardrobe = append(append(Wardrobe, robes...), armoury...)
+	Wardrobe = slices.Concat(Wardrobe, robes, armoury, crafted)
 	first := map[string]string{"kimono": "robe", "duelist": "robe", "monk": "robe", "crow": "coat", "samurai": "armour", "vanguard": "armour", "regent": "armour"}
 	for i := range Wardrobe {
 		if w := &Wardrobe[i]; w.Kind == "outfit" && w.Style == "" {

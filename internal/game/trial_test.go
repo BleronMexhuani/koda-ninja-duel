@@ -44,13 +44,19 @@ func TestTrialWeeks(t *testing.T) {
 // Nothing a player owns may show in the opening of a trial but the clothes.
 func TestTrialsAreFair(t *testing.T) {
 	poor := Hero{Name: "a", Level: 2, Look: DefaultLook, Moves: slots(1, "strike"), Pouch: DefaultPouch}
-	rich := Hero{Name: "a", Level: 60, Look: Look{Face: "fair", Outfit: "samurai", Iris: "storm", Gear: "oni", Back: "wings", Weapon: "scythe", Pet: "dragon"}, Moves: slots(3, "voidlotus"),
+	rich := Hero{Name: "a", Level: 60, Look: Look{Face: "fair", Outfit: "samurai", Iris: "storm", Gear: "oni", Back: "wings", Weapon: "scythe", Pet: "dragon", Honed: 5, Bound: 5}, Moves: slots(3, "voidlotus"),
 		Paths: Paths{"fire": 40, "earth": 40}, Body: Body{}, HP: 5, Pouch: []string{"wardcharm"}, Member: true, Grade: 3}
 	for w := 1; w <= len(Trials); w++ {
 		tr := TrialOf(w)
 		m, ok := MissionByID(TrialID(w))
 		if !ok || m.Ryo+m.XP+m.Tokens+m.FirstBonus != 0 {
 			t.Fatalf("%s pays by itself", tr.Name)
+		}
+		if len(m.Drops()) > 0 {
+			t.Errorf("%s can be tried without end and leaves materials behind", tr.Name)
+		}
+		if l := tr.Lend(rich).Look; l.Honed != 0 || l.Bound != 0 {
+			t.Errorf("%s: forged steps come along", tr.Name)
 		}
 		if len(tr.Kit) == 0 || len(tr.Kit) > MaxSlots || len(tr.Pouch) != PouchSize || Pets[tr.pet].Name == "" || handles[tr.weapon] == "" {
 			t.Errorf("%s: kit %v, pouch %v, %s, %s", tr.Name, tr.Kit, tr.Pouch, tr.pet, tr.weapon)
