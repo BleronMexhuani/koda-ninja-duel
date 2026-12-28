@@ -77,7 +77,7 @@ func TestQuickMatchPairsAndPlaysOut(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for i := 0; i < 100000; i++ {
+			for end := time.Now().Add(15 * time.Second); time.Now().Before(end); { // a count can run out while the other player waits for a processor
 				if a.move(id, "strike", "") == errNotIn {
 					return
 				}
