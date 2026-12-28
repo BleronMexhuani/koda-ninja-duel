@@ -194,6 +194,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
             diffuseColor.a = 1.; if (vSlot == 8) dyeC = mix(vec3(1.), dyeC, clamp((1. - h.a) * 2., 0., 1.)); else if (vSlot != 1 && vSlot != 9) { float cut = vSlot == 2 ? mix(h.a, texture2D(map, vMapUv, 1.6).a, .75) : h.a; float a = clamp((cut - (vSlot == 2 ? .47 : .42)) / max(fwidth(cut), vSlot == 2 ? .22 : .1) + .5, 0., 1.); if (a < .1) discard; diffuseColor.a = a; } }
         #endif
         #ifdef SKINMAP
+          float eyeFar = smoothstep(.0009, .0026, length(fwidth(vRest))); // how small the face is in the picture
           vec3 rootC = uDye[2] * mix(vec3(1.), vec3(.60, .44, .32), smoothstep(.12, .55, dot(uDye[2], vec3(.33)))); if (vSlot == 2) dyeC = rootC; // fair hair has darker, warmer roots and brows
           if (vSlot == 2) diffuseColor.rgb = vec3(.75 + .5 * clamp(diffuseColor.r, 0., 1.)), hh = .5, broad = .5; // brows take the colour of the hair, not black
         #endif
@@ -220,14 +221,14 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
             k = max(vec3(0.), mix(vec3(lum), k, 1.16)) * .90; // a little deeper, so light has somewhere to go
             float blush = exp(-dot((q - vec3(.044, 1.573, .098)) / vec3(.026, .020, .05), (q - vec3(.044, 1.573, .098)) / vec3(.026, .020, .05))) * .42 + exp(-dot((q - vec3(0., 1.574, .142)) / .017, (q - vec3(0., 1.574, .142)) / .017)) * .22 + smoothstep(.066, .080, q.x) * smoothstep(1.55, 1.58, q.y) * .6;
             k *= mix(vec3(1.), vec3(1.05, .84, .80), blush * up);
-            float socket = exp(-dot((q - vec3(.032, 1.616, .10)) / vec3(.024, .013, .04), (q - vec3(.032, 1.616, .10)) / vec3(.024, .013, .04))); k *= mix(vec3(1.), vec3(.80, .70, .68), socket * up * .8);
+            float socket = exp(-dot((q - vec3(.032, 1.616, .10)) / vec3(.024, .013, .04), (q - vec3(.032, 1.616, .10)) / vec3(.024, .013, .04))); k *= mix(vec3(1.), vec3(.88, .78, .75), socket * up * .8 * (1. - .7 * eyeFar)); k *= 1. + .50 * socket * up * eyeFar;
             k *= mix(vec3(1.), vec3(.62, .50, .47), smoothstep(.0, .85, -vRestN.y) * up * .8); // under brow, nose, lip and chin
             float line = mix(mix(1.525, 1.646, smoothstep(-.025, .012, q.z)), 1.678 - q.x * .16, smoothstep(.05, .11, q.z)) + (hh - .5) * .008 + .003 * sin(vRest.x * 90.); float scalp = smoothstep(-.005, .015, q.y - line) * step(q.z, .125); scalpK = max(scalp, .75 * smoothstep(-.022, .010, q.y - line) * step(q.z, .125));
             k = mix(k, rootC * (.95 + .5 * hh) + k * .14, scalp * .92); k *= 1. - .30 * smoothstep(-.020, .004, q.y - line) * (1. - scalp); diffuseColor.rgb = k; // no bare edge under the hair
             float gt = dot(vec3(abs(vRest.x), vRest.yz) - vec3(${ARM.at}), vec3(${ARM.dir})); gloveK = uGlove.w * step(.42, gt) * step(gt, .598) * step(.3, abs(vRest.x)); // fingerless gloves
             if (gloveK > 0.) { float seam = smoothstep(.004, .0, abs(gt - .594)) + smoothstep(.0012, .0, abs(gt - .586)); diffuseColor.rgb = uGlove.rgb * (.75 + .5 * hh) * (1. - .45 * min(1., seam)); }
           }
-          if (vSlot == 8 || vSlot == 9 && vRest.z > .085 && vRest.y > 1.58) diffuseColor.rgb *= mix(vec3(1.), vec3(.34, .28, .28), smoothstep(-.05, .62, vRestN.y)); // the lid throws a shadow on the eye
+          if (vSlot == 8 || vSlot == 9 && vRest.z > .085 && vRest.y > 1.58) diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.42, .36, .35), vec3(1.), eyeFar), smoothstep(-.05, .62, vRestN.y)) * (1. + (vSlot == 8 ? 1.7 : .40) * eyeFar); // the lid throws a shadow on the eye; from far away it would swallow the eye, so it goes
         #endif
         #ifndef STRANDS
           diffuseColor.rgb *= mix(1., .62 + .62 * hh, BUMP[vSlot] > .6 ? .5 : .18) * mix(1., .80 + .4 * broad, .6);
@@ -305,7 +306,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         if (vSlot == ${SLOT.C} || vSlot == ${SLOT.A} || vSlot == ${SLOT.B} || vSlot > 17) outgoingLight += reflectedLight.indirectDiffuse * pow(max(0., 1. - ndv), 3.) * .5; // cloth fuzz
         if (vSlot == ${SLOT.G}) outgoingLight = diffuseColor.rgb * uGlow;
         if (inLips > 0.) outgoingLight -= totalSpecular * inLips * max(seam, .85 * pow(max(0., 1. - ndv), 2.)); // no edge light on the inside of the lips
-        if (vSlot == ${SLOT.W} && vRest.y < 1.585) outgoingLight = (outgoingLight - totalSpecular * .8) * .55; // teeth and mouth lie in the shade of the lips
+        if (vSlot == ${SLOT.W} && vRest.y < 1.585) outgoingLight = (outgoingLight - totalSpecular * .8) * ${quality.lite ? .2 : .55}; // teeth and mouth lie in the shade of the lips
         #if defined(STRANDS) && NUM_DIR_LIGHTS > 0
           if (vSlot == 2) { // light runs along the strands in two bands
             vec3 T = normalize(vHairT), V = normalize(vViewPosition); outgoingLight -= totalSpecular * .85;
@@ -318,7 +319,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         outgoingLight += uTaint * uTaintK * pow(max(0., 1. - ndv), 2.8) * (vSlot == 2 ? .22 : .85);
         outgoingLight += uRim * pow(max(0., 1. - ndv), 3.2) * uRimK * (.35 + .65 * smoothstep(-.3, .8, normal.y)) * (vSlot == 2 ? .20 : vSlot == ${SLOT.W} ? 0. : (1. - .95 * inLips) * (1. - scalpK) * (1. - .7 * gloveK)) + uFlash * (.025 + 1.05 * pow(max(0., 1. - ndv), 2.4));
         #ifdef SKINMAP
-        if (vSlot == 0) outgoingLight = vec3(.006, .004, .004); // lashes are lines, not cloth
+        if (vSlot == 0) outgoingLight = mix(vec3(.006, .004, .004), uDye[1] * .26, eyeFar * .85); // lashes are lines, not cloth, and thin ones
         #endif
         #if defined(SOLID)
         if (vSlot != ${SLOT.G}) { float L = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); outgoingLight *= L > .9 ? (.9 + .35 * (1. - exp((.9 - L) * 1.4))) / L : 1.; } // painted posts shine, they are not lamps
@@ -331,6 +332,9 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         #include <opaque_fragment>
         #if defined(TOON) && !defined(STRANDS) && !defined(SKINMAP)
         gl_FragColor.a = vSlot == ${SLOT.F} ? .2 : .50 + .02 * float(vSlot); // tells the pen what this is
+        #endif
+        #ifdef STRANDS
+        gl_FragColor.a = gl_FragColor.a < .62 ? gl_FragColor.a * .7 : 1.; // the pen draws no line around the ends of a strand
         #endif`);
   };
   m.customProgramCacheKey = () => "koda-surface" + (strands ? "-hair" : map ? "-skin" : "") + Object.keys(m.defines).join("");
