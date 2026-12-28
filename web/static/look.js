@@ -739,6 +739,25 @@ function swings(mesh, bones, inv) {
   if (out.length) mesh.bind(new THREE.Skeleton(own, at), mesh.bindMatrix); return out;
 }
 
+/* Skin that lies under tight cloth is left out, or it would show through where the two are closer than a finger. A triangle goes
+   when the cloth covers all of it and one and a half centimetres around it, so nothing is missing at a neckline or a sleeve. */
+const BARE = ["chest", "vee", "arm", "fore"], under_ = new WeakMap();
+function buried(g, zones, cloth, shown) {
+  const Z = BARE.filter(z => shown.has(z) && zones[z]), out = new Uint8Array(g.index.count / 3); if (!Z.length) return out;
+  let mine = under_.get(cloth); if (!mine) under_.set(cloth, mine = new WeakMap()); if (mine.has(g)) return mine.get(g); mine.set(g, out);
+  const P = cloth.attributes.position, Q = cloth.index, C = .016, grid = new Map(), key = (x, y, z) => (Math.floor(x / C) + 128) * 65536 + Math.floor(y / C) * 256 + Math.floor(z / C) + 128;
+  const put = (x, y, z) => { const k = key(x, y, z), l = grid.get(k); if (l) l.push(x, y, z); else grid.set(k, [x, y, z]); };
+  for (let t = 0, n = Q ? Q.count : P.count; t < n; t += 3) {
+    const [i, j, k] = [0, 1, 2].map(q => Q ? Q.getX(t + q) : t + q), ay = P.getY(i); if (ay < .85 || ay > 1.62) continue;
+    const ax = P.getX(i), az = P.getZ(i), ux = P.getX(j) - ax, uy = P.getY(j) - ay, uz = P.getZ(j) - az, vx = P.getX(k) - ax, vy = P.getY(k) - ay, vz = P.getZ(k) - az, m = Math.min(12, Math.ceil(Math.max(Math.hypot(ux, uy, uz), Math.hypot(vx, vy, vz)) / .007));
+    for (let a = 0; a <= m; a++) for (let b = 0; a + b <= m; b++) put(ax + (ux * a + vx * b) / m, ay + (uy * a + vy * b) / m, az + (uz * a + vz * b) / m);
+  }
+  const S = g.attributes.position, N = g.attributes.normal, seen = new Map(), I = g.index;
+  const near = (x, y, z, nx, ny, nz) => { for (let a = -2; a < 3; a++) for (let b = -2; b < 3; b++) for (let c = -2; c < 3; c++) { const l = grid.get(key(x + a * C, y + b * C, z + c * C)); if (l) for (let i = 0; i < l.length; i += 3) { const dx = l[i] - x, dy = l[i + 1] - y, dz = l[i + 2] - z, h = dx * nx + dy * ny + dz * nz; if (h > -.026 && h < .024 && dx * dx + dy * dy + dz * dz - h * h < 6.4e-5) return true; } } return false; };
+  const hid = v => { let r = seen.get(v); if (r !== undefined) return r; const x = S.getX(v), y = S.getY(v), z = S.getZ(v), nx = N.getX(v), ny = N.getY(v), nz = N.getZ(v), l = Math.hypot(ny, nx) || 1, ux = ny / l, uy = -nx / l, wx = -uy * nz, wy = ux * nz, wz = uy * nx - ux * ny, e = .015; r = near(x, y, z, nx, ny, nz); for (const [a, b] of [[e, 0], [-e, 0], [0, e], [0, -e]]) r = r && near(x + ux * a + wx * b, y + uy * a + wy * b, z + wz * b, nx, ny, nz); seen.set(v, r); return r; };
+  for (const z of Z) for (let [t, n] = zones[z], e = t + n; t < e; t += 3) out[t / 3] = hid(I.getX(t)) && hid(I.getX(t + 1)) && hid(I.getX(t + 2)) ? 1 : 0;
+  return out;
+}
 /* Dress a skeleton: returns { root, bones, held, worn, meshes }. rig is the scene of anims.glb. */
 export async function dress(rig, look, clone, mat) {
   const L = fullLook(look), names = partList(L), arm = kindOf(L.weapon);
@@ -764,7 +783,7 @@ export async function dress(rig, look, clone, mat) {
     let g = forged(g0, names[i], L.outfit);
     if (i === 0) { // only the skin that shows
       const src = quality.ultra && g0.attributes.uv ? rounder(g0) : g0, k4 = src === g0 ? 1 : 4; g = new THREE.BufferGeometry(); Object.assign(g, { attributes: src.attributes, morphAttributes: src.morphAttributes, morphTargetsRelative: true }); g.userData.keep = true;
-      const ix = []; for (const z in info.zones) if (zones.has(z)) { const [a, n] = info.zones[z]; for (let k = 0; k < n * k4; k++) ix.push(src.index.array[a * k4 + k]); } g.setIndex(ix);
+      const ix = [], under = buried(g0, info.zones, geos[1], zones); for (const z in info.zones) if (zones.has(z)) { const [a, n] = info.zones[z]; for (let k = 0; k < n * k4; k++) if (!under[Math.floor((a + k / k4) / 3)]) ix.push(src.index.array[a * k4 + k]); } g.setIndex(ix);
     }
     const m = new THREE.SkinnedMesh(g, i === 0 ? skinMat : g.attributes.uv ? hairMat : mat); if (i === 0) m.updateMorphTargets(); m.name = names[i]; m.bind(skeleton, base.bindMatrix); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = !(i && g.attributes.uv); /* the grid of the shadow map shows on thin strands */
     if (m.material === hairMat) m.receiveShadow = false, m.castShadow = !MASKED.has(L.gear), m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: strands, alphaTest: .4, side: THREE.DoubleSide });
