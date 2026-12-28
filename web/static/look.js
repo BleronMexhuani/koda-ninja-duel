@@ -201,6 +201,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
             diffuseColor.a = 1.; if (vSlot == 8) dyeC = mix(vec3(1.), dyeC, clamp((1. - h.a) * 2., 0., 1.)); else if (vSlot != 1 && vSlot != 9) { float cut = vSlot == 2 ? mix(h.a, texture2D(map, vMapUv, 1.6).a, .75) : h.a; float a = clamp((cut - (vSlot == 2 ? .47 : .42)) / max(fwidth(cut), vSlot == 2 ? .22 : .1) + .5, 0., 1.); if (a < .1) discard; diffuseColor.a = a; } }
         #endif
         #ifdef SKINMAP
+          float eyeFar = smoothstep(.0009, .0026, length(fwidth(vRest))); // how small the face is in the picture
           vec3 rootC = uDye[2] * mix(vec3(1.), vec3(.60, .44, .32), smoothstep(.12, .55, dot(uDye[2], vec3(.33)))); if (vSlot == 2) dyeC = rootC; // fair hair has darker, warmer roots and brows
           if (vSlot == 2) diffuseColor.rgb = vec3(.75 + .5 * clamp(diffuseColor.r, 0., 1.)), hh = .5, broad = .5; // brows take the colour of the hair, not black
         #endif
@@ -227,14 +228,14 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
             k = max(vec3(0.), mix(vec3(lum), k, 1.16)) * .90; // a little deeper, so light has somewhere to go
             float blush = exp(-dot((q - vec3(.044, 1.573, .098)) / vec3(.026, .020, .05), (q - vec3(.044, 1.573, .098)) / vec3(.026, .020, .05))) * .42 + exp(-dot((q - vec3(0., 1.574, .142)) / .017, (q - vec3(0., 1.574, .142)) / .017)) * .22 + smoothstep(.066, .080, q.x) * smoothstep(1.55, 1.58, q.y) * .6;
             k *= mix(vec3(1.), vec3(1.05, .84, .80), blush * up);
-            float socket = exp(-dot((q - vec3(.032, 1.616, .10)) / vec3(.024, .013, .04), (q - vec3(.032, 1.616, .10)) / vec3(.024, .013, .04))); k *= mix(vec3(1.), vec3(.80, .70, .68), socket * up * .8);
+            float socket = exp(-dot((q - vec3(.032, 1.616, .10)) / vec3(.024, .013, .04), (q - vec3(.032, 1.616, .10)) / vec3(.024, .013, .04))); k *= mix(vec3(1.), vec3(.88, .78, .75), socket * up * .8 * (1. - .7 * eyeFar)); k *= 1. + .50 * socket * up * eyeFar;
             k *= mix(vec3(1.), vec3(.62, .50, .47), smoothstep(.0, .85, -vRestN.y) * up * .8); // under brow, nose, lip and chin
             float line = mix(mix(1.525, 1.646, smoothstep(-.025, .012, q.z)), 1.678 - q.x * .16, smoothstep(.05, .11, q.z)) + (hh - .5) * .008 + .003 * sin(vRest.x * 90.); float scalp = smoothstep(-.005, .015, q.y - line) * step(q.z, .125); scalpK = max(scalp, .75 * smoothstep(-.022, .010, q.y - line) * step(q.z, .125));
             k = mix(k, rootC * (.95 + .5 * hh) + k * .14, scalp * .92); k *= 1. - .30 * smoothstep(-.020, .004, q.y - line) * (1. - scalp); diffuseColor.rgb = k; // no bare edge under the hair
             float gt = dot(vec3(abs(vRest.x), vRest.yz) - vec3(${ARM.at}), vec3(${ARM.dir})); gloveK = uGlove.w * step(.42, gt) * step(gt, .598) * step(.3, abs(vRest.x)); // fingerless gloves
             if (gloveK > 0.) { float seam = smoothstep(.004, .0, abs(gt - .594)) + smoothstep(.0012, .0, abs(gt - .586)); diffuseColor.rgb = uGlove.rgb * (.75 + .5 * hh) * (1. - .45 * min(1., seam)); }
           }
-          if (vSlot == 8 || vSlot == 9 && vRest.z > .085 && vRest.y > 1.58) diffuseColor.rgb *= mix(vec3(1.), vec3(.34, .28, .28), smoothstep(-.05, .62, vRestN.y)); // the lid throws a shadow on the eye
+          if (vSlot == 8 || vSlot == 9 && vRest.z > .085 && vRest.y > 1.58) diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.42, .36, .35), vec3(1.), eyeFar), smoothstep(-.05, .62, vRestN.y)) * (1. + (vSlot == 8 ? 1.7 : .40) * eyeFar); // the lid throws a shadow on the eye; from far away it would swallow the eye, so it goes
         #endif
         #ifndef STRANDS
           diffuseColor.rgb *= mix(1., .62 + .62 * hh, BUMP[vSlot] > .6 ? .5 : .18) * mix(1., .80 + .4 * broad, .6);
@@ -310,9 +311,9 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         #endif
         if (vSlot == ${SLOT.F}) outgoingLight += diffuseColor.rgb * reflectedLight.directDiffuse * vec3(1.1, .8, .3) * .5; // and through leaves
         if (vSlot == ${SLOT.C} || vSlot == ${SLOT.A} || vSlot == ${SLOT.B} || vSlot > 17) outgoingLight += reflectedLight.indirectDiffuse * pow(max(0., 1. - ndv), 3.) * .5; // cloth fuzz
-        if (vSlot == ${SLOT.G}) outgoingLight = diffuseColor.rgb * uGlow;
+        if (vSlot == ${SLOT.G}) { outgoingLight = diffuseColor.rgb * uGlow * (.55 + .45 * ndv); float L = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); float pale = min(outgoingLight.r, min(outgoingLight.g, outgoingLight.b)) / max(L, .001); if (L > .85) outgoingLight *= (.85 + .55 * (1. - exp((.85 - L) * 1.2))) / L; outgoingLight *= 1. - .42 * smoothstep(.45, 1., pale) * (1.15 - .45 * ndv); } // a lamp has a shape and a colour, not just light
         if (inLips > 0.) outgoingLight -= totalSpecular * inLips * max(seam, .85 * pow(max(0., 1. - ndv), 2.)); // no edge light on the inside of the lips
-        if (vSlot == ${SLOT.W} && vRest.y < 1.585) outgoingLight = (outgoingLight - totalSpecular * .8) * .55; // teeth and mouth lie in the shade of the lips
+        if (vSlot == ${SLOT.W} && vRest.y < 1.585) outgoingLight = (outgoingLight - totalSpecular * .8) * ${quality.lite ? .2 : .55}; // teeth and mouth lie in the shade of the lips
         #if defined(STRANDS) && NUM_DIR_LIGHTS > 0
           if (vSlot == 2) { // light runs along the strands in two bands
             vec3 T = normalize(vHairT), V = normalize(vViewPosition); outgoingLight -= totalSpecular * .85;
@@ -321,6 +322,9 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
             outgoingLight += (diffuseColor.rgb * 1.5 + .010) * vec3(.62, .58, .64) * (.45 + .55 * hh) * (.55 + .45 * normal.y) * .55 / (1. + 6. * dot(diffuseColor.rgb, vec3(.3, .55, .15))); // light from all around: hair never sinks into a black lump
             float L = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (L > .62) outgoingLight *= (.62 + .40 * (1. - exp((.62 - L) * 1.6))) / L; // fair hair shines, it does not glow
           }
+        #endif
+        #ifndef SOLID
+        if (vSlot != ${SLOT.G}) { float L = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (L > .85) outgoingLight *= (.85 + .38 * (1. - exp((.85 - L) * 1.2))) / L; } // white silk and bare steel catch the sun without glaring
         #endif
         outgoingLight += uTaint * uTaintK * pow(max(0., 1. - ndv), 2.8) * (vSlot == 2 ? .22 : .85);
         outgoingLight += uRim * pow(max(0., 1. - ndv), 3.2) * uRimK * (.35 + .65 * smoothstep(-.3, .8, normal.y)) * (vSlot == 2 ? .20 : vSlot == ${SLOT.W} ? 0. : (1. - .95 * inLips) * (1. - scalpK) * (1. - .7 * gloveK)) + uFlash * (.025 + 1.05 * pow(max(0., 1. - ndv), 2.4));
@@ -334,7 +338,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         } else if (vForge == 2) { float f = fract(vRest.y * .9 - uWind * .16); outgoingLight += uBoundC * uBound * (pow(max(0., 1. - ndv), 2.2) * .30 + (vSlot == 7 || vSlot == 5 ? .16 : .035) * smoothstep(.12, .0, abs(f - .5)) * step(2.5, uBound)); }
         #endif
         #ifdef SKINMAP
-        if (vSlot == 0) outgoingLight = vec3(.006, .004, .004); // lashes are lines, not cloth
+        if (vSlot == 0) outgoingLight = mix(vec3(.006, .004, .004), uDye[1] * .26, eyeFar * .85); // lashes are lines, not cloth, and thin ones
         #endif
         #if defined(SOLID)
         if (vSlot != ${SLOT.G}) { float L = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); outgoingLight *= L > .9 ? (.9 + .35 * (1. - exp((.9 - L) * 1.4))) / L : 1.; } // painted posts shine, they are not lamps
@@ -347,6 +351,9 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         #include <opaque_fragment>
         #if defined(TOON) && !defined(STRANDS) && !defined(SKINMAP)
         gl_FragColor.a = vSlot == ${SLOT.F} ? .2 : .50 + .02 * float(vSlot); // tells the pen what this is
+        #endif
+        #ifdef STRANDS
+        gl_FragColor.a = gl_FragColor.a < .62 ? gl_FragColor.a * .7 : 1.; // the pen draws no line around the ends of a strand
         #endif`);
   };
   m.customProgramCacheKey = () => "koda-surface" + (strands ? "-hair" : map ? "-skin" : "") + Object.keys(m.defines).join("");
@@ -748,6 +755,25 @@ function swings(mesh, bones, inv) {
   if (out.length) mesh.bind(new THREE.Skeleton(own, at), mesh.bindMatrix); return out;
 }
 
+/* Skin that lies under tight cloth is left out, or it would show through where the two are closer than a finger. A triangle goes
+   when the cloth covers all of it and one and a half centimetres around it, so nothing is missing at a neckline or a sleeve. */
+const BARE = ["chest", "vee", "arm", "fore"], under_ = new WeakMap();
+function buried(g, zones, cloth, shown) {
+  const Z = BARE.filter(z => shown.has(z) && zones[z]), out = new Uint8Array(g.index.count / 3); if (!shown.has("arm")) return out; // long sleeves hide the rest anyway
+  let mine = under_.get(cloth); if (!mine) under_.set(cloth, mine = new WeakMap()); if (mine.has(g)) return mine.get(g); mine.set(g, out);
+  const P = cloth.attributes.position, Q = cloth.index, C = .016, grid = new Map(), key = (x, y, z) => (Math.floor(x / C) + 128) * 65536 + Math.floor(y / C) * 256 + Math.floor(z / C) + 128;
+  const put = (x, y, z) => { const k = key(x, y, z), l = grid.get(k); if (l) l.push(x, y, z); else grid.set(k, [x, y, z]); };
+  for (let t = 0, n = Q ? Q.count : P.count; t < n; t += 3) {
+    const [i, j, k] = [0, 1, 2].map(q => Q ? Q.getX(t + q) : t + q), ay = P.getY(i); if (ay < .85 || ay > 1.62) continue;
+    const ax = P.getX(i), az = P.getZ(i), ux = P.getX(j) - ax, uy = P.getY(j) - ay, uz = P.getZ(j) - az, vx = P.getX(k) - ax, vy = P.getY(k) - ay, vz = P.getZ(k) - az, m = Math.min(12, Math.ceil(Math.max(Math.hypot(ux, uy, uz), Math.hypot(vx, vy, vz)) / .007));
+    for (let a = 0; a <= m; a++) for (let b = 0; a + b <= m; b++) put(ax + (ux * a + vx * b) / m, ay + (uy * a + vy * b) / m, az + (uz * a + vz * b) / m);
+  }
+  const S = g.attributes.position, N = g.attributes.normal, seen = new Map(), I = g.index;
+  const near = (x, y, z, nx, ny, nz) => { for (let a = -2; a < 3; a++) for (let b = -2; b < 3; b++) for (let c = -2; c < 3; c++) { const l = grid.get(key(x + a * C, y + b * C, z + c * C)); if (l) for (let i = 0; i < l.length; i += 3) { const dx = l[i] - x, dy = l[i + 1] - y, dz = l[i + 2] - z, h = dx * nx + dy * ny + dz * nz; if (h > -.026 && h < .024 && dx * dx + dy * dy + dz * dz - h * h < 6.4e-5) return true; } } return false; };
+  const hid = v => { let r = seen.get(v); if (r !== undefined) return r; const x = S.getX(v), y = S.getY(v), z = S.getZ(v), nx = N.getX(v), ny = N.getY(v), nz = N.getZ(v), l = Math.hypot(ny, nx) || 1, ux = ny / l, uy = -nx / l, wx = -uy * nz, wy = ux * nz, wz = uy * nx - ux * ny, e = .015; r = near(x, y, z, nx, ny, nz); for (const [a, b] of [[e, 0], [-e, 0], [0, e], [0, -e]]) r = r && near(x + ux * a + wx * b, y + uy * a + wy * b, z + wz * b, nx, ny, nz); seen.set(v, r); return r; };
+  for (const z of Z) for (let [t, n] = zones[z], e = t + n; t < e; t += 3) out[t / 3] = hid(I.getX(t)) && hid(I.getX(t + 1)) && hid(I.getX(t + 2)) ? 1 : 0;
+  return out;
+}
 /* Dress a skeleton: returns { root, bones, held, worn, meshes }. rig is the scene of anims.glb. */
 export async function dress(rig, look, clone, mat) {
   const L = fullLook(look), names = partList(L), arm = kindOf(L.weapon);
@@ -773,7 +799,7 @@ export async function dress(rig, look, clone, mat) {
     let g = forged(g0, names[i], L.outfit); if (L.honed && names[i].startsWith("hold_")) g = marked(g, 128); if (L.bound && names[i].startsWith("back_")) g = marked(g, 32);
     if (i === 0) { // only the skin that shows
       const src = quality.ultra && g0.attributes.uv ? rounder(g0) : g0, k4 = src === g0 ? 1 : 4; g = new THREE.BufferGeometry(); Object.assign(g, { attributes: src.attributes, morphAttributes: src.morphAttributes, morphTargetsRelative: true }); g.userData.keep = true;
-      const ix = []; for (const z in info.zones) if (zones.has(z)) { const [a, n] = info.zones[z]; for (let k = 0; k < n * k4; k++) ix.push(src.index.array[a * k4 + k]); } g.setIndex(ix);
+      const ix = [], under = buried(g0, info.zones, geos[1], zones); for (const z in info.zones) if (zones.has(z)) { const [a, n] = info.zones[z]; for (let k = 0; k < n * k4; k++) if (!under[Math.floor((a + k / k4) / 3)]) ix.push(src.index.array[a * k4 + k]); } g.setIndex(ix);
     }
     const m = new THREE.SkinnedMesh(g, i === 0 ? skinMat : g.attributes.uv ? hairMat : mat); if (i === 0) m.updateMorphTargets(); m.name = names[i]; m.bind(skeleton, base.bindMatrix); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = !(i && g.attributes.uv); /* the grid of the shadow map shows on thin strands */
     if (m.material === hairMat) m.receiveShadow = false, m.castShadow = !MASKED.has(L.gear), m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: strands, alphaTest: .4, side: THREE.DoubleSide });
