@@ -252,13 +252,14 @@ type techniqueView struct {
 
 type missionView struct {
 	game.Mission
-	EnemyInfo  game.Enemy `json:"enemyInfo"`
-	Unlocked   bool       `json:"unlocked"`
-	LockReason string     `json:"lockReason,omitempty"`
-	Clears     int        `json:"clears"`
-	BestTurns  *int       `json:"bestTurns"`
-	Vows       []vowView  `json:"vows,omitempty"`
-	Done       bool       `json:"done,omitempty"` // today's contract, already finished
+	EnemyInfo  game.Enemy  `json:"enemyInfo"`
+	Unlocked   bool        `json:"unlocked"`
+	LockReason string      `json:"lockReason,omitempty"`
+	Clears     int         `json:"clears"`
+	BestTurns  *int        `json:"bestTurns"`
+	Vows       []vowView   `json:"vows,omitempty"`
+	Drops      []game.Drop `json:"drops,omitempty"` // what a win can leave for the Workshop
+	Done       bool        `json:"done,omitempty"`  // today's contract, already finished
 }
 
 type vowView struct {
@@ -315,7 +316,7 @@ func (s standing) item(it game.Item) string {
 
 func (s standing) mission(m game.Mission) missionView {
 	foe, _ := m.Foe()
-	v := missionView{Mission: m, EnemyInfo: foe, Clears: s.clears[m.ID].Clears, BestTurns: s.clears[m.ID].BestTurns}
+	v := missionView{Mission: m, EnemyInfo: foe, Drops: m.Drops(), Clears: s.clears[m.ID].Clears, BestTurns: s.clears[m.ID].BestTurns}
 	v.LockReason = s.lock(m.ReqLevel, m.ReqMission, "")
 	v.Unlocked = v.LockReason == ""
 	for i, w := range m.Vows() {
@@ -437,17 +438,19 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		s.internal(w, err)
 		return
 	}
+	p.Look = rec.Dress(p.Look)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"player": p, "techniques": techs, "missions": missions, "activeBattle": active, "inRoom": s.arena.has(p.ID), "solo": s.cfg.Solo,
+		"workshop": workshop(at, items),
+		"player":   p, "techniques": techs, "missions": missions, "activeBattle": active, "inRoom": s.arena.has(p.ID), "solo": s.cfg.Solo,
 		"wardrobe": wardrobe, "legends": game.Legends, "goals": goals, "daily": daily,
-		"gift":  map[string]any{"taken": rec.Gift, "day": day, "ryo": giftRyo, "tokens": giftTokens, "grace": rec.Grace},
+		"gift":   map[string]any{"taken": rec.Gift, "day": day, "ryo": giftRyo, "tokens": giftTokens, "grace": rec.Grace},
 		"weekly": weekly, "back": back,
-		"tower": map[string]any{"next": at.mission(game.TowerFloor(rec.Floor + 1)), "hp": rec.TowerHP, "best": rec.Paid},
+		"tower":    map[string]any{"next": at.mission(game.TowerFloor(rec.Floor + 1)), "hp": rec.TowerHP, "best": rec.Paid},
 		"contract": at.contract(p.Level), "chapters": game.Chapters,
-		"hunts": map[string]any{"list": hunts, "left": max(0, game.HuntLimit(p.Member)-rec.Hunts)},
-		"paths": map[string]any{"points": game.PointsFor(p.Level), "split": rec.Paths, "list": game.PathList, "mastery": game.Mastery, "duel": game.DuelPoints},
-		"body":  map[string]any{"points": game.PointsFor(p.Level), "split": rec.Attrs, "list": game.AttrList, "presets": game.Presets, "most": game.AttrMost, "duel": game.DuelPoints},
-		"pouch": map[string]any{"size": game.PouchSize, "list": game.PouchList, "packed": rec.Carried()},
+		"hunts":  map[string]any{"list": hunts, "left": max(0, game.HuntLimit(p.Member)-rec.Hunts)},
+		"paths":  map[string]any{"points": game.PointsFor(p.Level), "split": rec.Paths, "list": game.PathList, "mastery": game.Mastery, "duel": game.DuelPoints},
+		"body":   map[string]any{"points": game.PointsFor(p.Level), "split": rec.Attrs, "list": game.AttrList, "presets": game.Presets, "most": game.AttrMost, "duel": game.DuelPoints},
+		"pouch":  map[string]any{"size": game.PouchSize, "list": game.PouchList, "packed": rec.Carried()},
 		"allies": allies, "pets": game.Pets, "treasury": s.treasury(p, rec),
 		"natures": s.natures(rec), "exams": s.exams(at), "grade": rec.Grade(), "forms": game.Forms, "formRank": game.FormRank, "awakenings": game.Awakenings, "awakenRank": game.AwakenRank,
 		"stats": rec.Stats, "conditions": game.Conditions, "allTechniques": game.Techniques,
@@ -479,7 +482,7 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request, p *store.Player) 
 
 func (s *Server) buyItem(w http.ResponseWriter, r *http.Request, p *store.Player) {
 	it, ok := game.ItemByID(r.PathValue("id"))
-	if !ok || it.Free() {
+	if !ok || it.Free() || it.Craft {
 		writeErr(w, http.StatusNotFound, "that is not for sale")
 		return
 	}
@@ -510,7 +513,11 @@ func (s *Server) setLook(w http.ResponseWriter, r *http.Request, p *store.Player
 		writeErr(w, http.StatusForbidden, err.Error())
 		return
 	}
-	if err := s.st.SetLook(r.Context(), p.ID, look); err != nil {
+	look.Honed, look.Bound = 0, 0 // only the Workshop decides that
+	if err := s.st.SetLook(r.Context(), p.ID, look); errors.Is(err, game.ErrLook) {
+		writeErr(w, http.StatusForbidden, err.Error())
+		return
+	} else if err != nil {
 		s.internal(w, err)
 		return
 	}
@@ -669,7 +676,7 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 	var b *game.Battle
 	var refused error
 	id, err := s.st.StartBattle(ctx, p.ID, func(rec *game.Progress) (*game.State, error) {
-		hero := game.Hero{Name: p.Username, Level: p.Level, Look: p.Look, Moves: rec.Kit(loadout), Paths: rec.Training(), Body: rec.Body(), Pouch: rec.Carried(), Member: p.Member, Grade: rec.Grade()}
+		hero := game.Hero{Name: p.Username, Level: p.Level, Look: rec.Dress(p.Look), Moves: rec.Kit(loadout), Paths: rec.Training(), Body: rec.Body(), Pouch: rec.Carried(), Member: p.Member, Grade: rec.Grade()}
 		if refused = rec.Enter(m, p.Member); refused == nil {
 			switch m.Mode {
 			case "tower":
@@ -765,6 +772,9 @@ func (s *Server) advance(w http.ResponseWriter, r *http.Request, p *store.Player
 		rw := rec.Settle(m, b.S, firstClear, xpBefore)
 		if p.Member {
 			rw.Boost(xpBefore)
+		}
+		if rw.Won {
+			rw.Loot = rec.Loot(m, newRNG())
 		}
 		reward = &rw
 		return &store.Settlement{Won: rw.Won, Ryo: rw.Ryo, Tokens: rw.Tokens, Gems: rw.Gems, XP: rw.XP, Turns: b.S.Turn}, nil

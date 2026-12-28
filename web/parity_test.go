@@ -50,7 +50,7 @@ func TestEverythingHasItsPicture(t *testing.T) {
 			t.Errorf("%s has no portrait", m.Enemy)
 		}
 	}
-	robes, armoury, parts := read("robes.js"), read("armoury.js"), map[string]bool{}
+	robes, armoury, parts := read("robes.js")+read("crafted.js"), read("armoury.js")+read("crafted.js"), map[string]bool{}
 	for _, i := range game.Wardrobe {
 		parts[i.Kind+":"+i.Part] = true
 		if i.Kind == "weapon" || i.Kind == "back" {
