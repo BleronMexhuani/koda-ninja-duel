@@ -304,7 +304,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         #endif
         if (vSlot == ${SLOT.F}) outgoingLight += diffuseColor.rgb * reflectedLight.directDiffuse * vec3(1.1, .8, .3) * .5; // and through leaves
         if (vSlot == ${SLOT.C} || vSlot == ${SLOT.A} || vSlot == ${SLOT.B} || vSlot > 17) outgoingLight += reflectedLight.indirectDiffuse * pow(max(0., 1. - ndv), 3.) * .5; // cloth fuzz
-        if (vSlot == ${SLOT.G}) outgoingLight = diffuseColor.rgb * uGlow;
+        if (vSlot == ${SLOT.G}) { outgoingLight = diffuseColor.rgb * uGlow * (.55 + .45 * ndv); float L = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (L > .85) outgoingLight *= (.85 + .55 * (1. - exp((.85 - L) * 1.2))) / L; } // a lamp has a shape and a colour, not just light
         if (inLips > 0.) outgoingLight -= totalSpecular * inLips * max(seam, .85 * pow(max(0., 1. - ndv), 2.)); // no edge light on the inside of the lips
         if (vSlot == ${SLOT.W} && vRest.y < 1.585) outgoingLight = (outgoingLight - totalSpecular * .8) * ${quality.lite ? .2 : .55}; // teeth and mouth lie in the shade of the lips
         #if defined(STRANDS) && NUM_DIR_LIGHTS > 0
@@ -315,6 +315,9 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
             outgoingLight += (diffuseColor.rgb * 1.5 + .010) * vec3(.62, .58, .64) * (.45 + .55 * hh) * (.55 + .45 * normal.y) * .55 / (1. + 6. * dot(diffuseColor.rgb, vec3(.3, .55, .15))); // light from all around: hair never sinks into a black lump
             float L = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (L > .62) outgoingLight *= (.62 + .40 * (1. - exp((.62 - L) * 1.6))) / L; // fair hair shines, it does not glow
           }
+        #endif
+        #ifndef SOLID
+        if (vSlot != ${SLOT.G}) { float L = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (L > .85) outgoingLight *= (.85 + .38 * (1. - exp((.85 - L) * 1.2))) / L; } // white silk and bare steel catch the sun without glaring
         #endif
         outgoingLight += uTaint * uTaintK * pow(max(0., 1. - ndv), 2.8) * (vSlot == 2 ? .22 : .85);
         outgoingLight += uRim * pow(max(0., 1. - ndv), 3.2) * uRimK * (.35 + .65 * smoothstep(-.3, .8, normal.y)) * (vSlot == 2 ? .20 : vSlot == ${SLOT.W} ? 0. : (1. - .95 * inLips) * (1. - scalpK) * (1. - .7 * gloveK)) + uFlash * (.025 + 1.05 * pow(max(0., 1. - ndv), 2.4));

@@ -35,7 +35,7 @@ STEP = {"tough": .011, "might": .010, "crit": .018, "dodge": .012, "heal": .05, 
 POWER = {1: .7, 2: 1.0, 3: 1.4, 4: 1.8}
 
 BLADES = "moonblade straight jian sabre flamberge sawback leafsword cleaver ringdao hooktip needle drill broken twintine plume boneblade lightning shinai bokken shard talisman wavecut shears tigerclaw thornvine keysword serpent windowed fishspine goldleafed glassedge".split()
-HEAVY = "kanabo ironhammer mallet flanged morningstar axe twinaxe beardaxe warpick rake oar brush broom parasol openparasol lantern anchor greatbell".split()
+HEAVY = "kanabo ironhammer mallet flanged morningstar axe twinaxe beardaxe warpick rake oar brush broom parasol openparasol lantern anchor greatbell standbell".split()
 SHEATH = {**{h: "sheath_curved" for h in "moonblade hooktip goldleafed glassedge bokken wavecut".split()}, **{h: "sheath_straight" for h in "straight jian needle twintine windowed plume shinai".split()}, **{h: "sheath_broad" for h in "sabre leafsword sawback flamberge broken".split()}}
 
 # Name | head | colours | what it gives
@@ -226,7 +226,7 @@ Water Wheel|wheel|wood|water
 Raccoon Drum|tanuki|wood|luck
 Crane Staff|crane|white|wind
 Sun Disc|sundisc|bronze|fire
-Bell Ringer|greatbell|copper|will
+Bell Ringer|standbell|copper|will
 Night Lotus|lotusbud|violet|will heal
 Battle Standard|pennant|blue|might
 Wheel of Seasons|wheel|jade|wash
@@ -238,7 +238,7 @@ Iron Wheel|wheel|steel|tough
 Harvest Banner|pennant|sun|hp start
 Snow Lotus|lotusbud|ice|water heal
 Glass Sun|sundisc|sea|water aim
-Temple Voice|greatbell|gold|will wash
+Temple Voice|standbell|gold|will wash
 Red-Crowned Crane|crane|blood|wind speed"""}
 
 # Name | piece | extra or - | colours | what it gives
