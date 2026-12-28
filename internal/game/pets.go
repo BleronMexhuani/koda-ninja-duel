@@ -116,7 +116,7 @@ func (c *core) companion(f *Fighter, foes []*Fighter) {
 	}
 	if do.Energy > 0 {
 		before := f.Energy
-		f.Energy = min(100, f.Energy+do.Energy)
+		f.Energy = min(f.MaxEnergy, f.Energy+do.Energy)
 		ev.Gain = f.Energy - before
 	}
 	for _, e := range do.Effects {

@@ -181,7 +181,8 @@ func (s *Store) CreatePlayer(ctx context.Context, username, hash string, guest b
 		if err != nil {
 			return err
 		}
-		for slot, tid := range game.StarterLoadout {
+		for i, tid := range game.StarterLoadout {
+			slot := sql.NullInt64{Int64: int64(i - 1), Valid: tid != game.Strike}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO player_techniques (player_id, technique_id, slot) VALUES ($1, $2, $3)`, id, tid, slot); err != nil {
 				return err
 			}
@@ -306,9 +307,9 @@ func techniques(ctx context.Context, q querier, playerID int64) (map[string]Owne
 	return out, rows.Err()
 }
 
-// Loadout returns equipped techniques ordered by slot.
+// Loadout returns the plain attack, which everybody always has, and the equipped techniques ordered by slot.
 func (s *Store) Loadout(ctx context.Context, playerID int64) ([]game.MoveSlot, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT technique_id, rank FROM player_techniques WHERE player_id = $1 AND slot IS NOT NULL ORDER BY slot`, playerID)
+	rows, err := s.DB.QueryContext(ctx, `SELECT technique_id, rank FROM player_techniques WHERE player_id = $1 AND (slot IS NOT NULL OR technique_id = $2) ORDER BY technique_id <> $2, slot`, playerID, game.Strike)
 	if err != nil {
 		return nil, err
 	}

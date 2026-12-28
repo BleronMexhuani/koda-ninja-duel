@@ -31,7 +31,7 @@ var boonText = map[string]string{
 	"will":   "%s chance to shake off an illusion",
 	"wash":   "%s chance each turn to wash a condition off",
 	"energy": "%s energy each turn",
-	"start":  "%s energy at the start of a fight",
+	"start":  "%s energy in your pool",
 
 	"edge":    "%s critical damage",
 	"natures": "%s damage with all five natures",

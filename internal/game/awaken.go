@@ -38,7 +38,7 @@ var Awakenings = []*Awakening{
 		raise: func(t *Technique) { t.Lo, t.Hi, t.Hits, t.Effects = 5, 6, 7, []Effect{fx("bleed", 3), fx("wound", 1)} }},
 	{Of: "tidewyrm", Tokens: 40, ReqLevel: 8, name: "Elder Tide Wyrm", Text: "The whole sea follows the wyrm. Leaves everybody soaked and chilled.",
 		desc:  "The old one has come up. It brought the depth with it.",
-		raise: func(t *Technique) { t.Lo, t.Hi, t.Hits, t.Effects = 17, 20, 2, []Effect{fx("wet", 3), fx("chill", 2)} }},
+		raise: func(t *Technique) { t.Lo, t.Hi, t.Hits, t.Effects = 16, 19, 2, []Effect{fx("wet", 3), fx("chill", 2)} }},
 	{Of: "crowstorm", Tokens: 45, ReqLevel: 8, name: "Midnight Crow Storm", Text: "The flock becomes one crow, as big as the night. Sometimes it leaves fear behind.",
 		desc:  "At midnight they remember that they were always one bird.",
 		raise: func(t *Technique) { t.Lo, t.Hi, t.Hits, t.Effects = 5, 7, 6, []Effect{fx("blind", 2), fx("fear", 1, .35)} }},

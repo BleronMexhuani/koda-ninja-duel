@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/BleronMexhuani/koda-ninja-duel/internal/game"
@@ -591,6 +592,7 @@ func (s *Server) setLoadout(w http.ResponseWriter, r *http.Request, p *store.Pla
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	body.Slots = slices.DeleteFunc(body.Slots, func(id string) bool { return id == game.Strike }) // always there, never in a slot
 	if len(body.Slots) == 0 || len(body.Slots) > game.MaxSlots {
 		writeErr(w, http.StatusBadRequest, fmt.Sprintf("equip between 1 and %d techniques", game.MaxSlots))
 		return

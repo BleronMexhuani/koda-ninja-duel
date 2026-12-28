@@ -29,6 +29,7 @@ type Fighter struct {
 	MaxHP     int            `json:"maxHp"`
 	HP        int            `json:"hp"`
 	Energy    int            `json:"energy"`
+	MaxEnergy int            `json:"maxEnergy,omitempty"` // how much it can hold, see tempo.go
 	Power     float64        `json:"power"`
 	Stance    string         `json:"stance,omitempty"` // the nature it used last
 	Status    Status         `json:"status"`
@@ -193,6 +194,9 @@ func (f *Fighter) ready() {
 	if f.Status == nil {
 		f.Status = Status{}
 	}
+	if f.MaxEnergy == 0 { // fights stored before the pool grew
+		f.MaxEnergy = basePool
+	}
 	if f.Cooldowns == nil {
 		f.Cooldowns = map[string]int{}
 	}
@@ -264,7 +268,7 @@ func (c *core) begin(f *Fighter) {
 		gain /= 2
 	}
 	before := f.Energy
-	f.Energy = min(100, f.Energy+gain)
+	f.Energy = min(f.MaxEnergy, f.Energy+gain)
 	ev.Gain = f.Energy - before
 	for k, v := range f.Cooldowns {
 		if v > 0 {
@@ -575,7 +579,7 @@ func (c *core) dodge(a, d *Fighter, t Technique) string {
 	}
 	if p := agility(a, d); p > 0 && c.rng.Float64() < p {
 		if d.mastered("wind") {
-			d.Energy = min(100, d.Energy+15)
+			d.Energy = min(d.MaxEnergy, d.Energy+15)
 		}
 		return "dodge"
 	}
@@ -967,7 +971,7 @@ func (c *core) act(a *Fighter, targets, foes, team []*Fighter, id string) {
 	if id == "strike" {
 		gain += a.Look.Arm().Gain
 	}
-	a.Energy = min(100, a.Energy+gain)
+	a.Energy = min(a.MaxEnergy, a.Energy+gain)
 	if t.Rewind > 0 {
 		for k, v := range a.Cooldowns {
 			if k != id && v > 0 {

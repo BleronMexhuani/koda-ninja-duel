@@ -29,9 +29,9 @@ func (c *core) think(a *Fighter, foes, team []*Fighter, temper float64) (id, tar
 	add := func(o option) { opts = append(opts, o); best = max(best, o.v) }
 	threat := 0.0 // how much is likely to come back
 	for _, f := range foes {
-		threat += .55 + float64(f.Energy)/110
+		threat += .55 + .9*float64(f.Energy)/float64(f.MaxEnergy)
 	}
-	price := .42 * (1 - float64(a.Energy)/170)
+	price := .30 * (1 - float64(a.Energy)/(1.7*float64(a.MaxEnergy)))
 	seen := map[string]bool{}
 	ways := append([]MoveSlot{{ID: Focus, Rank: 1}}, a.Moves...)
 	for _, id := range PouchList {
@@ -45,7 +45,7 @@ func (c *core) think(a *Fighter, foes, team []*Fighter, temper float64) (id, tar
 		}
 		seen[m.ID] = true
 		t, rank, _ := a.move(m.ID)
-		base := price * (float64(min(t.Gain, 100-a.Energy+CostOf(a, t))) - float64(CostOf(a, t)))
+		base := price * (float64(min(t.Gain, a.MaxEnergy-a.Energy+CostOf(a, t))) - float64(CostOf(a, t)))
 		base += c.selfWorth(a, team, t, rank, threat)
 		if t.Quick {
 			base += quickWorth

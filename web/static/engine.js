@@ -89,7 +89,7 @@ const SP = { low: v3(), up: v3(), side: v3(), front: v3(), a: v3(), b: v3(), p: 
 class Fighter {
   constructor(d, home, dir) {
     Object.assign(this, { side: d.side, team: d.team || d.side, kind: d.kind, name: d.name, title: d.title || "", member: !!d.member, wears: fullLook(d.look) });
-    this.sync(d); this.moves = d.moves || []; this.maxHp = d.maxHp; this.paths = d.paths || {}; this.boons = d.boons || {}; this.power = d.power || 1; this.speed ||= 1;
+    this.sync(d); this.moves = d.moves || []; this.maxHp = d.maxHp; this.maxEnergy = d.maxEnergy || 100; this.paths = d.paths || {}; this.boons = d.boons || {}; this.power = d.power || 1; this.speed ||= 1;
     const g = glowOf(this.wears.eyes); this.look = { glow: g[0], glow2: g[1] };
     this.home = home; this.dir = dir; this.scale = (SCALE[d.kind] || 1) * (FEMALE.has(this.wears.face) ? .965 : 1);
     this.root = new THREE.Group(); this.root.position.copy(home); this.yaw = this.yawT = dir > 0 ? Math.PI / 2 : -Math.PI / 2; this.root.visible = false;

@@ -21,7 +21,7 @@ func hero(level int, moves []MoveSlot) Hero {
 
 func inRange(t *testing.T, side string, hp, maxHP, energy int, st Status) {
 	t.Helper()
-	if hp < 0 || hp > maxHP || energy < 0 || energy > 100 {
+	if hp < 0 || hp > maxHP || energy < 0 || energy > 260 {
 		t.Fatalf("%s out of range: health %d of %d, energy %d", side, hp, maxHP, energy)
 	}
 	for id, n := range st {

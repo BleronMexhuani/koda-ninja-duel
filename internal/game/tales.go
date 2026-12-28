@@ -31,7 +31,7 @@ func init() {
 		foe("kamaji", "Old Kamaji", "Kettle mender", 160, .96, -.05, 1, "strike guard kilnbreath cindercloak burningwheel", "worn scruff kiln wrap 0 staff toad stubble honey #b9b4aa #8a5a2a #b5521e #3a2a22 #e6b04a"),
 		foe("hotaru", "Hotaru", "Who sells lights by the riverside", 168, .97, 0, 2, "strike paperlights emberbees fireball smoke", "gentle ribbon lampboy blossom 0 fan owl 0 ivory #3a2a22 #e0a13c #d98a1c #3a2a22 #7d1c2c"),
 		foe("gonta", "Gonta", "Champion of the harvest ring", 205, .98, -.06, 2, "strike boarrush millstone ironstance risingheel", "bold topknot quarry bandana 0 odachi wolf plaster bronze #1c1a1a #6d4a2a #5a5148 #3a322a #c9b27a"),
-		foe("shino", "Shino", "The girl under the fox umbrella", 196, 1.0, .05, 2, "strike rainveil tidetrident glassjelly windblade springrain", "soft hime lanternfox 0 0 daggers fox mole ivory #0f0f14 #b04a7a #d8622a #f0eee8 #f6ead2"),
+		foe("shino", "Shino", "The girl under the fox umbrella", 205, 1.08, .05, 2, "strike rainveil tidetrident glassjelly windblade springrain", "soft hime lanternfox 0 0 daggers fox mole ivory #0f0f14 #b04a7a #d8622a #f0eee8 #f6ead2"),
 		foe("daigo", "Daigo", "The thief of the festival", 222, 1.02, .03, 2, "strike luckycoin fishhook behindyou lodecoins smoke", "sharp undercut catalley halfmask scarf daggers cat 0 sand #7a4b9a #5fb88a #5a2a9a #1b1424 #d6a53e"),
 
 		foe("banri", "Banri", "Clerk with the iron abacus", 240, 1.12, 0, 2, "strike lodecoins luckycoin tailorscut guard starnails", "steady crop thunderclerk spectacles scroll staff owl 0 sand #2a1c16 #5a7ac0 #1f2a6a #15161c #e6c05a"),
@@ -46,14 +46,14 @@ func init() {
 		foe("benkei", "Brother Tanso", "The monk who eats thunder", 330, 1.18, 0, 3, "staff thunderbull drumheart stormpillar ironthunder skynail", "stern shaved bellringer 0 drums ringstaff wolf band umber #1c1a1a #8fb4ff #e8dfc8 #8a5a2a #c9963c"),
 		foe("nadeshiko", "Nadeshiko", "Spring's jailer", 350, 1.29, .02, 3, "strike sunfield springprayer coralcrown drowsyfield thorngarden", "gentle rose springcourt blossom 0 fan owl 0 ivory #c98a9a #7fb84a #e8a0b8 #6a9a4a #fff0c8"),
 		foe("reiga", "Reiga", "Hunter of the white stag", 335, 1.17, .04, 3, "strike whitestag arrowstorm hawksdescent whitearrow butcherbird", "fierce wildtail hawkmaster 0 cape odachi wolf fang bronze #7d1c2c #d8782a #5a3a22 #2a1f18 #d6a53e"),
-		foe("fuyuo", "Fuyuo", "The one who kept the winter", 375, 1.26, 0, 3, "strike wintercrown icekirin glaciertomb whiteout stillwater twelfthhour", "elder cascade frostqueen horns cape scythe dragon tears ash #e8f2ff #8fd4f8 #e8f0f6 #3f7aa8 #cfe3f2"),
+		foe("fuyuo", "Fuyuo", "The one who kept the winter", 365, 1.21, 0, 3, "strike wintercrown icekirin glaciertomb whiteout stillwater twelfthhour", "elder cascade frostqueen horns cape scythe dragon tears ash #e8f2ff #8fd4f8 #e8f0f6 #3f7aa8 #cfe3f2"),
 
 		foe("porter", "The Doorman", "First floor, or perhaps the last", 370, 1.38, -.05, 3, "strike silentcoffin coffinnails towerseal guard fallenpillar", "calm bowl magistrate bowler 0 staff owl shade ash #17161b #8f8a80 #1b1c24 #6e7480 #d6a53e"),
 		foe("twin", "Aoi and Aoi", "Two sisters, one shadow", 355, 1.18, .04, 3, "strike sevenveils behindyou hungryshade twinaxes blackarms", "sharp twintails spiderloom halfmask 0 daggers cat claws ivory #2f4a86 #8a5fd0 #2a2236 #17131f #b9b4d0"),
 		foe("clockmaker", "The Clockmaker", "Who took the stairs out", 380, 1.30, 0, 3, "strike twelfthhour stolenhour endlessstairs temperedwheel stormchariot", "worn slant bronzebell spectacles 0 staff owl 0 honey #b9b4aa #d6a53e #6a4422 #2a1f18 #f0cd80"),
 		foe("dreamer", "Yume", "Asleep since the ninth floor", 395, 1.49, 0, 3, "strike moonjellies drowsyfield lanternmaze butterflydream starnails", "soft cloud moonpriest 0 wings fan owl moon ivory #b8a0ff #ffb0e8 #f0eef8 #4a4a8a #c9b8f0"),
 		foe("general", "General Hagane", "Guard of an empty throne", 425, 1.35, -.03, 3, "strike smithsblow kilntiger ironthunder palmofheaven oldgrudge", "stern topknot warlord kabuto cape odachi dragon scar bronze #1c1a1a #ff8a3a #17151a #7d1c18 #f0cd80"),
-		foe("architect", "The Architect", "It has your face, but older", 445, 1.31, .03, 3, "strike starvingstar moonthief pagodadrop allseeing emptycoffin nightfall lanternfeast", "refined onlooker whiteregent 0 wings katana dragon moon ash #f2f4f8 #c79bff #f0eee8 #2b3a6a #d6a53e"),
+		foe("architect", "The Architect", "It has your face, but older", 430, 1.17, .03, 3, "strike starvingstar moonthief pagodadrop allseeing emptycoffin nightfall lanternfeast", "refined onlooker whiteregent 0 wings katana dragon moon ash #f2f4f8 #c79bff #f0eee8 #2b3a6a #d6a53e"),
 	} {
 		Enemies[e.ID] = e
 	}

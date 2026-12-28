@@ -84,7 +84,7 @@ var robes = []Item{
 	item("outfit", "starwatcher", "Star watcher", 4700).at(7, "").give("luck", 0.06, "aim", 0.06).sewn("#1f2350", "#3a3f78", "#f0e6c0").as("robe"),
 	item("outfit", "bridgeduel", "Bridge duelist", 4800).at(7, "").give("steel", 0.035, "crit", 0.025).sewn("#c9d6de", "#7d1c18", "#d6a53e").as("armour"),
 	item("outfit", "seawall", "Sea wall", 5000).at(7, "").give("tough", 0.015, "water", 0.035).sewn("#2f6a62", "#17252a", "#e2c67a").as("armour"),
-	rare("outfit", "spiderloom", "Spider loom", 45, 7, "").give("crit", 0.035, "leech", 0.03).sewn("#2a1f3a", "#120e18", "#c9b9e0").as("light"),
+	rare("outfit", "spiderloom", "Spider loom", 45, 7, "").give("crit", 0.03, "leech", 0.025).sewn("#2a1f3a", "#120e18", "#c9b9e0").as("light"),
 	rare("outfit", "phoenixrobe", "Phoenix robe", 50, 7, "").give("fire", 0.05, "heal", 0.095).sewn("#d9481c", "#6e1214", "#ffd98a").as("robe"),
 	rare("outfit", "dragonboat", "Dragon boat", 50, 7, "").give("water", 0.05, "start", 8).sewn("#1f6a5a", "#15201f", "#f0cd80").as("armour"),
 	rare("outfit", "thunderbeast", "Thunder beast", 55, 8, "").give("storm", 0.05, "speed", 0.015).sewn("#3a3f78", "#17191f", "#ffd25e").as("light"),

@@ -35,7 +35,7 @@ func init() {
 			Look: Look{Face: "fair", Hair: "hime", Outfit: "kimono", Gear: "blossom", Weapon: "fan", Pet: "crow", Mark: "mole", Skin: "ivory", HairC: "#3a2a4a", Eyes: "#b04a7a", A: "#5a2a4a", B: "#d9c9d2", T: "#c9963c"}},
 		{ID: "raizo", Name: "Raizo", Title: "Courier who outran his message", MaxHP: 265, Power: 1.04, Swift: .08, Moves: []string{"strike", "thunderstep", "bolt", "stormvein", "thunderpalm", "waitingblade"}, Energy: 45, Rank: 3,
 			Look: Look{Face: "steady", Hair: "quiff", Outfit: "duelist", Gear: "goggles", Back: "scarf", Weapon: "katana", Pet: "wolf", Mark: "scar", Skin: "honey", HairC: "#d9b56a", Eyes: "#7a86e8", A: "#23424a", B: "#1b1c24", T: "#e6dcc4"}},
-		{ID: "kiku", Name: "Madam Kiku", Title: "Keeper of the hollow lantern", MaxHP: 280, Power: 1.23, Moves: []string{"strike", "maskchoir", "borrowedface", "foxlantern", "lastcandle", "blacksun", "purify"}, Energy: 50, Rank: 3,
+		{ID: "kiku", Name: "Madam Kiku", Title: "Keeper of the hollow lantern", MaxHP: 280, Power: 1.13, Moves: []string{"strike", "maskchoir", "borrowedface", "foxlantern", "lastcandle", "blacksun", "purify"}, Energy: 50, Rank: 3,
 			Look: Look{Face: "wise", Hair: "platform", Outfit: "regent", Gear: "oni", Back: "cape", Weapon: "fan", Pet: "owl", Mark: "kabuki", Skin: "ivory", HairC: "#b9b4aa", Eyes: "#c98a2c", A: "#3a1f3f", B: "#17161b", T: "#ffb648"}},
 
 		{ID: "nobu", Name: "Nobu", Title: "Diver of the drowned village", MaxHP: 320, Power: 1.15, Moves: []string{"strike", "undertow", "frostlance", "stillwater", "tidewyrm", "scaldfog"}, Energy: 45, Rank: 3,
@@ -46,9 +46,9 @@ func init() {
 			Look: Look{Face: "elder", Hair: "topknot", Outfit: "samurai", Weapon: "katana", Mark: "plaster", Skin: "honey", HairC: "#d8dde6", Eyes: "#8f8a80", A: "#2b323c", B: "#8f8a80", T: "#8c1f1c"}},
 		{ID: "saya", Name: "Saya", Title: "Daughter of the ash", MaxHP: 345, Power: 1.19, Moves: []string{"strike", "sunspear", "magmajaws", "phoenix", "emberheart", "starfall"}, Energy: 50, Rank: 3,
 			Look: Look{Face: "fiery", Hair: "gust", Outfit: "rogue", Gear: "horns", Weapon: "ringstaff", Pet: "dragon", Mark: "flame", Skin: "bronze", HairC: "#e8e6df", Eyes: "#ff8a3a", A: "#5a1a14", B: "#2a2422", T: "#d8782a"}},
-		{ID: "onen", Name: "Brother Onen", Title: "The monk without a shadow", MaxHP: 355, Power: 1.30, Moves: []string{"staff", "shadowbind", "voidlotus", "burden", "inktorrent", "orbs", "lastbell"}, Energy: 50, Rank: 3,
+		{ID: "onen", Name: "Brother Onen", Title: "The monk without a shadow", MaxHP: 355, Power: 1.22, Moves: []string{"staff", "shadowbind", "voidlotus", "burden", "inktorrent", "orbs", "lastbell"}, Energy: 50, Rank: 3,
 			Look: Look{Face: "stern", Hair: "shaved", Outfit: "monk", Gear: "hood", Weapon: "ringstaff", Pet: "crow", Mark: "runes", Skin: "ash", HairC: "#1c1a1a", Eyes: "#8a5fd0", A: "#1f1a30", B: "#0f0f14", T: "#b9b4aa"}},
-		{ID: "zenko", Name: "Zenko", Title: "The one who rang the bell", MaxHP: 385, Power: 1.22, Moves: []string{"strike", "drownedroom", "ownfuneral", "tidewyrm", "glaciertomb", "stolenhour", "dawnbow", "koiascent"}, Energy: 50, Rank: 3,
+		{ID: "zenko", Name: "Zenko", Title: "The one who rang the bell", MaxHP: 385, Power: 1.18, Moves: []string{"strike", "drownedroom", "ownfuneral", "tidewyrm", "glaciertomb", "stolenhour", "dawnbow", "koiascent"}, Energy: 50, Rank: 3,
 			Look: Look{Face: "refined", Hair: "cascade", Outfit: "regent", Gear: "kabuto", Back: "drums", Weapon: "odachi", Pet: "dragon", Mark: "tears", Skin: "ivory", HairC: "#d8dde6", Eyes: "#6fb7dd", A: "#1c3f5a", B: "#c9d3da", T: "#d6a53e"}},
 	} {
 		Enemies[e.ID] = e

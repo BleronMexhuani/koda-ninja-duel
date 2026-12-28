@@ -1,6 +1,9 @@
 package game
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // Turns come one after the other, but not always in the same order: everybody
 // fills a gauge as fast as they are, and whoever fills it first acts. Two
@@ -16,15 +19,30 @@ const (
 	quickKeeps = 500.0 // and of somebody who used a quick technique
 )
 
-// Energy flows so that one breath is enough for the next technique: a fight
-// starts half full, and nobody has to charge three times in a row.
+// Energy is a pool that grows with every level. A fight begins with a full one
+// and little comes back on its own: whoever spends it all on big techniques
+// lives from their weapon and from charging later on.
 const (
-	startEnergy = 50
-	turnEnergy  = 16 // what comes back at the start of every turn
-	foeEnergy   = 13 // the same for the opponents in missions
-	foeStart    = 18 // and what they begin with on top of their own
-	headStart   = 22 // on top, for those who don't begin a duel
+	basePool   = 100
+	poolStep   = 6 // more with every level
+	fullPool   = 200
+	turnEnergy = 8 // what comes back at the start of every turn
+	foeEnergy  = 8 // the same for the opponents in missions
 )
+
+// PoolForLevel is how much energy a player can hold. In duels everybody has the full pool.
+func PoolForLevel(level int) int { return min(fullPool, basePool+poolStep*(level-1)) }
+
+// pool fills a fighter up.
+func (f *Fighter) pool(n int) { f.MaxEnergy = n + int(f.Boons["start"]); f.Energy = f.MaxEnergy }
+
+// armed makes sure of the weapon in the hand: everybody can always strike with it.
+func armed(ms []MoveSlot) []MoveSlot {
+	if slices.ContainsFunc(ms, func(m MoveSlot) bool { return m.ID == Strike }) {
+		return ms
+	}
+	return append([]MoveSlot{{ID: Strike, Rank: 1}}, ms...)
+}
 
 // Wait is the turn nobody uses: no energy, but the next turn comes sooner.
 const Wait = "wait"

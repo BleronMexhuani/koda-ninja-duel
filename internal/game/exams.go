@@ -64,7 +64,7 @@ var Exams = []Exam{
 		Brings: []string{"The grade beside your name", "A third nature", "The technique Wheel of Five", "The dye Jonin indigo"},
 		Trials: []Trial{
 			{Name: "The silent hall", Brief: "Every great word is swallowed here: techniques of 40 energy or more won't answer, until something clears the seal.", Rule: "seal", Turns: 99, Ryo: 900, XP: 500,
-				Foe: Enemy{ID: "enku", Name: "Enku", Title: "Keeper of the silent hall", MaxHP: 320, Power: 1.59, Rank: 2, Moves: []string{"strike", "windblade", "inkseal", "viperkiss", "purify", "orbs", "guard"}, Energy: 40,
+				Foe: Enemy{ID: "enku", Name: "Enku", Title: "Keeper of the silent hall", MaxHP: 340, Power: 1.62, Rank: 2, Moves: []string{"strike", "windblade", "inkseal", "viperkiss", "purify", "orbs", "guard"}, Energy: 40,
 					Look: Look{Face: "wise", Hair: "shaved", Outfit: "monk", Gear: "halfmask", Weapon: "ringstaff", Pet: "toad", Mark: "runes", Skin: "honey", HairC: "#1c1a1a", Eyes: "#5d7a4a", A: "#23262e", B: "#8d7a58", T: "#c9b27a"}}},
 			{Name: "The dry well", Brief: "Nothing flows down here. Energy comes back half as fast, until something clears the cold.", Rule: "chill", Turns: 99, Ryo: 1000, XP: 550,
 				Foe: Enemy{ID: "kohana", Name: "Kohana", Title: "The well's daughter", MaxHP: 315, Power: 1.44, Rank: 2, Moves: []string{"strike", "undertow", "frostlance", "borrowedface", "glaciertomb", "purify", "shuriken"}, Energy: 60,

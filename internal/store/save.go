@@ -252,8 +252,12 @@ func (s *Save) CreatePlayer(ctx context.Context, username, hash string, guest bo
 		d.NextID++
 		p := &savePlayer{Player: Player{Username: username, Ryo: game.StartingRyo, Gems: welcome(guest), Look: game.DefaultLook, Rating: 1000, Guest: guest},
 			Hash: hash, Created: time.Now(), Techniques: map[string]*saveTech{}, Items: map[string]bool{}, Clears: map[string]Clears{}}
-		for slot, tid := range game.StarterLoadout {
-			p.Techniques[tid] = &saveTech{Rank: 1, Slot: &slot}
+		for i, tid := range game.StarterLoadout {
+			t := &saveTech{Rank: 1}
+			if slot := i - 1; tid != game.Strike {
+				t.Slot = &slot
+			}
+			p.Techniques[tid] = t
 		}
 		d.Players[id] = p
 		return nil
@@ -338,11 +342,14 @@ func (s *Save) Loadout(_ context.Context, playerID int64) ([]game.MoveSlot, erro
 	var out []game.MoveSlot
 	err := s.read(playerID, func(p *savePlayer) {
 		for id, t := range p.Techniques {
-			if t.Slot != nil {
+			if t.Slot != nil && id != game.Strike {
 				ids = append(ids, id)
 			}
 		}
 		slices.SortFunc(ids, func(a, b string) int { return *p.Techniques[a].Slot - *p.Techniques[b].Slot })
+		if p.Techniques[game.Strike] != nil {
+			ids = append([]string{game.Strike}, ids...)
+		}
 		for _, id := range ids {
 			out = append(out, game.MoveSlot{ID: id, Rank: p.Techniques[id].Rank})
 		}
@@ -369,8 +376,8 @@ func (p *savePlayer) teach(id string) {
 		return
 	}
 	used := map[int]bool{}
-	for _, o := range p.Techniques {
-		if o.Slot != nil {
+	for id, o := range p.Techniques {
+		if o.Slot != nil && id != game.Strike {
 			used[*o.Slot] = true
 		}
 	}

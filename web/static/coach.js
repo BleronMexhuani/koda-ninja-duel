@@ -2,9 +2,9 @@
 import { $, el, btn, img } from "./ui.js";
 let on = false, n = 0;
 const STEPS = [
-  { id: "strike", text: "Strike first. It costs nothing, and it gives you energy for bigger techniques." },
-  { id: "shuriken", text: "You have the energy now. Throw your shuriken. A wound can keep bleeding after the hit." },
-  { id: "guard", text: "My staff is coming down. Guard, and you only take a third of it. Guarding gives you energy too." },
+  { id: "strike", text: "Attack with your weapon first. It costs nothing, it is always there, and it gives a little energy back." },
+  { id: "shuriken", text: "Now throw your shuriken. Techniques take energy from the blue bar, and little of it returns by itself. A wound can keep bleeding after the hit." },
+  { id: "guard", text: "My staff is coming down. Guard, and you only take a third of it. Guarding gives energy back too, and Charge gives the most." },
   { text: "Hold any technique to read it. The card also tells you how much damage it would do right now." },
   { text: "See the badge beside a name? That is a nature. Fire beats wind, wind beats storm, storm beats earth, earth beats water, and water beats fire." },
 ];

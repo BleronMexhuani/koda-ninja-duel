@@ -65,7 +65,7 @@ func NewDuel(mode string, entries []DuelEntry, rng *rand.Rand) (*Duel, []Event, 
 		paths := e.Paths.ForDuel()
 		boons := e.Look.Boons().with(e.Body.ForDuel())
 		hp := toughen(DuelHP, paths, boons)
-		moves := slices.Clone(e.Moves)
+		moves := slices.Clone(armed(e.Moves))
 		for i := range moves { // ranks are for missions: here everybody's techniques are equally strong
 			moves[i].Rank = 1
 		}
@@ -75,12 +75,10 @@ func NewDuel(mode string, entries []DuelEntry, rng *rand.Rand) (*Duel, []Event, 
 	}
 	first := line(d.Fighters)
 	for i, f := range d.Fighters {
-		f.Energy = startEnergy + int(f.Boons["start"])
+		f.pool(fullPool)
 		if i != first { // not to go first is worth a head start
-			f.Energy += headStart
-			f.Status["bulwark"] = 1 // and the first blow doesn't come as a surprise
+			f.Status["bulwark"] = 2 // the first blows don't come as a surprise
 		}
-		f.Energy = min(100, f.Energy)
 	}
 	d.Active = d.Fighters[first].Side
 	d.begin(d.Fighters[first])

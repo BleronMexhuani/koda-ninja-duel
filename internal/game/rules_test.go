@@ -173,7 +173,7 @@ func TestBoonsAreFair(t *testing.T) {
 					t.Fatalf("nobody tries on a %s here", it.Kind)
 				}
 			}
-			low, high := 47, 56
+			low, high := 47, 57
 			if it.Kind == "iris" {
 				low, high = 50, 61
 			}

@@ -28,7 +28,7 @@ function updateHud() {
   if (!S.fight || !inBattle()) return;
   for (const b of document.querySelectorAll(".fbar")) {
     const f = Engine.bySide(b.dataset.side); if (!f) continue; const k = Math.max(0, f.hp) / f.maxHp, q = s => b.querySelector(s), g = q(".glyph");
-    q(".hp").style.transform = q(".gh").style.transform = `scaleX(${k})`; q(".hp").classList.toggle("low", k < .28); q(".en i").style.transform = `scaleX(${Math.min(1, f.energy / 100)})`; q(".enn").textContent = f.energy; q(".hpn").textContent = `${Math.max(0, f.hp)}/${f.maxHp}`;
+    q(".hp").style.transform = q(".gh").style.transform = `scaleX(${k})`; q(".hp").classList.toggle("low", k < .28); q(".en i").style.transform = `scaleX(${Math.min(1, f.energy / (f.maxEnergy || 100))})`; q(".enn").textContent = `${f.energy}/${f.maxEnergy || 100}`; q(".hpn").textContent = `${Math.max(0, f.hp)}/${f.maxHp}`;
     g.hidden = !GLYPH[f.stance]; g.textContent = GLYPH[f.stance] || ""; g.dataset.e = f.stance || ""; const pet = q(".pet b"); if (pet) pet.textContent = f.petIn || "";
     b.classList.toggle("down", f.hp <= 0); b.classList.toggle("target", open && f.side === target && foes().length > 1); b.classList.toggle("pick", open && f.hp > 0 && foes().length > 1); b.classList.toggle("active", S.fight.kind === "duel" && !S.fight.over && S.room?.duel?.active === f.side);
     const ids = Object.keys(f.status).filter(i => f.status[i] > 0), sig = ids.map(i => i + f.status[i]).join(); if (b.dataset.sig === sig) continue; b.dataset.sig = sig;
@@ -64,7 +64,7 @@ const as = (f, id) => { const m = f?.moves.find(k => k.id === id); return tech(i
 const canUse = (f, id) => !whyNot(f, id);
 function whyNot(f, id) { if (f.pouch && id in f.pouch && f.pouch[id] < 1) return "Used up in this fight."; const cd = f.cooldowns[id], t = as(f, id); if (cd > 0) return `Ready in ${plural(cd, "turn")}.`; if (f.status.seal && t.cost >= 40) return "Sealed: nothing that costs 40 energy or more."; if (f.status.root && t.melee) return "Rooted: you can't run in."; const cost = costOf(f, t); return f.energy < cost ? `Needs ${cost} energy.` : ""; }
 const things = () => Object.keys(you()?.pouch || {}).map(id => ({ id, rank: 1, thing: true }));
-const plainMoves = () => { const ms = you()?.moves || [], s = ms.find(m => m.id === "strike"); return [...(s ? [{ ...s, word: "Attack" }] : []), { id: FOCUS, rank: 1 }, { id: WAIT, rank: 1, word: "Skip" }, ...things()]; };
+const plainMoves = () => { const s = (you()?.moves || []).find(m => m.id === "strike"); return [...(s ? [{ ...s, word: "Attack" }] : []), { id: FOCUS, rank: 1 }, { id: WAIT, rank: 1, word: "Skip" }, ...things()]; };
 const myMoves = () => [...(you()?.moves || []).filter(m => m.id !== "strike"), ...plainMoves()];
 function moveTip(m) {
   const t = tech(m.id, m.form, m.awake), f = Engine.bySide(target), y = you(), ul = el("ul", "facts"), box = el("div", "guide"); for (const [k, text] of facts(t, m.rank)) ul.append(el("li", k === "dmg" ? "dmg-f" : k, text));
@@ -88,7 +88,7 @@ function closeTurn() { open = false; coach.hush(); Engine.setSelectable(null); E
 // The hardest thing an opponent could do next, when it would really hurt
 function threat(F) {
   const y = you(); let worst = null; if (!y) return "";
-  for (const f of F) { if (f.status.stun || f.status.freeze || f.status.sleep) continue; for (const m of f.moves) { const t = tech(m.id, m.form, m.awake); if (!t.hits || (f.cooldowns[m.id] || 0) > 1 || f.energy + (S.fight.kind === "duel" ? 16 : 13) < costOf(f, t) || f.status.seal && t.cost >= 40) continue; const d = forecast({ ...f, last: f.last, status: { ...f.status } }, { ...y, status: { ...y.status, guard: 0, poised: 0 } }, t, m.rank); if (d && (!worst || d[1] > worst.d)) worst = { f, t, d: d[1] }; } }
+  for (const f of F) { if (f.status.stun || f.status.freeze || f.status.sleep) continue; for (const m of f.moves) { const t = tech(m.id, m.form, m.awake); if (!t.hits || (f.cooldowns[m.id] || 0) > 1 || f.energy + 8 < costOf(f, t) || f.status.seal && t.cost >= 40) continue; const d = forecast({ ...f, last: f.last, status: { ...f.status } }, { ...y, status: { ...y.status, guard: 0, poised: 0 } }, t, m.rank); if (d && (!worst || d[1] > worst.d)) worst = { f, t, d: d[1] }; } }
   if (!worst) return ""; if (worst.d >= y.hp) return `Careful: ${worst.f.name}'s ${worst.t.name} could finish you, up to ${worst.d} damage.`;
   return worst.d >= y.maxHp * .28 ? `${worst.f.name} is ready for ${worst.t.name}, up to ${worst.d} damage.` : "";
 }
@@ -225,7 +225,7 @@ async function onRoom(msg) {
   const begins = msg.type === "start", joins = msg.type === "sync" && room.state === "play";
   if (begins || joins) { await enterDuel(room); if (begins) { Engine.sfx("gong"); Engine.banner(room.mode === "2v2" ? "Two on two" : "Duel"); await pause(1300); } }
   else if (msg.type === "sync") { await leaveRoom().catch(() => {}); if (!inBattle()) render(); return; }
-  if (!S.fight || msg.type === "room") return; closeTurn(); if (room.state === "over") say(""); const f = S.fight; await Engine.playEvents(msg.events || []);
+  if (S.fight?.kind !== "duel" || msg.type === "room") return; closeTurn(); if (room.state === "over") say(""); const f = S.fight; await Engine.playEvents(msg.events || []);
   if (f !== S.fight || n !== serial || S.room?.state !== "play") return; $("turnNo").textContent = `Turn ${room.duel.turn}`; updateHud();
   if (room.duel.active === f.you) openTurn(); else { const a = Engine.bySide(room.duel.active), down = you()?.hp <= 0; say(a ? `${down ? "You are down, but your partner fights on. " : ""}${a.name} is choosing` : ""); }
 }
@@ -245,7 +245,7 @@ document.addEventListener("keydown", e => {
 /* ---------- autoplay script for missions ---------- */
 const SAMPLE = `// Runs at the start of each of your turns, in missions only.
 // Return the id of a technique you have equipped, or "focus".
-// me and foe have: hp, maxHp, energy, nature and has("burn")
+// me and foe have: hp, maxHp, energy, maxEnergy, nature and has("burn")
 // me.can("fireball") is true when you can use it now.
 
 if (foe.has("charging")) {
@@ -261,7 +261,7 @@ return me.can("strike") ? "strike" : "focus"
 `;
 const KEY = "koda-script-4", store = { get: () => { try { return localStorage.getItem(KEY); } catch { return null; } }, set: v => { try { v == null ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, v); } catch { /* storage blocked */ } } };
 const src = $("strategy"), note = (t, bad) => { $("stratMsg").textContent = t; $("stratMsg").className = "dim" + (bad ? " error" : ""); }; src.value = store.get() || SAMPLE; src.addEventListener("input", () => store.set(src.value));
-const view = f => ({ hp: f.hp, maxHp: f.maxHp, energy: f.energy, nature: f.stance || "", has: id => f.status[id] > 0 });
+const view = f => ({ hp: f.hp, maxHp: f.maxHp, energy: f.energy, maxEnergy: f.maxEnergy || 100, nature: f.stance || "", has: id => f.status[id] > 0 });
 function runScript(live) {
   const P = you(), E = Engine.bySide("e"), ids = myMoves().map(m => m.id);
   try {

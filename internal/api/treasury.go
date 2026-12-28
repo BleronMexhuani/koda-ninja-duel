@@ -148,6 +148,7 @@ func (s *Server) keepSet(w http.ResponseWriter, r *http.Request, p *store.Player
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	body.Slots = slices.DeleteFunc(body.Slots, func(id string) bool { return id == game.Strike })
 	n, err := strconv.Atoi(r.PathValue("n"))
 	if err != nil || len(body.Slots) == 0 || len(body.Slots) > game.MaxSlots {
 		writeErr(w, http.StatusBadRequest, "that is not a loadout")

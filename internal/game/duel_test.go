@@ -53,6 +53,7 @@ func TestDuelRejectsBadInput(t *testing.T) {
 	if _, err := d.Move("a1", "phoenix", "b1"); err != ErrUnknownMove {
 		t.Fatalf("unowned technique: %v", err)
 	}
+	d.Fighter("a1").Energy = Techniques["voidlotus"].Cost - 1
 	if _, err := d.Move("a1", "voidlotus", "b1"); err != ErrCannotUse {
 		t.Fatalf("unaffordable technique: %v", err)
 	}

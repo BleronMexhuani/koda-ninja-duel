@@ -71,7 +71,7 @@ func testDeal(t *testing.T, s keeper) {
 	if v.Ryo != game.StartingRyo-30 || v.Tokens != 3 || len(rec.Natures) != 2 || len(owned) != 5 || owned["shuriken"].ID != "" {
 		t.Errorf("after the deal: %+v %+v %+v", v, rec, owned)
 	}
-	if a, b := owned["fireball"].Slot, owned["bolt"].Slot; a == nil || b == nil || *a != 1 || *b != 4 {
+	if a, b := owned["fireball"].Slot, owned["bolt"].Slot; a == nil || b == nil || *a != 0 || *b != 3 {
 		t.Errorf("new techniques go to the first free places: %v %v", a, b)
 	}
 }
