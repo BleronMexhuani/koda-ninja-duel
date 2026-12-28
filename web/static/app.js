@@ -7,7 +7,7 @@ import { APP, SOLO, store, shelf, invited, accept, progress, showAuth } from "./
 const Engine = window.KodaEngine;
 // Who stands at the door is who everybody starts as, and the first opponent is Hana (web/door_test.go compares both with the server)
 const HERO = { face: "calm", hair: "spiky", outfit: "wanderer", back: "scarf", weapon: "katana", pet: "cat", skin: "sand", hairC: "#2a1c16", eyes: "#7a4a1e", a: "#8f3526", b: "#2a3247", t: "#b98d4c" };
-const HANA = { face: "wise", hair: "topknot", outfit: "kimono", weapon: "staff", skin: "honey", hairC: "#b9b4aa", eyes: "#5d7a4a", a: "#6f8a5a", b: "#e6dcc4", t: "#b07a3c" };
+const HANA = { face: "wise", hair: "topknot", outfit: "kimono", back: "berrybasket", weapon: "staff", skin: "honey", hairC: "#b9b4aa", eyes: "#5d7a4a", a: "#6f8a5a", b: "#e6dcc4", t: "#b07a3c" };
 wire({ mission: startMission, resume: resumeMission, room: enterRoom, leave: leaveLobby });
 try { Engine.mount($("stage")); Engine.start(); } catch (e) { e.said = "This browser can't show 3D graphics. Update it, turn on hardware acceleration in its settings, or try another browser."; throw e; }
 // Phones take the graphics away when memory runs short, and the arena would stay white. The page opens again
