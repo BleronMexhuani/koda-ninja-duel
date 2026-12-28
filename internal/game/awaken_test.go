@@ -54,7 +54,7 @@ func TestAwakeningsAreFair(t *testing.T) {
 		}
 		rate := contest(t, 5000, first(true), first(false))
 		t.Logf("%-10s %d%%", a.Of, rate)
-		if rate < 48 || rate > 60 {
+		if rate < 50 || rate > 58 {
 			t.Errorf("an awakened %s wins %d%% of duels against the old one", a.Of, rate)
 		}
 	}
@@ -110,7 +110,7 @@ func TestStolenHour(t *testing.T) {
 	d.ready()
 	d.Cooldowns["emberheart"] = 1
 	hits, _ := c.strikeAt(a, d, nil, Techniques["stolenhour"], 1)
-	if d.Cooldowns["emberheart"] != 3 || d.Cooldowns["phoenix"] != 2 || d.Cooldowns["blacksun"] != 0 || d.Cooldowns["strike"] != 0 || len(hits[0].Delayed) != 2 || !slices.Contains(hits[0].Delayed, "phoenix") {
+	if d.Cooldowns["emberheart"] != 3 || d.Cooldowns["phoenix"] != 3 || d.Cooldowns["blacksun"] != 0 || d.Cooldowns["strike"] != 0 || len(hits[0].Delayed) != 2 || !slices.Contains(hits[0].Delayed, "phoenix") {
 		t.Fatalf("%v %+v", d.Cooldowns, hits)
 	}
 }

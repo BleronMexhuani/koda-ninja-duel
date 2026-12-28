@@ -76,8 +76,8 @@ func NewDuel(mode string, entries []DuelEntry, rng *rand.Rand) (*Duel, []Event, 
 	first := line(d.Fighters)
 	for i, f := range d.Fighters {
 		f.pool(fullPool)
-		if i != first { // not to go first is worth a head start
-			f.Status["bulwark"] = 2 // the first blows don't come as a surprise
+		if i != first { // whoever does not begin stands ready, behind Guard and Bulwark, until their own first turn
+			f.Status["guard"], f.Status["bulwark"] = 1, 1
 		}
 	}
 	d.Active = d.Fighters[first].Side

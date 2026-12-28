@@ -141,7 +141,7 @@ func TestHoldsInDuels(t *testing.T) {
 			}
 			a := d.Fighter(d.Active)
 			foe := d.team(otherTeam(a.Team), true)[0]
-			a.Energy, foe.HP, foe.MaxHP = 100, 900, 900
+			a.Energy, foe.HP, foe.MaxHP, foe.Status = 100, 900, 900, Status{} // it does not stand ready any more
 			ev, err := d.Move(a.Side, "glaciertomb", foe.Side)
 			if err != nil {
 				t.Fatal(err)

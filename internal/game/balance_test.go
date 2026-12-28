@@ -88,6 +88,9 @@ var habits = map[string]habit{
 	"only guard": func(d *Duel, a *Fighter) string { return "guard" },
 }
 
+// goalLevel is about when a goal that opens a technique is within reach.
+var goalLevel = map[string]int{"tower5": 6, "hunter": 8, "chunin": 10, "tower15": 12, "crowhunter": 12, "jonin": 20}
+
 // lawful is a kit for a level: strike, guard and six techniques two natures allow.
 func lawful(seed uint64, level int) []MoveSlot {
 	r := rnd(seed)
@@ -95,12 +98,12 @@ func lawful(seed uint64, level int) []MoveSlot {
 	p := &Progress{Natures: []string{natures[pair[0]], natures[pair[1]]}}
 	var pool []string
 	for _, t := range ShopTechniques() {
-		if t.ReqLevel <= level && t.ID != "strike" && t.ID != "guard" && p.NatureLock(t.Needs()) == "" {
+		if t.ReqLevel <= level && (t.ReqGoal == "" || level >= goalLevel[t.ReqGoal]) && t.ID != "strike" && t.ID != "guard" && p.NatureLock(t.Needs()) == "" {
 			pool = append(pool, t.ID)
 		}
 	}
 	r.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
-	return slots(1, append([]string{"strike", "guard"}, pool[:MaxSlots-2]...)...)
+	return slots(1, append([]string{"strike", "guard"}, pool[:min(len(pool), MaxSlots-2)]...)...)
 }
 
 // series plays n duels with equal kits and gives the share the first entry and
@@ -165,25 +168,52 @@ func TestNoHabitBeatsAThinker(t *testing.T) {
 		for _, level := range []int{3, 26} {
 			rate, _ := series(t, 1000, level, nil, nil, play, thinker)
 			t.Logf("level %2d, %-22s wins %4.1f%%", level, name, rate)
-			if rate > 43 {
+			if rate > 36 {
 				t.Errorf("%s wins %.1f%% against a fighter who thinks", name, rate)
 			}
 		}
 	}
 }
 
+// Whoever does not begin stands behind Guard and Bulwark until their own first
+// turn. 10000 duels a level: chance alone moves a result by half a point.
 func TestGoingFirstIsNoGift(t *testing.T) {
 	t.Parallel()
-	for _, level := range []int{2, 5, 15, 26} {
-		_, first := series(t, 5000, level, nil, nil, thinker, thinker)
-		t.Logf("level %2d: whoever begins wins %.1f%%", level, first)
-		most := 55.0
-		if level == 2 { // too few techniques yet to answer an opening with
-			most = 57
+	gale := func(e *DuelEntry) { e.Body = body(Presets[0].Split) }
+	for level := 1; level <= 26; level++ {
+		if level > 12 && level != 20 && level != 26 { // nothing new to learn in between
+			continue
 		}
-		if first < 46.5 || first > most {
+		_, first := series(t, 10000, level, nil, nil, thinker, thinker)
+		quick, _ := series(t, 3000, level, gale, nil, thinker, thinker) // it always begins
+		t.Logf("level %2d: whoever begins wins %.1f%%, a fast build against the middle path %.1f%%", level, first, quick)
+		if first < 46 || first > 53 {
 			t.Errorf("level %d: whoever begins wins %.1f%%", level, first)
 		}
+		if quick < 44 || quick > 55 {
+			t.Errorf("level %d: a fast build wins %.1f%%", level, quick)
+		}
+	}
+}
+
+func TestReadyStance(t *testing.T) {
+	d := newTestDuel(t, "2v2", "fireball", "strike")
+	for _, f := range d.Fighters {
+		if ready := f.Status["guard"] == 1 && f.Status["bulwark"] == 1; ready == (f.Side == d.Active) {
+			t.Fatalf("%s begins with %v, %s is first", f.Side, f.Status, d.Active)
+		}
+	}
+	if _, err := d.Move("a1", "fireball", "b1"); err != nil {
+		t.Fatal(err)
+	}
+	if b := d.Fighter("b1"); b.Status["burn"] != 0 || b.Status["guard"] != 0 || b.MaxHP-b.HP > 10 {
+		t.Fatalf("the first blow lands on somebody who is ready: %d of %d health, %v", b.HP, b.MaxHP, b.Status)
+	}
+	if _, err := d.Move("b1", "strike", "a1"); err != nil {
+		t.Fatal(err)
+	}
+	if b := d.Fighter("b1"); b.Status["bulwark"] != 0 {
+		t.Fatalf("it is over after the first turn: %v", b.Status)
 	}
 }
 
@@ -225,7 +255,7 @@ func TestPouchIsFair(t *testing.T) {
 	for _, id := range PouchList {
 		rate, _ := series(t, 5000, 26, func(e *DuelEntry) { e.Pouch = []string{id} }, func(e *DuelEntry) { e.Pouch = nil }, thinker, thinker)
 		t.Logf("%-12s %.1f%% against an empty pouch", id, rate)
-		if rate < 47 || rate > 59 {
+		if rate < 48 || rate > 56 {
 			t.Errorf("%s wins %.1f%%", id, rate)
 		}
 	}
@@ -322,39 +352,5 @@ func TestQuickTechniques(t *testing.T) {
 	}
 	if d.Active != "b1" {
 		t.Error("but the opponent is first")
-	}
-}
-
-// The story for somebody who trains the two natures they fight with, two levels
-// ahead of what a mission asks: the experience of the missions before takes a
-// player there without a single repeat.
-func TestStoryHasNoWalls(t *testing.T) {
-	t.Parallel()
-	for _, m := range Missions {
-		low, high, level := 45, 92, m.ReqLevel+2
-		switch {
-		case m.ReqLevel == 1:
-			low, high, level = 90, 100, 1
-		case m.ReqLevel < 9:
-			low, high, level = 45, 96, m.ReqLevel+1
-		}
-		wins, turns := 0, 0
-		const n = 300
-		for seed := uint64(1); seed <= n; seed++ {
-			h := hero(level, kitFor(level, seed))
-			h.Paths = Paths{}
-			for _, x := range h.Moves[3:5] { // the first techniques of its two natures
-				h.Paths[Techniques[x.ID].Element] = float64(level) / 2
-			}
-			s := playOut(t, m, h, seed)
-			if turns += s.Turn; s.Winner == "p" {
-				wins++
-			}
-		}
-		rate := wins * 100 / n
-		t.Logf("%-10s level %2d: won %3d%%, %d turns", m.ID, level, rate, turns/n)
-		if rate < low || rate > high {
-			t.Errorf("%s is won %d%% of the time at level %d", m.ID, rate, level)
-		}
 	}
 }

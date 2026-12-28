@@ -453,7 +453,13 @@ func (s *Save) BuyItem(_ context.Context, playerID int64, it game.Item) error {
 }
 
 func (s *Save) SetLook(_ context.Context, playerID int64, l game.Look) error {
-	return s.with(playerID, func(p *savePlayer) error { p.Look = l; return nil })
+	return s.with(playerID, func(p *savePlayer) error {
+		if err := l.Check(p.Items, l); err != nil {
+			return err
+		}
+		p.Look = l
+		return nil
+	})
 }
 
 // Record returns what a player has done so far.

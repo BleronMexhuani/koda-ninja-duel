@@ -770,7 +770,7 @@ func (s *Server) seatFor(ctx context.Context, p *store.Player, friendly bool) (*
 	if friendly && len(rec.Natures) == 0 {
 		kit, lent = borrow(kit)
 	}
-	return &seat{lent: lent, playerID: p.ID, paths: rec.Training(), body: rec.Body(), pouch: rec.Carried(), name: p.Username, look: p.Look, level: p.Level, rating: p.Rating, moves: kit, member: p.Member, grade: rec.Grade()}, nil
+	return &seat{lent: lent, playerID: p.ID, paths: rec.Training(), body: rec.Body(), pouch: rec.Carried(), name: p.Username, look: rec.Dress(p.Look), level: p.Level, rating: p.Rating, moves: kit, member: p.Member, grade: rec.Grade()}, nil
 }
 
 // arenaEnter handles the three ways into a room.

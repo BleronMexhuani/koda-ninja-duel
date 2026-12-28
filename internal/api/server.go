@@ -17,12 +17,12 @@ import (
 
 // Config controls server behaviour.
 type Config struct {
-	SecureCookies bool // set the Secure flag on cookies (use behind HTTPS)
-	TrustProxy    bool // read client IPs from X-Forwarded-For
-	NoGuests      bool // only accounts with a name and a password may play
-	Solo          bool // one player on their own computer: no passwords, no waiting for other people
+	SecureCookies bool         // set the Secure flag on cookies (use behind HTTPS)
+	TrustProxy    bool         // read client IPs from X-Forwarded-For
+	NoGuests      bool         // only accounts with a name and a password may play
+	Solo          bool         // one player on their own computer: no passwords, no waiting for other people
 	Chain         *chain.Chain // takes payments from wallets, when there is one
-	Payments      string // who takes real money: "" for nobody yet, "test" to hand gems out without paying
+	Payments      string       // who takes real money: "" for nobody yet, "test" to hand gems out without paying
 }
 
 // Server holds dependencies for the handlers.
@@ -94,6 +94,9 @@ func New(st Data, cfg Config, static fs.FS, log *slog.Logger) *Server {
 	m.HandleFunc("POST /api/battles/{id}/forfeit", s.auth(s.forfeit))
 	m.HandleFunc("POST /api/wardrobe/{id}/buy", s.auth(s.buyItem))
 	m.HandleFunc("PUT /api/look", s.auth(s.setLook))
+	m.HandleFunc("POST /api/workshop/{id}/forge", s.auth(s.forge))
+	m.HandleFunc("POST /api/workshop/{id}/craft", s.auth(s.craft))
+	m.HandleFunc("POST /api/workshop/{id}/dismantle", s.auth(s.dismantle))
 	m.HandleFunc("PUT /api/paths", s.auth(s.train))
 	m.HandleFunc("PUT /api/body", s.auth(s.shape))
 	m.HandleFunc("PUT /api/pouch", s.auth(s.pack))

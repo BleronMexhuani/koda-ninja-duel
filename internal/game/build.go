@@ -23,13 +23,13 @@ type AttrInfo struct {
 
 // AttrList in the order they are shown.
 var AttrList = []AttrInfo{
-	{ID: "health", Name: "Health", Text: "Stay standing longer.", Gives: []Boon{{"hp", .011}}, Takes: []Boon{{"speed", -.002}}},
+	{ID: "health", Name: "Health", Text: "Stay standing longer.", Gives: []Boon{{"hp", .009}}, Takes: []Boon{{"speed", -.002}}},
 	{ID: "chakra", Name: "Energy", Text: "A deeper pool, and more comes back every turn.", Gives: []Boon{{"start", 5}, {"energy", .4}}, Takes: []Boon{{"crit", -.002}}},
 	{ID: "attack", Name: "Attack", Text: "Everything you do hits harder.", Gives: []Boon{{"might", .010}}, Takes: []Boon{{"tough", -.003}}},
 	{ID: "defense", Name: "Defense", Text: "Blows cost you less.", Gives: []Boon{{"tough", .009}}, Takes: []Boon{{"might", -.003}}},
-	{ID: "agility", Name: "Agility", Text: "Act sooner and slip away. Techniques that can't be dodged don't care.", Gives: []Boon{{"speed", .005}, {"dodge", .006}}, Takes: []Boon{{"hp", -.004}}},
+	{ID: "agility", Name: "Agility", Text: "Act sooner and slip away. Techniques that can't be dodged don't care.", Gives: []Boon{{"speed", .006}, {"dodge", .006}}, Takes: []Boon{{"hp", -.003}}},
 	{ID: "critical", Name: "Precision", Text: "Critical hits come more often and hurt more.", Gives: []Boon{{"crit", .010}, {"edge", .015}, {"aim", .004}}, Takes: []Boon{{"tough", -.002}}},
-	{ID: "mastery", Name: "Elemental mastery", Text: "All five natures obey you better, but steel feels heavy.", Gives: []Boon{{"natures", .015}, {"luck", .006}}, Takes: []Boon{{"steel", -.006}}},
+	{ID: "mastery", Name: "Elemental mastery", Text: "All five natures obey you better, but steel feels heavy.", Gives: []Boon{{"natures", .013}, {"luck", .006}}, Takes: []Boon{{"steel", -.006}}},
 }
 
 // Preset is a split to begin with, in shares of all points.

@@ -15,7 +15,7 @@ export function firstStep(on) {
   if (!lesson.clears) { const go = btn("primary", "Fight", () => on.mission(lesson, go)); return { over: "Start here", head: lesson.name, text: "Hana shows you how to fight. It takes a minute.", go }; }
   if (!me.natures.chosen.length || n < 2 && !me.player.losses) return null; const t = worth(); // the second fight comes first, see below
   if (t) return { over: "New technique", head: `Learn ${t.name}`, text: `You have ${me.player.ryo} ryo, and it costs ${t.price}. It goes into your loadout at once.`, go: btn("primary", "Look", () => look(t.id)) };
-  if (spare() > 0 && !Object.keys(me.body.split || {}).length && !Object.keys(me.paths.split || {}).length) return { over: `Level ${me.player.level}`, head: "Decide what grows", text: `${plural(spare(), "point")} to give in Training. You can move them later for free.`, go: btn("primary", "Train", () => select("training")) };
+  if (!store.get("koda-trained") && spare() > 0 && !Object.keys(me.body.split || {}).length && !Object.keys(me.paths.split || {}).length) return { over: `Level ${me.player.level}`, head: "Decide what grows", text: `${plural(spare(), "point")} to give in Training. You can move them later for free.`, go: btn("primary", "Train", () => { store.set("koda-trained", 1); select("training"); }) };
   if (!store.get("koda-dressed")) return { over: "Your look", head: "Make this ninja yours", text: "Faces, hair and many colours are free.", go: btn("primary", "Dress", () => { store.set("koda-dressed", 1); select("wardrobe"); }) };
   return null;
 }

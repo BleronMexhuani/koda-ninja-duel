@@ -1,6 +1,7 @@
 // The wardrobe: loads Blender-made parts, dyes them and dresses the shared skeleton.
 import { ROBES } from "./robes.js";
 import { ARMS, PACKS, COLOURS } from "./armoury.js";
+import "./crafted.js";
 import "./drawn.js";
 import { fileAt } from "./at.js";
 import * as THREE from "./vendor/three.module.js";
@@ -68,12 +69,18 @@ for (const id in ROBES) SEWN[id] = ROBES[id].sewn;
 // Armour of the same cut is forged from another metal for every suit: [plates, fittings]
 const PLATES = { rivergeneral: ["#2f6fa8", "#d8ecf8"], seawall: ["#3f8f7c", "#e6c676"], tigerstripe: ["#2b2b31", "#f0902c"], hollowknight: ["#e9edf4", "#7fa6cc"], towerplate: ["#7a2026", "#f2cf86"], nightregent: ["#39408f", "#d5dcff"], whiteregent: ["#f3f1ea", "#5a8fd0"], goldregent: ["#f0b63c", "#fff2c8"] };
 function forged(g, name, outfit) {
-  const to = PLATES[outfit]; if (!to || !name.startsWith("outfit_")) return g; const kept = g.userData.forged ||= new Map(); if (kept.has(outfit)) return kept.get(outfit);
+  const to = PLATES[outfit] || ROBES[outfit]?.plates; if (!to || !name.startsWith("outfit_")) return g; const kept = g.userData.forged ||= new Map(); if (kept.has(outfit)) return kept.get(outfit);
   const A = g.attributes.color, C = new Uint8Array(A.array), rich = name.includes("regent"), T = to.map(c => new THREE.Color(c).toArray()), sum = [0, 0, 0, 0], n = [0, 0, 0, 0], group = new Int8Array(A.count).fill(-1), lum = i => .3 * (C[i] / 255) ** 2 + .6 * (C[i + 1] / 255) ** 2 + .1 * (C[i + 2] / 255) ** 2;
   for (let i = 0; i < A.count; i++) { const o = i * 4, s = C[o + 3] & 63, warm = (C[o + 2] / (C[o] || 1)) ** 2; if (s !== SLOT.M && !(s === SLOT.L && lum(o) > .16) && s !== SLOT.D && (rich || s !== SLOT.C || C[o + 2] <= C[o])) continue; const k = s === SLOT.C ? 2 : s === SLOT.L || s === SLOT.D ? 3 : (warm < (rich ? .34 : .75)) !== rich ? 1 : 0; group[i] = k; sum[k] += lum(o); n[k]++; }
   for (let i = 0; i < A.count; i++) { const k = group[i]; if (k < 0) continue; const o = i * 4, f = Math.min(1.6, .35 + .65 * lum(o) / (sum[k] / n[k])) * (k === 2 ? .42 : k === 3 ? .55 : .9), t = T[k & 1]; for (let e = 0; e < 3; e++) C[o + e] = Math.min(255, Math.round(Math.sqrt(t[e] * f) * 255)); }
   const out = new THREE.BufferGeometry(); Object.assign(out, { attributes: { ...g.attributes, color: new THREE.BufferAttribute(C, 4, true) }, index: g.index, name: g.name }); out.userData = g.userData; kept.set(outfit, out); return out;
 }
+/* What the Workshop has forged carries a mark in its colours: bit 128 for the weapon in the hand, bit 32 for what is worn on the back. The surface lights it up. */
+function marked(g, bit) {
+  if (g.userData.marked) return g.userData.marked; const A = g.attributes.color, C = new Uint8Array(A.array); for (let i = 3; i < C.length; i += 4) C[i] |= bit;
+  const out = new THREE.BufferGeometry(); Object.assign(out, { attributes: { ...g.attributes, color: new THREE.BufferAttribute(C, 4, true) }, index: g.index, name: g.name }); out.userData = g.userData; return g.userData.marked = out;
+}
+const GLOW = pal => "#" + (/G#(\w+) M#\w+ C#\w+$/.exec(COLOURS[pal] || "")?.[1] || "ffb45a");
 export const cutOf = outfit => ROBES[outfit]?.cut || outfit; // whose shape an outfit has
 const GLOVES = { vanguard: "#17191f", regent: "#7a5220", wanderer: "#3a281c", shinobi: "#20262e", rogue: "#33241a", crow: "#15131a", samurai: "#1f1a1c" };
 export function sew(mat, outfit) {
@@ -90,13 +97,13 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
     uDye: { value: Array.from({ length: N }, () => new THREE.Color(1, 1, 1)) }, uDetail: { value: detailTexture() }, uScale: { value: scale },
     uRim: { value: new THREE.Color("#ffffff") }, uRimK: { value: rim }, uFlash: { value: new THREE.Color(0, 0, 0) }, uGlow: { value: 2.2 },
     uWind: wind, uFrost: { value: 0 }, uStone: { value: 0 }, uBurnt: { value: 0 }, uGone: { value: 0 }, uGoneC: { value: new THREE.Color("#000000") }, uSway: { value: new THREE.Vector3() }, uTuck: { value: 0 }, uAside: { value: 0 }, uMask: { value: 0 }, uHat: { value: new THREE.Vector2(9, 0) }, uTaint: { value: new THREE.Color("#000000") }, uTaintK: { value: 0 }, uWet: { value: 0 }, uMoss: { value: 0 },
-    uWeave: loom.weave, uThread: loom.thread, uSewn: { value: 0 }, uPat: { value: Array.from({ length: 5 }, () => new THREE.Vector4()) }, uHem: { value: new THREE.Vector4() }, uHemS: { value: new THREE.Vector4() }, uCuff: { value: new THREE.Vector4() }, uArt: { value: new THREE.Vector4() }, uCrest: { value: new THREE.Vector4() }, uGlove: { value: new THREE.Vector4() },
+    uWeave: loom.weave, uThread: loom.thread, uSewn: { value: 0 }, uPat: { value: Array.from({ length: 5 }, () => new THREE.Vector4()) }, uHem: { value: new THREE.Vector4() }, uHemS: { value: new THREE.Vector4() }, uCuff: { value: new THREE.Vector4() }, uArt: { value: new THREE.Vector4() }, uCrest: { value: new THREE.Vector4() }, uGlove: { value: new THREE.Vector4() }, uHone: { value: 0 }, uBound: { value: 0 }, uRune: { value: .062 }, uHoneC: { value: new THREE.Color("#ffb45a") }, uBoundC: { value: new THREE.Color("#ffb45a") },
   };
   if (share) for (const k in u) if (k !== "uScale") u[k] = share.userData.u[k]; // one set of dyes and effects for a whole fighter
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uWind; uniform vec3 uSway; uniform float uTuck; uniform vec2 uHat; varying vec3 vRest; varying vec3 vHairT; varying vec3 vRestN; flat varying int vSlot; bool hangs;")
-      .replace("#include <color_vertex>", `vColor = vec4(1.); vColor.rgb = color.rgb * color.rgb; vSlot = int(color.a * 255. + .5); hangs = vSlot > 63; vSlot = vSlot % 64;\n      #ifdef USE_SKINNING\n        if (skinIndex.x > ${CORD0}. - .5) hangs = false;\n      #endif\n`)
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uWind; uniform vec3 uSway; uniform float uTuck; uniform vec2 uHat; varying vec3 vRest; varying vec3 vHairT; varying vec3 vRestN; flat varying int vSlot; flat varying int vForge; bool hangs;")
+      .replace("#include <color_vertex>", `vColor = vec4(1.); vColor.rgb = color.rgb * color.rgb; vSlot = int(color.a * 255. + .5); vForge = vSlot > 127 ? 1 : vSlot % 64 > 31 ? 2 : 0; hangs = vSlot % 128 > 63; vSlot = vSlot % 32;\n      #ifdef USE_SKINNING\n        if (skinIndex.x > ${CORD0}. - .5) hangs = false;\n      #endif\n`)
       .replace("#include <skinnormal_vertex>", `#include <skinnormal_vertex>
       #if defined(STRANDS) && defined(USE_SKINNING)
         { vec2 o = color.gb * 2. - 1.; vec3 t = vec3(o, 1. - abs(o.x) - abs(o.y)); if (t.z < 0.) t.xy = (1. - abs(t.yx)) * vec2(t.x >= 0. ? 1. : -1., t.y >= 0. ? 1. : -1.); vHairT = normalMatrix * (skinMatrix * vec4(normalize(t), 0.)).xyz; if (vSlot == 2) vColor.rgb = vec3(color.r * color.r); }
@@ -131,7 +138,7 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         }
       #endif`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-      varying vec3 vRest; varying vec3 vRestN; varying vec3 vHairT; flat varying int vSlot;
+      varying vec3 vRest; varying vec3 vRestN; varying vec3 vHairT; flat varying int vSlot; flat varying int vForge; uniform float uHone, uBound, uRune, uWind; uniform vec3 uHoneC, uBoundC;
       uniform vec3 uDye[${N}]; uniform sampler2D uDetail;
       #if !defined(SOLID) && !defined(STRANDS) && !defined(SKINMAP)
       #define SEWN 1
@@ -320,6 +327,15 @@ export function surfaceMaterial({ scale = 7, rim = 0, flat = false, map = null, 
         #endif
         outgoingLight += uTaint * uTaintK * pow(max(0., 1. - ndv), 2.8) * (vSlot == 2 ? .22 : .85);
         outgoingLight += uRim * pow(max(0., 1. - ndv), 3.2) * uRimK * (.35 + .65 * smoothstep(-.3, .8, normal.y)) * (vSlot == 2 ? .20 : vSlot == ${SLOT.W} ? 0. : (1. - .95 * inLips) * (1. - scalpK) * (1. - .7 * gloveK)) + uFlash * (.025 + 1.05 * pow(max(0., 1. - ndv), 2.4));
+        #if !defined(STRANDS) && !defined(SKINMAP) && !defined(SOLID)
+        if (vForge == 1) { // forged steps: every one lights two more signs along the blade, and later ones its edge
+          bool r = vRest.x < 0.; float u = ((r ? vRest.z : -vRest.z) + .005 - uRune * 2.3) / uRune, v = ((r ? .9322 : .9164) - vRest.y) / uRune, c = floor(u), w = fwidth(u);
+          if (c >= 0. && c < uHone * 2. && abs(vRestN.x) > .45) { float h = fract(sin(c * 12.99 + 4.1) * 437.58), k = h < .5 ? -1. : 1.; vec2 q = vec2(u - c - .5, v);
+            float d = min(max(abs(q.x - (h - .5) * .36) - .001, abs(q.y) - .21), min(max(abs(q.y - k * q.x * .8) * .78, abs(q.x) - .24), max(abs(q.y + k * .13), abs(q.x) - .17))); float g = smoothstep(.045 + w, .02, d) * .06 / (.06 + w * .5) * (.82 + .18 * sin(uWind * 1.7 - c * .8));
+            outgoingLight = mix(outgoingLight, uHoneC * uGlow * .85, g) + uHoneC * smoothstep(.22, .0, d) * .10; }
+          outgoingLight += uHoneC * pow(max(0., 1. - ndv), 2.6) * max(0., uHone - 1.) * .11;
+        } else if (vForge == 2) { float f = fract(vRest.y * .9 - uWind * .16); outgoingLight += uBoundC * uBound * (pow(max(0., 1. - ndv), 2.2) * .30 + (vSlot == 7 || vSlot == 5 ? .16 : .035) * smoothstep(.12, .0, abs(f - .5)) * step(2.5, uBound)); }
+        #endif
         #ifdef SKINMAP
         if (vSlot == 0) outgoingLight = vec3(.006, .004, .004); // lashes are lines, not cloth
         #endif
@@ -755,9 +771,9 @@ export async function dress(rig, look, clone, mat) {
   const skeleton = new THREE.Skeleton(JOINTS.map(n => bones[n]), JOINTS.map(n => inv[n]));
   const skinMat = surfaceMaterial({ scale: 9, map: skin, share: mat }), hairMat = surfaceMaterial({ map: strands, strands: true, share: mat }); if (skin.userData?.own) skinMat.addEventListener("dispose", () => skin.dispose());
   mat.userData.u.uTuck.value = { wanderer: .020, kimono: .046, crow: .046, marshal: .046, haori: .020, ranger: .020 }[cutOf(L.outfit)] || 0;
-  mat.userData.u.uAside.value = /_side$/.test(L.gear || "") ? 1 : 0; mat.userData.u.uMask.value = MASKED.has(L.gear) ? 1 : 0; mat.userData.u.uHat.value.set(...(HAT[L.gear] || [9, 0])); dye(mat, L); sew(mat, L.outfit); const held = [], worn = [], meshes = [], zones = new Set(geos[1].userData.head.skin || ["head", "neck", "hand"]); let head = null;
+  mat.userData.u.uAside.value = /_side$/.test(L.gear || "") ? 1 : 0; mat.userData.u.uMask.value = MASKED.has(L.gear) ? 1 : 0; mat.userData.u.uHat.value.set(...(HAT[L.gear] || [9, 0])); dye(mat, L); sew(mat, L.outfit); { const u = mat.userData.u; u.uHone.value = L.honed || 0; u.uBound.value = L.bound || 0; u.uRune.value = arm === "daggers" ? .034 : .062; u.uHoneC.value.set(GLOW(ARMS[L.weapon]?.pal)); u.uBoundC.value.set(GLOW(PACKS[L.back]?.pal)); } const held = [], worn = [], meshes = [], zones = new Set(geos[1].userData.head.skin || ["head", "neck", "hand"]); let head = null;
   geos.forEach((g0, i) => {
-    let g = forged(g0, names[i], L.outfit);
+    let g = forged(g0, names[i], L.outfit); if (L.honed && names[i].startsWith("hold_")) g = marked(g, 128); if (L.bound && names[i].startsWith("back_")) g = marked(g, 32);
     if (i === 0) { // only the skin that shows
       const src = quality.ultra && g0.attributes.uv ? rounder(g0) : g0, k4 = src === g0 ? 1 : 4; g = new THREE.BufferGeometry(); Object.assign(g, { attributes: src.attributes, morphAttributes: src.morphAttributes, morphTargetsRelative: true }); g.userData.keep = true;
       const ix = []; for (const z in info.zones) if (zones.has(z)) { const [a, n] = info.zones[z]; for (let k = 0; k < n * k4; k++) ix.push(src.index.array[a * k4 + k]); } g.setIndex(ix);

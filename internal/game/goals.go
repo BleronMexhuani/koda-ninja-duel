@@ -140,7 +140,7 @@ type Progress struct {
 	Today   Counters        `json:"today"`
 	Done    map[string]bool `json:"done"` // daily tasks already paid
 	Hunts   int             `json:"hunts"`
-	Gift    bool            `json:"gift"` // today's login gift was taken
+	Gift    bool            `json:"gift"`              // today's login gift was taken
 	Paidout bool            `json:"stipend,omitempty"` // and the members' gift
 	Streak  int             `json:"streak"`
 	Floor   int             `json:"floor"` // tower floors cleared in this climb
@@ -166,6 +166,10 @@ type Progress struct {
 	Ally    string              `json:"ally,omitempty"`    // who stands by in missions
 	Calls   int                 `json:"calls,omitempty"`   // how often allies came today
 	Lent    int                 `json:"lent,omitempty"`    // and how often others called this fighter
+
+	Mats   Bag            `json:"mats,omitempty"`   // materials for the Workshop, see workshop.go
+	Waits  Bag            `json:"waits,omitempty"`  // wins since a material last turned up
+	Forged map[string]int `json:"forged,omitempty"` // how far pieces are forged
 }
 
 // Today turns a time into the key a day is stored under.
@@ -397,6 +401,7 @@ type Reward struct {
 	Floor      int      `json:"floor,omitempty"`
 	Grade      int      `json:"grade,omitempty"` // the grade an exam just gave
 	Goals      []string `json:"goals,omitempty"` // achievements this fight completed
+	Loot       []Found  `json:"loot,omitempty"`  // materials the opponent left behind
 }
 
 // Settle works out the payout of a finished mission, floor or hunt and records

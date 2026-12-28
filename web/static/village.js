@@ -2,10 +2,10 @@
 // The picture comes from art/village.py; a map beside it says which building a point belongs to and how far away it is.
 import { $ } from "./ui.js";
 import { fileAt } from "./at.js";
-const PLACES = ["", "fight", "techniques", "training", "wardrobe", "rewards", "shop", "ranking"];
+const PLACES = ["", "fight", "techniques", "training", "wardrobe", "rewards", "shop", "ranking", "workshop"];
 // where the signs hang, and what the eye goes to when somebody walks in
-const SIGN = { fight: [.5, .643], techniques: [.4275, .205], training: [.288, .497], wardrobe: [.826, .635], rewards: [.700, .512], shop: [.196, .637], ranking: [.609, .333] };
-const DOOR = { fight: [.5, .80], techniques: [.4275, .42], training: [.288, .60], wardrobe: [.82, .78], rewards: [.70, .60], shop: [.196, .78], ranking: [.609, .45] };
+const SIGN = { fight: [.5, .643], techniques: [.4275, .205], training: [.288, .497], wardrobe: [.826, .635], rewards: [.700, .512], shop: [.196, .637], ranking: [.609, .333], workshop: [.873, .490] };
+const DOOR = { fight: [.5, .80], techniques: [.4275, .42], training: [.288, .60], wardrobe: [.82, .78], rewards: [.70, .60], shop: [.196, .78], ranking: [.609, .45], workshop: [.868, .60] };
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 /* ---------- the camera the picture was taken with, for everything that moves in it ---------- */

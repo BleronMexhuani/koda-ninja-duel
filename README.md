@@ -1,6 +1,6 @@
 # Koda: Path of the Storm
 
-A turn-based 3D ninja dueling game with a Go server. It runs in the browser on computers and phones, and as an app on Windows. Players fight each other live, 1 vs 1 or 2 vs 2, follow a story of 46 fights in seven chapters, climb an endless tower and hunt marked bosses. There are 195 techniques to learn and 699 things in the wardrobe. Every battle is worked out on the server, so results and rewards can't be faked from the browser.
+A turn-based 3D ninja dueling game with a Go server. It runs in the browser on computers and phones, and as an app on Windows. Players fight each other live, 1 vs 1 or 2 vs 2, follow a story of 46 fights in seven chapters, climb an endless tower and hunt marked bosses. There are 195 techniques to learn and 715 things in the wardrobe. Every battle is worked out on the server, so results and rewards can't be faked from the browser.
 
 The people, clothes, hair, weapons, arena and landscapes are made in Blender by the Python scripts in `art/`. The browser draws them with three.js, without a build step.
 
@@ -56,6 +56,7 @@ The page shows the form and a painting first, and fetches the game while the vis
 ## How a fight works
 
 - **Turns.** Everybody fills a gauge as fast as they are, and whoever fills it first acts.
+- **Who begins.** The faster ninja. In a duel everybody else stands behind Guard and Bulwark until their own first turn. Nobody loses more than two turns in a row, whatever holds them.
 - **Energy.** The pool is 100 at level 1 and grows by 6 a level up to 200. A fight begins with a full one, and 8 come back every turn. The weapon attack costs nothing. Charge gives a good part of it back.
 - **Natures.** Fire beats wind, wind beats storm, storm beats earth, earth beats water, water beats fire. A player chooses two after the first lesson. Changing one later costs 40 tokens, and a Jonin masters a third.
 - **Loadout.** Up to 8 techniques. They have three ranks, some have other forms, and 8 can be awakened.
@@ -69,7 +70,7 @@ The page shows the form and a painting first, and fetches the game while the vis
 | Public, only people | 140 ryo, 1 token, 90 XP | 40 ryo, 30 XP | Elo, K = 32 |
 | Private, or with bots | 40 ryo, 30 XP | nothing | unchanged |
 
-**Also there:** chapters with vows for extra pay, one contract a day, a tower from level 2, hunts, allies who jump in, friends, two exams for Chunin and Jonin, training points, daily and weekly tasks, 30 achievements, and a wardrobe with 8 companions and 11 complete characters. Level *n* needs 100 × *n* XP for the next, and health in the story is 100 + 10 × level.
+**Also there:** chapters with vows for extra pay, one contract a day, a tower from level 2, hunts, allies who jump in, friends, a Workshop that forges weapons and pieces from what opponents leave behind, two exams for Chunin and Jonin, training points, daily and weekly tasks, 30 achievements, and a wardrobe with 8 companions and 11 complete characters. Level *n* needs 100 × *n* XP for the next, and health in the story is 100 + 10 × level.
 
 **Autoplay.** In missions a player can write a small JavaScript that picks the technique each turn.
 
@@ -90,7 +91,7 @@ migrations/          the database, one numbered file after the other
 web/static/          the browser client
   door.js            signing in and loading, the only script the first screen needs
   app.js             the game behind it: stage, settings, the way into the village
-  hub.js, village.js menus and the village; first.js: next steps for new players
+  hub.js, village.js, workshop.js   menus, village and Workshop; first.js: next steps for new players
   battle.js, coach.js, card.js   the fight, Hana's lesson, the picture of a victory
   engine.js          3D stage: fighters, camera, playback of what the server sends
   look.js, world.js  puts a ninja together; arena, light and weather

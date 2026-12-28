@@ -3,10 +3,11 @@ import { $, el, btn, img, roman, num, brief, plural, coin, price, purse, askOf, 
 import { trainTab } from "./train.js";
 import { naturesView, openNatures, unchosen, formsView, examsTab } from "./rites.js";
 import { shopTab, shopNews } from "./shop.js";
+import { workshopTab, wireWorkshop, drops, mark, stepOf, news as workNews, say as workSay } from "./workshop.js";
 import * as Village from "./village.js";
 import { firstStep, armed, countdown, newcomer } from "./first.js";
 import { inviteLink } from "./card.js";
-const Engine = window.KodaEngine, TABS = ["village", "fight", "techniques", "training", "wardrobe", "rewards", "shop", "ranking"];
+const Engine = window.KodaEngine, TABS = ["village", "fight", "techniques", "training", "wardrobe", "workshop", "rewards", "shop", "ranking"];
 const V = { tab: "village", fight: "", school: "all", open: "", kind: "outfit", page: -1, try: null, run: 0, rite: false, el: "", q: "", now: false, cut: "" }; // what is open right now
 let on = {}; export const wire = h => { on = h; }; // battle and room actions, handed over by app.js
 
@@ -41,13 +42,13 @@ export function select(tab) {
 Village.init(tab => { Engine.sfx("click"); select(tab); });
 $("homeB").addEventListener("click", () => { Engine.sfx("click"); select("village"); });
 addEventListener("popstate", () => { const t = location.hash.slice(1); if (inHub() && TABS.includes(t) && t !== V.tab) select(t); });
-addEventListener("keydown", e => { if (!inHub() || e.target.closest("input,textarea") || document.querySelector("dialog[open]")) return; if (e.key === "Escape" && V.tab !== "village") { if (!$("detail").hidden) return; select("village"); } else if (V.tab === "village" && e.key >= "1" && e.key <= "7") document.querySelectorAll(".signs button")[e.key - 1].click(); });
+addEventListener("keydown", e => { if (!inHub() || e.target.closest("input,textarea") || document.querySelector("dialog[open]")) return; if (e.key === "Escape" && V.tab !== "village") { if (!$("detail").hidden) return; select("village"); } else if (V.tab === "village" && e.key >= "1" && e.key <= "8") document.querySelectorAll(".signs button")[e.key - 1].click(); });
 new MutationObserver(() => { if (!inHub()) { Village.close(); Engine.start(); } }).observe(document.body, { attributes: true, attributeFilter: ["data-view"] }); // a fight needs the stage back
 // What each sign says under the name, and whether something new waits behind the door
 function signs() {
   const me = S.me, p = me.player, gifts = (me.gift.taken ? 0 : 1) + [...me.goals, ...me.daily, ...me.weekly].filter(claimable).length + (me.back ? 1 : 0), pts = spare(), known = me.techniques.filter(t => t.owned).length, done = me.missions.filter(m => m.clears).length;
-  const say = { fight: me.activeBattle ? "A fight is waiting" : done < me.missions.length ? `Story ${done} of ${me.missions.length}` : `Tower, floor ${me.tower.next.id.split(":")[1]}`, techniques: unchosen() ? "Choose your natures" : `${known} of ${me.techniques.length} learned`, training: pts > 0 ? plural(pts, "point") + " to spend" : "Nature training", wardrobe: `${me.wardrobe.filter(i => i.owned).length} pieces`, rewards: gifts ? `${gifts} waiting` : "All collected", shop: p.member ? "Storm Circle" : "Gems and more", ranking: `Rating ${p.rating}` };
-  const news = { fight: !!me.activeBattle, techniques: unchosen(), training: pts > 0, rewards: gifts > 0, shop: shopNews() };
+  const say = { fight: me.activeBattle ? "A fight is waiting" : done < me.missions.length ? `Story ${done} of ${me.missions.length}` : `Tower, floor ${me.tower.next.id.split(":")[1]}`, techniques: unchosen() ? "Choose your natures" : `${known} of ${me.techniques.length} learned`, training: pts > 0 ? plural(pts, "point") + " to spend" : "Nature training", wardrobe: `${me.wardrobe.filter(i => i.owned).length} pieces`, workshop: workSay(), rewards: gifts ? `${gifts} waiting` : "All collected", shop: p.member ? "Storm Circle" : "Gems and more", ranking: `Rating ${p.rating}` };
+  const news = { fight: !!me.activeBattle, techniques: unchosen(), training: pts > 0, workshop: workNews(), rewards: gifts > 0, shop: shopNews() };
   for (const b of document.querySelectorAll(".signs button")) { b.querySelector("small").textContent = say[b.dataset.tab]; b.classList.toggle("news", !!news[b.dataset.tab]); }
 }
 // One thing worth doing now, for somebody who stands in the village and wonders
@@ -69,7 +70,7 @@ export function render() {
   const me = S.me; if (!me || !inHub()) return; const p = me.player;
   $("meLevel").textContent = p.level; $("meName").replaceChildren(named(p.username, { grade: me.grade, member: p.member })); $("meGems").textContent = brief(p.gems || 0); $("meRyo").textContent = brief(p.ryo); $("meTokens").textContent = brief(p.tokens); $("meXp").style.transform = `scaleX(${p.xpInto / p.xpNeed})`; $("meXp").parentNode.title = `${p.xpInto} of ${p.xpNeed} experience`;
   const home = V.tab === "village"; $("homeB").hidden = home; $("panel").hidden = home; $("next").hidden = !home; $("saveMe").hidden = !p.guest; if (home) { $("detail").hidden = $("tray").hidden = true; signs(); nextStep(); return; }
-  const top = $("panel").scrollTop; const kids = { fight: fightTab, techniques: techTab, training: () => trainTab(render), wardrobe: wardrobeTab, rewards: rewardsTab, shop: shopTab, ranking: rankingTab }[V.tab](); $("panel").replaceChildren(...(V.tab === "wardrobe" ? kids : [el("div", "sheet", ...kids)])); $("panel").scrollTop = top; if (V.tab === "wardrobe" && V.kind !== "colours") shelve(); renderDetail(); $("saveMe").hidden = !p.guest; const t = V.tab === "wardrobe" ? tray(V.try || p.look) : null; $("tray").hidden = !t; if (t) $("tray").replaceChildren(...t.childNodes); layout();
+  const top = $("panel").scrollTop; const kids = { fight: fightTab, techniques: techTab, training: () => trainTab(render), wardrobe: wardrobeTab, workshop: workshopTab, rewards: rewardsTab, shop: shopTab, ranking: rankingTab }[V.tab](); $("panel").replaceChildren(...(V.tab === "wardrobe" ? kids : [el("div", "sheet", ...kids)])); $("panel").scrollTop = top; if (V.tab === "wardrobe" && V.kind !== "colours") shelve(); renderDetail(); $("saveMe").hidden = !p.guest; const t = V.tab === "wardrobe" ? tray(V.try || p.look) : null; $("tray").hidden = !t; if (t) $("tray").replaceChildren(...t.childNodes); layout();
 }
 const segment = (items, cur, pick) => { const s = el("div", "seg"); s.setAttribute("role", "tablist"); for (const [id, name] of items) { const b = btn("", name, () => { Engine.sfx("click"); pick(id); }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", id === cur); s.append(b); } requestAnimationFrame(() => { const on = s.querySelector("[aria-selected=true]"); if (on && s.scrollWidth > s.clientWidth) s.scrollLeft = on.offsetLeft - s.offsetLeft - (s.clientWidth - on.offsetWidth) / 2; const ends = () => { s.classList.toggle("more", s.scrollLeft + s.clientWidth < s.scrollWidth - 4); s.classList.toggle("past", s.scrollLeft > 4); }; ends(); s.addEventListener("scroll", ends, { passive: true }); }); return s; };
 // The painted head of a page: a view of the world, what the page is, and what matters there today
@@ -81,6 +82,7 @@ function toTabs() { const p = $("panel"), s = p.querySelector(".stick"); if (!s)
 // Runs one purchase or claim, then shows the new state
 export async function deal(b, call, said, after) { b.disabled = true; try { const r = await call(); await loadMe(); after?.(r); render(); Engine.sfx("gong"); toast(said(r)); } catch (e) { fail(e); b.disabled = false; await loadMe().then(render).catch(() => {}); } }
 const shortBy = t => lacks(askOf(t));
+wireWorkshop({ deal, ask, stand, segment, scene, stick, render, toTabs, fight: (m, b) => on.mission(m, b) });
 
 /* ---------- a guest keeps the fighter ---------- */
 const keepBar = () => el("div", "note-bar keep", el("div", "grow", el("b", "", S.me.solo ? "Name your fighter" : "Keep this fighter"), el("div", "dim", S.me.solo ? `Right now you are ${S.me.player.username}.` : "Choose a name and a password, and you can play on any device.")), btn("primary", S.me.solo ? "Choose a name" : "Save", () => $("saveMe").click()));
@@ -153,7 +155,7 @@ async function crowd() {
 setInterval(() => crowd().catch(() => {}), 8000);
 function mission(m) {
   const row = el("article", "foe-row" + (m.unlocked ? "" : " locked")), body = el("div"), act = el("div", "act"), info = el("span", "grow"), e = m.enemyInfo;
-  body.append(el("h3", "", el("span", "rank " + m.rank, m.rank), m.name), el("p", "dim", m.brief)); if (m.unlocked && m.vows) body.append(el("ul", "vows", ...m.vows.map(v => el("li", v.kept ? "kept" : "", v.name)))); body.append(act);
+  body.append(el("h3", "", el("span", "rank " + m.rank, m.rank), m.name), el("p", "dim", m.brief)); if (m.unlocked && m.vows) body.append(el("ul", "vows", ...m.vows.map(v => el("li", v.kept ? "kept" : "", v.name)))); if (m.unlocked) body.append(drops(m)); body.append(act);
   if (!m.unlocked) act.append(el("span", "lock", m.lockReason));
   else {
     info.append(coin("ryo", m.ryo + (m.clears || m.mode ? 0 : m.firstBonus))); if (m.tokens) info.append(coin("tokens", m.tokens)); if (m.gems) info.append(coin("gems", m.gems)); info.append(el("span", "dim", `${e.name}, ${e.maxHp} health` + (m.bestTurns ? `, your best ${plural(m.bestTurns, "turn")}` : "")));
@@ -248,7 +250,7 @@ function sheet(t, rank) {
 function guide() {
   const g = el("div", "guide"), w = el("div", "wheel"); NATURES.forEach((n, i) => { const s = el("span", "glyph", GLYPH[n]); s.dataset.e = n; w.append(s, el("b", "", ELEMENT[n]), i < 4 ? "beats" : "beats fire"); });
   const list = o => { const dl = el("dl"); for (const [k, v] of o) dl.append(el("dt", "", k), el("dd", "", v)); return dl; }, c = Object.values(S.me.conditions);
-  g.append(el("p", "", "You take turns. A fight begins with a full pool of energy, and the pool grows with every level. Little comes back by itself, so mix techniques with attacks of your weapon, which are free and give energy back. Charge gives the most. Strong techniques also need a few turns of rest."), el("h3", "", "Nature"), w, el("p", "dim", "A fighter takes on the nature of the last technique they used. The badge next to their name shows it. Attack with the nature that beats it to hit harder."),
+  g.append(el("p", "", "You take turns. A fight begins with a full pool of energy, and the pool grows with every level. Little comes back by itself, so mix techniques with attacks of your weapon, which are free and give energy back. Charge gives the most. Strong techniques also need a few turns of rest. In a duel, whoever does not begin stands behind Guard and Bulwark until their own first turn."), el("h3", "", "Nature"), w, el("p", "dim", "A fighter takes on the nature of the last technique they used. The badge next to their name shows it. Attack with the nature that beats it to hit harder."),
     el("h3", "", "Combinations"), list(COMBOS.map(([name, on, by]) => [name, `${by.map((e, i) => (i ? ELEMENT[e].toLowerCase() : ELEMENT[e])).join(" or ")} on a ${STATE[on]} target. ${COMBO_TEXT[name]}`])),
     el("h3", "", "Know your opponent"), el("p", "dim", "Hold a fighter's name to see their training, their techniques and how long each one still rests. Hold your own technique to see the damage it would do right now."), el("h3", "", "Companions"), el("p", "dim", "A pet acts by itself every third turn. The number beside its picture counts down."),
     el("h3", "", "What can happen to an opponent"), list(c.filter(k => !k.good).map(k => [k.name, k.text])), el("h3", "", "What can protect you"), list(c.filter(k => k.good && k.name !== cond("charging").name).map(k => [k.name, k.text]))); return g;
@@ -295,7 +297,7 @@ const whole = l => ({ ...Object.fromEntries(Object.keys(BARE).map(k => [k, ""]))
 let saving = 0;
 function wear(change, o = {}) {
   const sewn = change.outfit && !("a" in change) && itemOf("outfit", change.outfit)?.dress; if (sewn) change = { ...change, a: sewn[0], b: sewn[1], t: sewn[2] };
-  const look = V.try = { ...S.me.player.look, ...V.try, ...change }; for (const k in BARE) if (!look[k]) delete look[k];
+  const look = V.try = { ...S.me.player.look, ...V.try, ...change }; for (const k in BARE) if (!look[k]) delete look[k]; mark(look);
   if (!S.me.legends.some(l => isLegend(l, look))) { const p = S.me.player.look, s = itemOf("outfit", look.outfit)?.dress || []; for (const k in CLOTH) if (![p.a, p.b, p.t, ...s].includes(look[k]) && !dyeOf(look[k])) look[k] = look.outfit === p.outfit ? p[k] : s["abt".indexOf(k)] || p[k]; } // colours of a legend stay with the legend
   render(); stand(look, { ...zoomFor(), ...o });
   if (!owns(look)) return; clearTimeout(saving); saving = setTimeout(async () => { try { await api("PUT", "/api/look", look); S.me.player.look = look; if (V.try === look) V.try = null; } catch (e) { fail(e); } }, 350);
@@ -305,7 +307,7 @@ function put(i) { // tries a piece on; a weapon shows a cut, a mask keeps its pl
 }
 function tile(i, look) {
   const on = flat(look[i.kind]) === i.part, b = btn("piece" + (on ? " on" : "") + (i.owned ? " owned" : ""), null, () => put(i)); b.setAttribute("aria-pressed", on);
-  b.append(img(`img/w/${i.kind}-${i.part}.webp`), el("span", "t", el("span", "n", i.name), i.owned ? null : i.lockReason ? el("small", "", i.lockReason) : price(i))); b.firstChild.loading = "eager"; return b;
+  b.append(img(`img/w/${i.kind}-${i.part}.webp`), el("span", "t", el("span", "n", stepOf(i) ? `${i.name} +${stepOf(i)}` : i.name), i.owned ? null : i.craft ? el("small", "", "Workshop") : i.lockReason ? el("small", "", i.lockReason) : price(i))); b.firstChild.loading = "eager"; return b;
 }
 function legendTile(l, look) {
   const on = isLegend(l, look), fresh = worn(l.look).filter(i => !i.owned), b = btn("piece" + (on ? " on" : "") + (fresh.length ? "" : " owned"), null, () => { Engine.sfx("click"); wear(whole(l), { clip: "slash" }); }), cost = el("span", "cost"), ryo = fresh.reduce((n, i) => n + (i.tokens ? 0 : i.price), 0), tokens = fresh.reduce((n, i) => n + (i.tokens || 0), 0);
@@ -336,9 +338,9 @@ function shelve() {
 document.addEventListener("keydown", e => { if (inHub() && V.tab === "wardrobe" && V.kind !== "colours" && !e.target.closest?.("input,textarea,dialog") && (e.key === "ArrowLeft" || e.key === "ArrowRight")) V.turn?.(e.key === "ArrowRight" ? 1 : -1); });
 // Everything you are trying on, and one price for all of it
 function tray(look) {
-  const fresh = V.try ? [...worn(look).filter(i => !i.owned), ...undyed(look)] : []; if (!fresh.length) return null; const box = el("div", "tray"), list = el("div", "row"), shut = fresh.find(i => i.lockReason), sum = { price: 0, tokens: 0 }, was = i => S.me.player.look[i.kind] || "", off = i => (i.kind === "dye" ? Object.fromEntries(Object.keys(CLOTH).filter(k => look[k] === i.colour).map(k => [k, S.me.player.look[k]])) : { [i.kind]: was(i), ...(i.kind === "outfit" ? { a: S.me.player.look.a, b: S.me.player.look.b, t: S.me.player.look.t } : {}) });
+  const fresh = V.try ? [...worn(look).filter(i => !i.owned), ...undyed(look)] : []; if (!fresh.length) return null; const box = el("div", "tray"), list = el("div", "row"), shut = fresh.find(i => i.lockReason || i.craft), sum = { price: 0, tokens: 0 }, was = i => S.me.player.look[i.kind] || "", off = i => (i.kind === "dye" ? Object.fromEntries(Object.keys(CLOTH).filter(k => look[k] === i.colour).map(k => [k, S.me.player.look[k]])) : { [i.kind]: was(i), ...(i.kind === "outfit" ? { a: S.me.player.look.a, b: S.me.player.look.b, t: S.me.player.look.t } : {}) });
   for (const i of fresh) { sum.tokens += i.tokens || 0; sum.price += i.tokens ? 0 : i.price; const b = btn("try", null, () => wear(off(i))); b.append(i.kind === "dye" ? chip(i.colour) : img(`img/w/${i.kind}-${i.part}.webp`), el("span", "", i.name), el("i", "", "×")); b.title = `Put ${i.name} back`; b.setAttribute("aria-label", b.title); list.append(b); }
-  const p = S.me.player, no = shut ? `${shut.name}: ${shut.lockReason}` : p.tokens < sum.tokens ? `You need ${plural(sum.tokens - p.tokens, "more token", "more tokens")}.` : p.ryo < sum.price ? `You need ${num(sum.price - p.ryo)} more ryo.` : "";
+  const p = S.me.player, no = shut ? `${shut.name}: ${shut.craft ? "only made in the Workshop" : shut.lockReason}` : p.tokens < sum.tokens ? `You need ${plural(sum.tokens - p.tokens, "more token", "more tokens")}.` : p.ryo < sum.price ? `You need ${num(sum.price - p.ryo)} more ryo.` : "";
   const b = btn("primary", fresh.length > 1 ? "Buy all" : "Buy", () => deal(b, async () => { for (const i of fresh) await api("POST", `/api/wardrobe/${i.id}/buy`); }, () => (fresh.length > 1 ? `${fresh.length} pieces are yours.` : `${fresh[0].name} is yours.`), () => { if (V.try && owns(V.try)) wear({}); })); if (sum.price) b.append(coin("ryo", sum.price)); if (sum.tokens) b.append(coin("tokens", sum.tokens)); b.disabled = !!no;
   box.append(list, no ? el("p", "lock", no) : "", el("div", "row", b, btn("soft", "Put back", () => wear(Object.assign({}, ...fresh.map(off)))))); return box;
 }

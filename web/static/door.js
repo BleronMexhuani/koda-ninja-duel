@@ -8,7 +8,7 @@ const asks = new URLSearchParams(location.search); export const SOLO = asks.has(
 
 /* ---------- fetching the game ---------- */
 // Every file of the game, so that the browser asks for all of them at once instead of finding them one after the other (web/door_test.go keeps this complete)
-const GAME = "app first card engine hub battle vendor/three.module vendor/GLTFLoader vendor/SkeletonUtils vendor/EffectComposer vendor/RenderPass vendor/ShaderPass vendor/UnrealBloomPass lens drawn vendor/OutputPass fx look pets petarts spirits blend mirror world moves arts awake legends sfx train rites shop village coach vendor/three.core vendor/BufferGeometryUtils vendor/CopyShader vendor/MaskPass vendor/Pass vendor/LuminosityHighPassShader vendor/OutputShader robes armoury forms greats rares genjutsu kit".split(" ");
+const GAME = "app first card engine hub battle vendor/three.module vendor/GLTFLoader vendor/SkeletonUtils vendor/EffectComposer vendor/RenderPass vendor/ShaderPass vendor/UnrealBloomPass lens drawn vendor/OutputPass fx look pets petarts spirits blend mirror world moves arts awake legends sfx train rites shop village coach workshop crafted vendor/three.core vendor/BufferGeometryUtils vendor/CopyShader vendor/MaskPass vendor/Pass vendor/LuminosityHighPassShader vendor/OutputShader robes armoury forms greats rares genjutsu kit".split(" ");
 let game = null;
 export const load = () => game ||= (() => { for (const n of GAME) { const l = document.createElement("link"); l.rel = "modulepreload"; l.href = new URL(`./${n}.js`, import.meta.url).href; document.head.append(l); } return import("./app.js").then(async g => { await g.ready; return g; }); })();
 // The two typefaces come from somewhere else and must not hold anything up
