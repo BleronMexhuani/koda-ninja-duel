@@ -46,6 +46,7 @@ type Fighter struct {
 	Streak    int            `json:"streak,omitempty"` // and how often in a row before that
 	Healed    int            `json:"healed,omitempty"` // times it was healed by a technique or a thing
 	Spare     float64        `json:"spare,omitempty"`  // part of a point of energy, kept for the next turn
+	Lost      int            `json:"lost,omitempty"`   // turns it has just lost in a row
 }
 
 // Hit is one landed (or missed) blow, in the order the client should animate it.
@@ -156,9 +157,9 @@ const Dusk = 18
 
 const (
 	burnTick, blackTick, poisonTick, bleedLoss = 5, 9, 4, 7
-	regenTick, guardCounter, stormShock        = 8, 4, 3
+	regenTick, guardCounter, stormShock        = 7, 4, 3
 	sealCost                                   = 40
-	staticLoss, staticSting                    = 10, 3
+	staticLoss, staticSting                    = 10, 4
 	warlordBlow                                = 8
 	tagBlast                                   = 18
 	dreamHeal                                  = 16
@@ -338,7 +339,7 @@ func (c *core) lost(f *Fighter) bool {
 			why = id
 		}
 	}
-	if why == "" && f.Status["fear"] > 0 && c.rng.Float64() < 1.0/3 {
+	if why == "" && f.Status["fear"] > 0 && f.Status["steady"] == 0 && c.rng.Float64() < 1.0/3 {
 		why = "fear"
 	}
 	if why == "" {
@@ -348,11 +349,21 @@ func (c *core) lost(f *Fighter) bool {
 	delete(f.Status, "stun")
 	delete(f.Status, "freeze")
 	c.finish(f)
-	if why != "fear" && f.Status["sleep"] == 0 { // nobody is held twice in a row
-		f.Status["steady"] = max(f.Status["steady"], 1)
-	}
+	f.regain()
 	c.push(Event{Kind: "skip", Actor: f.Side, Why: why})
 	return true
+}
+
+// regain steadies somebody who has just lost a turn, whatever took it: nobody
+// is held twice in a row. Only a sleep that goes on may take a second turn,
+// and nothing takes a third.
+func (f *Fighter) regain() {
+	if f.Lost++; f.Lost > 1 {
+		delete(f.Status, "sleep")
+	}
+	if f.Status["sleep"] == 0 {
+		f.Status["steady"] = max(f.Status["steady"], 1)
+	}
 }
 
 func (c *core) heal(f *Fighter, n int) Heal {
@@ -378,6 +389,9 @@ func (c *core) put(f, actor *Fighter, e Effect) bool {
 	}
 	if f != actor && illusion(e.ID) && f.Boons["will"] > 0 && c.rng.Float64() < f.Boons["will"] {
 		return false
+	}
+	if e.ID == fuse && f.Status[fuse] > 0 { // a second seal doesn't slow the first one down
+		return true
 	}
 	n := e.Turns
 	if f == actor && !wards[e.ID] && e.ID != fuse {
@@ -534,7 +548,7 @@ func agility(a, d *Fighter) float64 {
 	if d.Status["root"] > 0 {
 		return 0
 	}
-	p := .002*d.Paths["wind"] + d.Boons["dodge"]
+	p := .004*d.Paths["wind"] + d.Boons["dodge"]
 	if d.Status["evasion"] > 0 {
 		p += .35
 	}
@@ -554,7 +568,7 @@ func (t Technique) wheel(d *Fighter) Technique {
 
 // critical is the chance of a critical hit and how much it multiplies.
 func critical(a *Fighter) (chance, mult float64) {
-	chance, mult = .1+.01*a.Paths["storm"]+a.Boons["crit"], 1.5+.015*a.Paths["storm"]+a.Boons["edge"]
+	chance, mult = .1+.01*a.Paths["storm"]+a.Boons["crit"], 1.5+.01*a.Paths["storm"]+a.Boons["edge"]
 	if a.Status["keen"] > 0 {
 		chance += .25
 	}
@@ -737,7 +751,7 @@ func (c *core) strikeAt(a, d *Fighter, mates []*Fighter, t Technique, rank int) 
 			h.Saved = d.Status["candle"] > 0 && h.Amount < blow
 			dealt += h.Amount
 		}
-		if i == n-1 && dealt > 0 && a.HP > 0 && (d.Status["thorns"] > 0 || d.Paths["earth"] > 0 && c.rng.Float64() < .01*d.Paths["earth"]) {
+		if i == n-1 && dealt > 0 && a.HP > 0 && (d.Status["thorns"] > 0 || d.Paths["earth"] > 0 && c.rng.Float64() < .007*d.Paths["earth"]) {
 			h.Thorn = a.hurt(max(1, int(math.Round(float64(dealt)*.3))))
 		}
 		if i == n-1 && d.HP > 0 {
@@ -797,6 +811,9 @@ func (f *Fighter) delay(turns int) (ids []string) {
 	}
 	for _, id := range ids {
 		f.Cooldowns[id] += turns
+	}
+	if ready != "" { // its rest is counted from the next turn, like any other
+		f.Cooldowns[ready]++
 	}
 	return ids
 }
@@ -859,12 +876,14 @@ func (c *core) leave(a, d *Fighter, mates []*Fighter, effects []Effect, name str
 // one first), foes the whole opposing side and team the caster's, itself included.
 func (c *core) act(a *Fighter, targets, foes, team []*Fighter, id string) {
 	t, rank, _ := a.move(id)
-	if t.Attack && a.Status["confuse"] > 0 && c.rng.Float64() < 1.0/3 {
-		n := a.hurt(int(math.Round((8 + float64(c.rng.IntN(5))) * a.Power)))
+	if t.Attack && a.Status["confuse"] > 0 && a.Status["steady"] == 0 && c.rng.Float64() < 1.0/3 {
+		n := a.hurt(int(math.Round((20 + float64(c.rng.IntN(5))) * a.Power)))
 		c.finish(a)
+		a.regain()
 		c.push(Event{Kind: "confused", Actor: a.Side, Move: id, Hits: []Hit{{Target: a.Side, Amount: n}}})
 		return
 	}
+	a.Lost = 0
 	a.Energy -= CostOf(a, t)
 	if t.Cooldown > 0 {
 		a.Cooldowns[id] = t.Cooldown + 1

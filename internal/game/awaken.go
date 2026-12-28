@@ -44,7 +44,7 @@ var Awakenings = []*Awakening{
 		raise: func(t *Technique) { t.Lo, t.Hi, t.Hits, t.Effects = 5, 7, 6, []Effect{fx("blind", 2), fx("fear", 1, .35)} }},
 	{Of: "moonslash", Tokens: 55, ReqLevel: 10, name: "Full Moon Cut", Text: "The moon itself is cut in two. Tears away whatever protects the target and heals you more.",
 		desc:  "One cut for them, and one for the moon behind them.",
-		raise: func(t *Technique) { t.Lo, t.Hi, t.Hits, t.Disperse, t.Leech = 22, 26, 2, true, .30 }},
+		raise: func(t *Technique) { t.Lo, t.Hi, t.Hits, t.Disperse, t.Leech = 19, 23, 2, true, .30 }},
 }
 
 var awakened = map[string]*Awakening{}
