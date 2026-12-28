@@ -643,7 +643,7 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 		return
 	}
 	m, ok := game.MissionByID(body.Mission)
-	if !ok {
+	if _, shared := s.seasons(); !ok || m.Mode == "trial" && !shared {
 		writeErr(w, http.StatusNotFound, "no such mission")
 		return
 	}
@@ -682,8 +682,11 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request, p *store.Pl
 				hero.HP = rec.TowerHP
 			case "exam":
 				hero.HP = rec.Exam.HP
+			case "trial":
+				week, _ := game.TrialNo(m.ID)
+				hero = game.TrialOf(week).Lend(hero)
 			}
-			if b, refused = game.NewBattle(m, hero, newRNG()); refused == nil && rec.Calls < game.CallsPerDay {
+			if b, refused = game.NewBattle(m, hero, newRNG()); refused == nil && !hero.Lent && rec.Calls < game.CallsPerDay {
 				if a := standby(allies, rec.Ally); m.Welcomes(a.ID) {
 					b.S.Ally = a
 				}
@@ -773,7 +776,10 @@ func (s *Server) advance(w http.ResponseWriter, r *http.Request, p *store.Player
 			rw.Boost(xpBefore)
 		}
 		reward = &rw
-		return &store.Settlement{Won: rw.Won, Ryo: rw.Ryo, Tokens: rw.Tokens, Gems: rw.Gems, XP: rw.XP, Turns: b.S.Turn}, nil
+		if week, ok := game.TrialNo(row.MissionID); ok {
+			reward.Trial = game.ScoreTrial(week, b.S)
+		}
+		return &store.Settlement{Won: rw.Won, Ryo: rw.Ryo, Tokens: rw.Tokens, Gems: rw.Gems, XP: rw.XP, Turns: b.S.Turn, Trial: reward.Trial}, nil
 	})
 	switch {
 	case moveErr != nil:

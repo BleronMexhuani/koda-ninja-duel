@@ -550,6 +550,7 @@ type Settlement struct {
 	Gems   int
 	XP     int
 	Turns  int
+	Trial  *game.TrialScore // a try at the weekly trial; what it paid is filled in
 }
 
 // WithBattle locks an active battle, lets fn advance it, and saves the result.
@@ -608,6 +609,11 @@ func (s *Store) WithBattle(ctx context.Context, playerID int64, battleID string,
 		}
 		if err := book(ctx, tx, playerID, game.Purse{Ryo: set.Ryo, Tokens: set.Tokens, Gems: set.Gems}, "mission reward", b.MissionID); err != nil {
 			return err
+		}
+		if set.Trial != nil {
+			if err := scoreTrial(ctx, tx, playerID, set.Trial); err != nil {
+				return err
+			}
 		}
 		if set.Won && !strings.Contains(b.MissionID, ":") { // floors and hunts live in the record
 			_, err = tx.ExecContext(ctx, `INSERT INTO mission_progress (player_id, mission_id, clears, best_turns, first_cleared_at)

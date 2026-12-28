@@ -1,6 +1,8 @@
 // The fight screen, for missions against the computer and live duels.
 import { $, el, btn, img, roman, plural, coin, api, toast, fail, show, S, ELEMENT, GLYPH, edge, tech, cond, comboFor, COMBO_TEXT, NATURES, costOf, petOf, forecast, stale, appetite, facts, energyText, waitText, formName, named, glyphs, purse, GRADES } from "./ui.js";
 import { enterHub, loadMe, render, select, spare } from "./hub.js";
+import { openRanking } from "./season.js";
+import { scored } from "./trial.js";
 import * as coach from "./coach.js";
 const Engine = window.KodaEngine, FOCUS = "focus", WAIT = "wait", pause = ms => new Promise(r => setTimeout(r, ms));
 let stream = null, serial = 0, target = null, open = false, busy = false, deadline = 0;
@@ -147,8 +149,8 @@ async function catchUp(f, e) {
 function advice(f) {
   const y = you(), e = Engine.fighters.find(x => x.team !== y?.team), n = f.tally || {}; if (!y || !e) return "";
   const count = {}; for (const m of e.moves) { const k = tech(m.id, m.form, m.awake).element; if (NATURES.includes(k)) count[k] = (count[k] || 0) + 1; } const main = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
-  if (main) { const by = NATURES[(NATURES.indexOf(main) + 4) % 5], have = y.moves.some(m => { const t = tech(m.id, m.form, m.awake); return t.hits && t.element === by; }); if (!have) return `${e.name} fights mostly with ${ELEMENT[main].toLowerCase()}. ${ELEMENT[by]} beats it, so a ${ELEMENT[by].toLowerCase()} technique would hit harder.`; }
-  const pts = spare(); if (pts > 0) return `You have ${plural(pts, "training point")} left. Spend them in Training before you try again.`;
+  const lent = f.missionId?.startsWith("trial:"); if (main && !lent) { const by = NATURES[(NATURES.indexOf(main) + 4) % 5], have = y.moves.some(m => { const t = tech(m.id, m.form, m.awake); return t.hits && t.element === by; }); if (!have) return `${e.name} fights mostly with ${ELEMENT[main].toLowerCase()}. ${ELEMENT[by]} beats it, so a ${ELEMENT[by].toLowerCase()} technique would hit harder.`; }
+  const pts = lent ? 0 : spare(); if (pts > 0) return `You have ${plural(pts, "training point")} left. Spend them in Training before you try again.`;
   if (!n.guard && y.moves.some(m => m.id === "guard")) return "You never guarded. A guard keeps 70% of a blow away, and your next attack hits 25% harder.";
   if (Object.keys(f.pouch0 || y.pouch || {}).some(id => y.pouch[id] > 0)) return "You still had something in your pouch. It can turn a close fight.";
   return "The same technique twice in a row is weaker. Mix them, and look for combos: soak a target, then strike with storm.";
@@ -157,9 +159,9 @@ function finish(r, error) {
   const f = S.fight; if (!f || f.over) return; f.over = true; closeTurn(); coach.end(); say(""); drawers(); const ul = $("endRewards"); ul.replaceChildren(); $("endcard").classList.toggle("lost", !(r && r.won)); $("endTitle").textContent = r ? (r.won ? "Victory" : "Defeat") : "Finished";
   const li = (k, v) => ul.append(el("li", "", el("span", "", k), typeof v === "string" ? el("b", "", v) : v));
   if (error) ul.append(el("li", "", error));
-  else { if (r.grade) li("New grade", GRADES[r.grade]); if (r.ryo) li(r.firstClear ? `Reward, with ${r.bonus} for the first time` : "Reward", coin("ryo", r.ryo)); if (r.extra) li("Of that, as a member", coin("ryo", r.extra)); if (r.tokens) li("Tokens", coin("tokens", r.tokens)); if (r.gems) li("Gems", coin("gems", r.gems)); for (const v of r.vows || []) li("Vow kept", v); if (r.xp) li("Experience", `+${r.xp}`); if (r.ranked) li("Rating", (r.rating >= 0 ? "+" : "−") + Math.abs(r.rating)); if (r.rank) li("New rank", r.rank); if (r.levelTo > r.levelFrom) li("New level", String(r.levelTo)); for (const g of r.goals || []) li("Achievement", g); }
+  else { if (r.grade) li("New grade", GRADES[r.grade]); if (r.ryo) li(r.firstClear ? `Reward, with ${r.bonus} for the first time` : "Reward", coin("ryo", r.ryo)); if (r.extra) li("Of that, as a member", coin("ryo", r.extra)); if (r.tokens) li("Tokens", coin("tokens", r.tokens)); if (r.gems) li("Gems", coin("gems", r.gems)); for (const v of r.vows || []) li("Vow kept", v); if (r.xp) li("Experience", `+${r.xp}`); if (r.ranked) li("Rating", (r.rating >= 0 ? "+" : "−") + Math.abs(r.rating)); if (r.rank) li("New rank", r.rank); if (r.trial) scored(r.trial, li); if (r.levelTo > r.levelFrom) li("New level", String(r.levelTo)); for (const g of r.goals || []) li("Achievement", g); }
   const hint = r && !r.won && !error ? advice(f) : ""; $("endTip").textContent = hint; $("endTip").hidden = !hint;
-  $("endAgain").textContent = f.kind === "duel" ? "Next duel" : f.missionId.startsWith("tower:") && r?.won ? "Next floor" : f.missionId.startsWith("exam:") ? "Next fight" : "Fight again"; $("endAgain").hidden = f.kind === "duel" ? f.private : f.missionId.startsWith("contract:") ? !!r?.won : f.missionId.startsWith("exam:") && (!r?.won || !!r.grade); rematch(); $("endcard").hidden = false; layout(); $("endBack").focus({ preventScroll: true });
+  $("endAgain").textContent = f.kind === "duel" ? "Next duel" : f.missionId.startsWith("tower:") && r?.won ? "Next floor" : f.missionId.startsWith("exam:") ? "Next fight" : f.missionId.startsWith("trial:") ? "Try again" : "Fight again"; $("endAgain").hidden = f.kind === "duel" ? f.private : f.missionId.startsWith("contract:") ? !!r?.won : f.missionId.startsWith("exam:") && (!r?.won || !!r.grade); rematch(); $("endcard").hidden = false; layout(); $("endBack").focus({ preventScroll: true });
 }
 // Another one against the same people: it starts when everybody wants it, and it is only for honour
 function rematch() {
@@ -169,9 +171,9 @@ function rematch() {
 }
 $("endRematch").addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; try { await api("POST", "/api/arena/again"); } catch (x) { b.disabled = false; fail(x); } });
 $("backBtn").addEventListener("click", async () => { try { await api("POST", "/api/arena/back"); $("backBtn").hidden = true; } catch (e) { fail(e); } });
-$("endBack").addEventListener("click", async () => { try { const f = S.fight, first = f?.missionId === "lesson" && f.first; if (f?.kind === "duel") await leaveRoom(); await enterHub(first ? "techniques" : "fight"); if (first) toast("Spend your ryo on a first technique. Tap one to see it."); } catch (e) { fail(e); } });
+$("endBack").addEventListener("click", async () => { try { const f = S.fight, first = f?.missionId === "lesson" && f.first; if (f?.kind === "duel") await leaveRoom(); if (f?.missionId?.startsWith("trial:")) { await enterHub("ranking"); openRanking("trial"); return; } await enterHub(first ? "techniques" : "fight"); if (first) toast("Spend your ryo on a first technique. Tap one to see it."); } catch (e) { fail(e); } });
 $("endAgain").addEventListener("click", async () => {
-  const f = S.fight, b = $("endAgain"); if (!f || b.disabled) return; b.disabled = true; try { if (f.kind === "duel") { await leaveRoom(); await enterHub("fight"); await enterRoom({ mode: f.mode }); return; } await loadMe(); if (f.missionId.startsWith("exam:")) { const e = S.me.exams.find(x => x.stage > 0); if (!e) { await enterHub("fight"); return; } await startMission({ id: `exam:${e.id}:${e.stage}` }); return; } const id = f.missionId.startsWith("tower:") ? S.me.tower.next.id : f.missionId, m = [...S.me.missions, ...S.me.hunts.list, S.me.tower.next, S.me.contract].find(x => x.id === id); await startMission(m); } catch (e) { fail(e); } finally { b.disabled = false; }
+  const f = S.fight, b = $("endAgain"); if (!f || b.disabled) return; b.disabled = true; try { if (f.kind === "duel") { await leaveRoom(); await enterHub("fight"); await enterRoom({ mode: f.mode }); return; } await loadMe(); if (f.missionId.startsWith("exam:")) { const e = S.me.exams.find(x => x.stage > 0); if (!e) { await enterHub("fight"); return; } await startMission({ id: `exam:${e.id}:${e.stage}` }); return; } if (f.missionId.startsWith("trial:")) { await startMission({ id: f.missionId }); return; } const id = f.missionId.startsWith("tower:") ? S.me.tower.next.id : f.missionId, m = [...S.me.missions, ...S.me.hunts.list, S.me.tower.next, S.me.contract].find(x => x.id === id); await startMission(m); } catch (e) { fail(e); } finally { b.disabled = false; }
 });
 $("forfeitBtn").addEventListener("click", async e => {
   const f = S.fight, b = e.currentTarget; if (!f || f.over) return; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Really give up?"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Give up"; }, 2600); return; } delete b.dataset.sure; b.textContent = "Give up";
@@ -180,7 +182,7 @@ $("forfeitBtn").addEventListener("click", async e => {
 
 /* ---------- missions, tower and hunts ---------- */
 const PLACE = { lesson: "day", bandit: "day", acolyte: "dusk", kunoichi: "night", yuki: "day", varga: "storm", doku: "night", ikaru: "storm", onimaru: "dusk", kuro: "night" };
-const placeOf = m => { const id = m.split(":"); return id[0] === "tower" ? ["dusk", "night", "storm", "day"][Math.floor((id[1] - 1) / 5) % 4] : id[0] === "exam" ? ["night", "day", "dusk", "storm"][(id[2] - 1) % 4] : id[0] === "contract" ? ["dusk", "night", "day", "storm"][(+id[1].slice(-2) + +id[2]) % 4] : S.me.missions.find(x => x.id === id[0])?.place || PLACE[id[1] || id[0]] || "dusk"; };
+const placeOf = m => { const id = m.split(":"); return id[0] === "tower" ? ["dusk", "night", "storm", "day"][Math.floor((id[1] - 1) / 5) % 4] : id[0] === "exam" ? ["night", "day", "dusk", "storm"][(id[2] - 1) % 4] : id[0] === "contract" ? ["dusk", "night", "day", "storm"][(+id[1].slice(-2) + +id[2]) % 4] : id[0] === "trial" ? S.me.season?.trial.place || "dusk" : S.me.missions.find(x => x.id === id[0])?.place || PLACE[id[1] || id[0]] || "dusk"; };
 function enterFight(f, list, o) { S.fight = f; $("log").replaceChildren(); $("endcard").hidden = true; drawers(); open = false; coach.hush(); show("battle"); say("Get ready"); Engine.preload(list.flatMap(x => (x.moves || []).map(m => m.id))); const p = Engine.setup(list, o); buildHud(); buildMoves(); layout(); return p; }
 function enterMission(b) {
   const st = b.state, first = st.missionId === "lesson" && !S.me.missions.find(m => m.id === "lesson")?.clears; if (first) coach.begin(); else coach.end(); target = "e"; $("autoBtn").hidden = false; $("clock").textContent = ""; $("turnNo").textContent = `Turn ${st.turn}`;

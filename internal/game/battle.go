@@ -46,6 +46,7 @@ type Hero struct {
 	// Member shows the crest of the Storm Circle. It changes nothing in the fight.
 	Member bool
 	Grade  int
+	Lent   bool // fights with a borrowed kit, and the clothes don't help
 }
 
 // NewBattle builds the opening state for a mission. The returned events cover
@@ -59,6 +60,9 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 		return nil, errors.New("equip at least one technique")
 	}
 	boons, paths := h.Look.Boons().with(h.Body.rest(h.Level)), h.Paths.rest(h.Level)
+	if h.Lent {
+		boons = nil
+	}
 	maxHP := toughen(MaxHPForLevel(h.Level), paths, boons)
 	hp := maxHP
 	if h.HP > 0 {
@@ -75,6 +79,9 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 	}
 	s.P.pool(PoolForLevel(h.Level))
 	s.E.pool(PoolForLevel(m.ReqLevel + 1))
+	if h.Lent {
+		s.E.pool(PoolForLevel(h.Level))
+	}
 	s.E.Energy = min(s.E.MaxEnergy, s.E.MaxEnergy*(50+en.Energy)/100)
 	b := Load(s, rng)
 	if m.Rule != "" { // what the place does to both of them

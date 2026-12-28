@@ -1,7 +1,8 @@
 // The season: ranks, the ladder of duels against real people, titles, and the ranking of everybody.
 import { $, el, btn, img, api, fail, S, coin, purse, num, plural, named, inWords } from "./ui.js";
 import { deal, render, select, segment, scene, stick, meter } from "./hub.js";
-const Engine = window.KodaEngine, D = { tab: "season", data: null, all: null, at: 0, off: 0, pick: -1 };
+import { trialPage } from "./trial.js";
+const Engine = window.KodaEngine, D = { tab: "season", data: null, trial: null, all: null, at: 0, off: 0, pick: -1 };
 
 /* ---------- emblems ---------- */
 const NS = "http://www.w3.org/2000/svg", TONE = [["#5d6673", "#aab4c0", "#e4eaf0"], ["#8a2f12", "#ff8a3c", "#ffd9a8"], ["#8a5a0c", "#f5bd45", "#fff0b8"], ["#14655c", "#5fd6c0", "#d8fff4"], ["#24418f", "#6f9dff", "#dfeaff"], ["#54309a", "#b088ff", "#f0e4ff"], ["#7d1022", "#ff5468", "#ffe0a0"]];
@@ -25,8 +26,8 @@ export function emblem(rank, cls = "") {
 export const until = end => { const m = Math.max(0, Math.ceil((new Date(end) - Date.now() + D.off) / 6e4)), h = Math.floor(m / 60), d = Math.floor(h / 24); return d > 1 ? `${plural(d, "day")}` + (h % 24 ? ` ${h % 24} h` : "") : h ? `${h} h ${m % 60} min` : `${m} min`; };
 
 /* ---------- the page ---------- */
-const PAGES = { season: ["Season", seasonPage], everyone: ["Everyone", everyone] };
-export const openRanking = page => { D.tab = page; select("ranking"); };
+const PAGES = { season: ["Season", seasonPage], trial: ["Weekly trial", () => trialPage(D.trial, render)], everyone: ["Everyone", everyone] };
+export const openRanking = page => { D.tab = page; D.at = 0; select("ranking"); };
 export function rankingTab() {
   if (performance.now() - D.at > 3000) load(); // what is on the screen stays there until the news has come
   return [stick(segment(Object.entries(PAGES).map(([id, p]) => [id, p[0]]), D.tab, id => { D.tab = id; $("panel").scrollTop = 0; load(); render(); })), ...PAGES[D.tab][1]()];
@@ -34,7 +35,7 @@ export function rankingTab() {
 const shown = () => document.body.dataset.view === "hub" && document.body.dataset.tab === "ranking";
 async function load() {
   D.at = performance.now(); const tab = D.tab;
-  try { if (tab === "season") { const d = await api("GET", "/api/season"); D.off = Date.now() - new Date(d.now); D.data = d; } else if (tab === "everyone") D.all = await api("GET", "/api/leaderboard"); D.at = performance.now(); if (shown() && tab === D.tab) render(); }
+  try { if (tab === "season") { const d = await api("GET", "/api/season"); D.off = Date.now() - new Date(d.now); D.data = d; } else if (tab === "trial") { const d = await api("GET", "/api/trial"); D.off = Date.now() - new Date(d.now); D.trial = d; } else if (tab === "everyone") D.all = await api("GET", "/api/leaderboard"); D.at = performance.now(); if (shown() && tab === D.tab) render(); }
   catch (e) { if (shown()) fail(e); }
 }
 export const wait = () => el("div", "sz-wait", el("i"), el("i"), el("i"));

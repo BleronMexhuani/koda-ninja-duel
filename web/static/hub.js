@@ -4,7 +4,8 @@ import { trainTab } from "./train.js";
 import { naturesView, openNatures, unchosen, formsView, examsTab } from "./rites.js";
 import { shopTab, shopNews } from "./shop.js";
 import * as Village from "./village.js";
-import { rankingTab } from "./season.js";
+import { rankingTab, openRanking } from "./season.js";
+import { trialCard } from "./trial.js";
 const Engine = window.KodaEngine, TABS = ["village", "fight", "techniques", "training", "wardrobe", "rewards", "shop", "ranking"];
 const V = { tab: "village", fight: "duels", school: "all", open: "", kind: "outfit", page: -1, try: null, run: 0, rite: false, el: "", q: "", now: false, cut: "" }; // what is open right now
 let on = {}; export const wire = h => { on = h; }; // battle and room actions, handed over by app.js
@@ -118,7 +119,7 @@ function contract() {
   const c = S.me.contract, e = c.enemyInfo, left = el("b", ""), day = new Date().getUTCDate(), tick = () => { if (new Date().getUTCDate() !== day) { if (left.isConnected) refresh().catch(fail); return; } const m = Math.max(0, Math.ceil((Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1) - Date.now()) / 6e4)); left.textContent = m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; if (!left.dataset.on || left.isConnected) { left.dataset.on = 1; setTimeout(tick, 15000); } }; tick();
   const pay = el("div", "prize", coin("ryo", c.ryo), c.tokens ? coin("tokens", c.tokens) : "", c.gems ? coin("gems", c.gems) : ""), b = btn(c.done ? "soft big" : "primary big", c.done ? "Done today" : `Fight ${e.name}`, () => on.mission(c, b)); b.disabled = c.done || !c.unlocked || !!S.me.activeBattle || !!S.room;
   const poster = el("article", "poster" + (c.done ? " done" : ""), img(`img/e/${c.enemy}.webp`), el("div", "", el("span", "rank " + c.rank, c.rank), el("h3", "", e.name), el("p", "dim", `${e.maxHp} health`), el("h4", "", "The catch"), el("p", "", c.brief), el("h4", "", "It pays"), pay, c.unlocked ? b : el("span", "lock", c.lockReason)));
-  return [scene("img/vista-storm-m.webp", "Today's contract", "One a day, made out to you. If you lose, you can try again.", el("p", "left", c.done ? "The next one comes in " : "Open for another ", left)), poster];
+  return [scene("img/vista-storm-m.webp", "Today's contract", "One a day, made out to you. If you lose, you can try again.", el("p", "left", c.done ? "The next one comes in " : "Open for another ", left)), poster, trialCard(() => { Engine.sfx("click"); openRanking("trial"); })].filter(Boolean);
 }
 function duels() {
   const mode = (m, name, text, pic) => { const b = btn("mode", null, () => { Engine.sfx("click"); on.room({ mode: m }); }); b.append(img(pic), el("span", "", el("b", "", name), text)); b.disabled = !!S.me.activeBattle; return b; };

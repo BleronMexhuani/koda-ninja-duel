@@ -16,6 +16,8 @@ type Seasons interface {
 	SeasonWaiting(ctx context.Context, playerID int64) (bool, error)
 	ClaimSeason(ctx context.Context, playerID int64, season int) (game.Purse, string, error)
 	SetTitle(ctx context.Context, playerID int64, id string) error
+	Trial(ctx context.Context, playerID int64) (*store.TrialView, error)
+	TrialBest(ctx context.Context, playerID int64) (score, tries, paid int, err error)
 }
 
 var _ Seasons = (*store.Store)(nil)
@@ -43,8 +45,14 @@ func (s *Server) seasonBrief(ctx context.Context, p *store.Player) (map[string]a
 		return nil, nil
 	}
 	waiting, err := x.SeasonWaiting(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	score, tries, _, err := x.TrialBest(ctx, p.ID)
+	week := game.TrialWeek(game.Clock())
 	at := game.SeasonAt(game.Clock())
-	return map[string]any{"no": at.No, "name": at.Name, "end": at.End, "rank": game.RankAt(p.Rating), "waiting": waiting, "ranks": game.Ranks}, err
+	return map[string]any{"no": at.No, "name": at.Name, "end": at.End, "rank": game.RankAt(p.Rating), "waiting": waiting, "ranks": game.Ranks,
+		"trial": map[string]any{"id": game.TrialID(week), "name": game.TrialOf(week).Name, "law": game.TrialOf(week).Law, "place": game.TrialOf(week).Place, "enemy": game.TrialOf(week).Enemy, "end": game.TrialEnd(week), "score": score, "tries": tries, "door": game.TrialDoor}}, err
 }
 
 func (s *Server) season(w http.ResponseWriter, r *http.Request, p *store.Player, x Seasons) {
