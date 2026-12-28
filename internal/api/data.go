@@ -30,6 +30,7 @@ type Data interface {
 	Items(ctx context.Context, playerID int64) (map[string]bool, error)
 	BuyItem(ctx context.Context, playerID int64, it game.Item) error
 	SetLook(ctx context.Context, playerID int64, l game.Look) error
+	Workshop(ctx context.Context, playerID int64, item string, fn store.Work) error
 
 	Clears(ctx context.Context, playerID int64) (map[string]store.Clears, error)
 	Record(ctx context.Context, playerID int64) (*game.Progress, error)

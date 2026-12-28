@@ -133,12 +133,24 @@ func (s *Store) BuyItem(ctx context.Context, playerID int64, it game.Item) error
 	})
 }
 
-// SetLook stores how a player appears. The caller has checked it.
+// SetLook stores how a player appears. The caller has checked the colours.
 func (s *Store) SetLook(ctx context.Context, playerID int64, l game.Look) error {
 	body, err := json.Marshal(l)
 	if err != nil {
 		return err
 	}
-	_, err = s.DB.ExecContext(ctx, `UPDATE players SET look = $2 WHERE id = $1`, playerID, body)
-	return err
+	return s.tx(ctx, func(tx *sql.Tx) error { // a piece may have been taken apart since the caller looked
+		if _, err := lockRecord(ctx, tx, playerID); err != nil {
+			return err
+		}
+		items, err := pieces(ctx, tx, playerID)
+		if err != nil {
+			return err
+		}
+		if err := l.Check(items, l); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE players SET look = $2 WHERE id = $1`, playerID, body)
+		return err
+	})
 }

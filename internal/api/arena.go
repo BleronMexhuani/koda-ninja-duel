@@ -754,7 +754,7 @@ func (s *Server) seatFor(ctx context.Context, p *store.Player) (*seat, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &seat{playerID: p.ID, paths: rec.Training(), body: rec.Body(), pouch: rec.Carried(), name: p.Username, look: p.Look, level: p.Level, rating: p.Rating, moves: rec.Kit(moves), member: p.Member, grade: rec.Grade()}, nil
+	return &seat{playerID: p.ID, paths: rec.Training(), body: rec.Body(), pouch: rec.Carried(), name: p.Username, look: rec.Dress(p.Look), level: p.Level, rating: p.Rating, moves: rec.Kit(moves), member: p.Member, grade: rec.Grade()}, nil
 }
 
 // arenaEnter handles the three ways into a room.
