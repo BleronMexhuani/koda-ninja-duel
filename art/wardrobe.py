@@ -234,6 +234,33 @@ def gear_straw():
     return m
 
 
+def cowl(m, n=72, rows=15):
+    """The foot of a hood: it slides over the shoulders and ends in soft waves, a little longer in front and behind."""
+    E = np.load(os.path.join(CACHE, "cloth.npy"))  # art/hair.py measures it from the outfits
+    def deep(x, z, back):
+        u, v = min(47.99, max(0, (x + .24) / .01)), min(45.99, max(0, (z - 1.10) / .01)); i, j = int(u), int(v); a, b = u - i, v - j; G = E[0 if back else 1]; return (G[j, i] * (1 - a) + G[j, i + 1] * a) * (1 - b) + (G[j + 1, i] * (1 - a) + G[j + 1, i + 1] * a) * b
+    out, inn = [], []
+    for k in range(n):
+        a = math.tau * k / n; sx, cy = math.sin(a), math.cos(a); line = [(.106, 1.565), (.103, 1.520)]
+        for q in range(34):  # down the shoulder and the chest, as far as the cloth beneath stands out
+            z, r = 1.495 - .008 * q, line[-1][0]
+            while r < .235 and deep(sx * r, z, cy < 0) > abs(cy) * r - .002: r += .002
+            line.append((r + (.010 if q > 3 else .004), z))
+        for _ in range(3): line = [line[0]] + [((line[t - 1][0] + 2 * line[t][0] + line[t + 1][0]) / 4, line[t][1]) for t in range(1, len(line) - 1)] + [line[-1]]
+        L = .205 + .040 * cy * cy + .007 * math.sin(a * 9 + .7); step = [0]
+        for t in range(1, len(line)): step.append(step[-1] + math.dist(line[t], line[t - 1]))
+        R, Q = [], []
+        for h in range(rows):
+            t = h / (rows - 1); d = min(L * t, step[-1] - 1e-4); g = max(i for i in range(len(step) - 1) if step[i] <= d); f = (d - step[g]) / (step[g + 1] - step[g]); r, z = lerp(line[g][0], line[g + 1][0], f), lerp(line[g][1], line[g + 1][1], f); r += .0045 * t * math.sin(a * 9 + .7)
+            x = sx * r; side = smooth((abs(x) - .13) / .10) * .40; w = {"head": 1.} if h == 0 else {"neck": 1.} if h < 3 else {"chest": 1 - side, "armL" if x > 0 else "armR": side} if side > .01 else {"chest": 1.}
+            R.append(m.vert(V(x, cy * r - .016, z), w)); Q.append(m.vert(V(sx * (r - .005), cy * (r - .005) - .016, z - .002), w))
+        out.append(R); inn.append(Q)
+    for k in range(n):
+        A, B, C, D = out[k], out[(k + 1) % n], inn[k], inn[(k + 1) % n]
+        for h in range(rows - 1): col = "A:.55" if h == rows - 2 else "A:.75"; m.face((A[h], A[h + 1], B[h + 1], B[h]), col); m.face((C[h], D[h], D[h + 1], C[h + 1]), "A:.40")
+        m.face((A[-1], C[-1], D[-1], B[-1]), "A:.55")
+
+
 def gear_hood():
     m = Mesh()
     def f(x, y, z):
@@ -243,7 +270,7 @@ def gear_hood():
         zz = a[2] * k + (.16 * smooth((z - .4) / .5) if y < .4 else 0)
         return a[0] * k, a[1] * k - .07, zz
     m.ball(HC, HR, "head", "A", n=48, m=36, shape=f)
-    m.loft([(V(0, -.018, 1.385), .150, .126, "chest"), (V(0, -.016, 1.44), .118, .110, "chest"), (V(0, -.016, 1.51), .104, .104, {"neck": 1}), (V(0, -.014, 1.57), .108, .110, "head")], "A:.75", n=30, caps=(False, False))
+    cowl(m)
     return m
 
 

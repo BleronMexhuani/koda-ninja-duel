@@ -341,6 +341,8 @@ def anchor(m): shaft(m, .52, .014, "1"); m.rod([(.38, .17, 0), (.46, .155, 0), (
 @head
 def greatbell(m): shaft(m, .28, .012); m.turn([(.27, .012), (.30, .030), (.34, .052), (.44, .060), (.52, .072), (.54, .078), (.545, .070)], ["3", "1", "1", "1", "3", "3"], 28); m.rod([(.36, 0, 0), (.55, 0, 0)], .006, "8"); m.bead(.565, 0, 0, .020, "3"); [m.bead(.39, cos(a) * .056, sin(a) * .056, .008, "3", 9) for a in [TAU * i / 12 for i in range(12)]]
 @head
+def standbell(m): shaft(m, .56, .012); m.turn([(.250, .070), (.255, .078), (.275, .072), (.355, .060), (.455, .052), (.495, .030), (.525, .012)], ["3", "3", "1", "1", "1", "3"], 28); m.rod([(.235, .028, 0), (.42, .010, 0)], .006, "8"); m.bead(.565, 0, 0, .020, "3"); [m.bead(.405, cos(a) * .056, sin(a) * .056, .008, "3", 9) for a in [TAU * i / 12 for i in range(12)]]
+@head
 def trident(m):
     m.turn([(0, .016), (.03, .022), (.06, .014)], "3"); m.blade(line(.36), lambda t: .016 * point(t, 3), lambda t: .016 * point(t, 3), .012, double=True, temper=0)
     for s in (1, -1): m.blade(lambda t, s=s: (.055 + .26 * t ** 1.4, s * .105 * sin(min(1, t * 1.8) * PI / 2)), lambda t: .012 * point(t, 4), lambda t: .012 * point(t, 4), .010, 32, True, temper=0)
