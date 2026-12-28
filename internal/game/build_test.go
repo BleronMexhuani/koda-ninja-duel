@@ -69,7 +69,7 @@ func TestPouch(t *testing.T) {
 	}
 	a.HP = 50
 	d.act(a, []*Fighter{b}, []*Fighter{b}, []*Fighter{a}, "riceball")
-	if a.HP < 76 || a.HP > 78 || CanUse(a, "riceball") {
+	if a.HP < 73 || a.HP > 75 || CanUse(a, "riceball") {
 		t.Errorf("a rice ball heals once: %d health", a.HP)
 	}
 }
@@ -125,7 +125,7 @@ func TestOpeningAndCrack(t *testing.T) {
 // No build may decide a duel by itself: each of the five meets each other one.
 func TestBuildsAreFair(t *testing.T) {
 	kit := []MoveSlot{{ID: "strike"}, {ID: "guard"}, {ID: "meditate"}, {ID: "fireball"}, {ID: "windblade"}, {ID: "bolt"}, {ID: "stonefang"}, {ID: "springrain"}}
-	const rounds = 160
+	const rounds = 1000
 	for i, x := range Presets {
 		won, all := 0, 0
 		line := ""
@@ -156,11 +156,14 @@ func TestBuildsAreFair(t *testing.T) {
 			}
 			won, all = won+here, all+rounds
 			line += " " + y.ID + " " + fmt.Sprint(here*100/rounds)
-			if p := here * 100 / rounds; p < 25 || p > 75 {
+			if p := here * 100 / rounds; p < 35 || p > 65 {
 				t.Errorf("%s beats %s %d%% of the time", x.ID, y.ID, p)
 			}
 		}
 		t.Logf("%-6s %d%% overall:%s", x.ID, won*100/all, line)
+		if p := won * 100 / all; p < 42 || p > 60 {
+			t.Errorf("%s wins %d%% with a kit made of natures", x.ID, p)
+		}
 	}
 }
 

@@ -56,8 +56,8 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 	if len(h.Moves) == 0 {
 		return nil, errors.New("equip at least one technique")
 	}
-	boons := h.Look.Boons().with(h.Body)
-	maxHP := toughen(MaxHPForLevel(h.Level), h.Paths, boons)
+	boons, paths := h.Look.Boons().with(h.Body.rest(h.Level)), h.Paths.rest(h.Level)
+	maxHP := toughen(MaxHPForLevel(h.Level), paths, boons)
 	hp := maxHP
 	if h.HP > 0 {
 		hp = min(h.HP, maxHP)
@@ -68,7 +68,7 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 	}
 	s := &State{
 		MissionID: m.ID, Turn: 1, Phase: "player",
-		P: Fighter{Side: "p", Kind: "player", Name: h.Name, Look: h.Look, MaxHP: maxHP, HP: hp, Energy: startEnergy + int(boons["start"]), Power: 1, Moves: h.Moves, Paths: h.Paths, PetIn: PetEvery - 1, Member: h.Member, Boons: boons, Grade: h.Grade, Pouch: pouch(h.Pouch)},
+		P: Fighter{Side: "p", Kind: "player", Name: h.Name, Look: h.Look, MaxHP: maxHP, HP: hp, Energy: min(100, startEnergy+int(boons["start"])), Power: 1, Moves: h.Moves, Paths: paths, PetIn: PetEvery - 1, Member: h.Member, Boons: boons, Grade: h.Grade, Pouch: pouch(h.Pouch)},
 		E: Fighter{Side: "e", Kind: en.ID, Name: en.Name, Title: en.Title, Look: en.Look, MaxHP: en.MaxHP, HP: en.MaxHP, Energy: min(100, en.Energy+foeStart), Power: en.Power, Swift: en.Swift, Moves: moves, PetIn: PetEvery},
 	}
 	b := Load(s, rng)

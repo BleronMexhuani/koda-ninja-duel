@@ -44,6 +44,7 @@ type Fighter struct {
 	Last      string         `json:"last,omitempty"`   // what it did last
 	Streak    int            `json:"streak,omitempty"` // and how often in a row before that
 	Healed    int            `json:"healed,omitempty"` // times it was healed by a technique or a thing
+	Spare     float64        `json:"spare,omitempty"`  // part of a point of energy, kept for the next turn
 }
 
 // Hit is one landed (or missed) blow, in the order the client should animate it.
@@ -153,7 +154,7 @@ type Event struct {
 const Dusk = 18
 
 const (
-	burnTick, blackTick, poisonTick, bleedLoss = 6, 9, 4, 7
+	burnTick, blackTick, poisonTick, bleedLoss = 5, 9, 4, 7
 	regenTick, guardCounter, stormShock        = 8, 4, 3
 	sealCost                                   = 40
 	staticLoss, staticSting                    = 10, 3
@@ -249,7 +250,10 @@ func (c *core) begin(f *Fighter) {
 			}
 		}
 	}
-	gain := turnEnergy + int(f.Paths["water"]/5+.001) + int(f.Boons["energy"])
+	flow := f.Boons["energy"] + f.Spare // parts of a point are kept for the next turn
+	gain := int(math.Floor(flow + .001))
+	f.Spare = math.Round((flow-float64(gain))*1000) / 1000
+	gain += turnEnergy + int(f.Paths["water"]/5+.001)
 	if f.Kind != "player" { // who waits for you in a mission has more health and strength instead
 		gain -= turnEnergy - foeEnergy
 	}
@@ -457,19 +461,19 @@ func power(a, d *Fighter, t Technique, rank int) float64 {
 	if a.Status["kindled"] > 0 {
 		v *= 1.3
 	}
-	v *= (1 + .006*a.Paths["fire"]) * (1 + .01*a.Paths[t.Element])
+	v *= (1 + .005*a.Paths["fire"]) * (1 + .01*a.Paths[t.Element])
 	if a.Status["opening"] > 0 {
 		v *= 1.25
 	}
 	if d.Status["bulwark"] > 0 {
-		v *= .75
+		v *= .7
 	}
 	v *= stale(a, t)
 	v *= (1 + t.Might) * (1 + a.Boons["might"]) * (1 - d.Boons["tough"])
 	if natureOf(t.Element) >= 0 {
 		v *= (1 + a.Boons[t.Element]) * (1 - d.Boons["no:"+t.Element]) * (1 + a.Boons["natures"])
 		if d.Status["warded"] > 0 {
-			v *= .65
+			v *= .55
 		}
 	} else if t.Element == "steel" {
 		v *= 1 + a.Boons["steel"]
@@ -546,7 +550,7 @@ func (t Technique) wheel(d *Fighter) Technique {
 
 // critical is the chance of a critical hit and how much it multiplies.
 func critical(a *Fighter) (chance, mult float64) {
-	chance, mult = .1+.01*a.Paths["storm"]+a.Boons["crit"], 1.5+.02*a.Paths["storm"]+a.Boons["edge"]
+	chance, mult = .1+.01*a.Paths["storm"]+a.Boons["crit"], 1.5+.015*a.Paths["storm"]+a.Boons["edge"]
 	if a.Status["keen"] > 0 {
 		chance += .25
 	}
@@ -709,21 +713,14 @@ func (c *core) strikeAt(a, d *Fighter, mates []*Fighter, t Technique, rank int) 
 		if d.Status["guard"] > 0 && t.Pierce != "full" {
 			h.Guarded = true
 			whole := v
-			switch {
-			case t.Pierce == "half":
-				v *= .6
-			case t.Cost >= bigBlow, d.Last == "guard" && d.Streak > 0: // too much for it, or the arms are tired
-				v *= .5
-			default:
-				v *= .3
-			}
+			v *= d.lets(t)
 			h.Held = int(math.Round(whole - v))
 		}
 		if d.Status["warlord"] > 0 {
 			v *= .7
 		}
 		if d.mastered("earth") && d.HP*3 < d.MaxHP {
-			v *= .88
+			v *= .9
 		}
 		if t.Hits > 0 {
 			if d.Status["flow"] > 0 {
@@ -798,6 +795,17 @@ func (f *Fighter) delay(turns int) (ids []string) {
 		f.Cooldowns[id] += turns
 	}
 	return ids
+}
+
+// lets is the share of a blow that comes through a fighter's guard.
+func (f *Fighter) lets(t Technique) float64 {
+	switch {
+	case t.Pierce == "half":
+		return .6
+	case t.Cost >= bigBlow, f.Last == "guard" && f.Streak > 0: // too much for it, or the arms are tired
+		return .5
+	}
+	return .3
 }
 
 // leave applies a technique's conditions and the aftermath of its combo.
@@ -973,6 +981,9 @@ func (c *core) act(a *Fighter, targets, foes, team []*Fighter, id string) {
 	}
 	if t.School == "item" {
 		a.Pouch[id]--
+	}
+	if t.Quick {
+		a.Gauge = quickKeeps
 	}
 	if a.Last == id {
 		a.Streak++

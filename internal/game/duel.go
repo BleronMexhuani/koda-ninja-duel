@@ -78,7 +78,9 @@ func NewDuel(mode string, entries []DuelEntry, rng *rand.Rand) (*Duel, []Event, 
 		f.Energy = startEnergy + int(f.Boons["start"])
 		if i != first { // not to go first is worth a head start
 			f.Energy += headStart
+			f.Status["bulwark"] = 1 // and the first blow doesn't come as a surprise
 		}
+		f.Energy = min(100, f.Energy)
 	}
 	d.Active = d.Fighters[first].Side
 	d.begin(d.Fighters[first])

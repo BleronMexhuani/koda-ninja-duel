@@ -33,25 +33,25 @@ var Pets = map[string]Pet{
 		Skill: Skill{Move: "Three Claws", Text: "Scratches three times for 3 to 5.", Lo: 3, Hi: 5, Hits: 3},
 		Big:   Skill{Move: "Nine Lives", Text: "All nine of its lives leap at the target: five hits for 3 to 4.", Lo: 3, Hi: 4, Hits: 5}},
 	"fox": {Name: "Snow Fox",
-		Skill: Skill{Move: "White Dash", Text: "Dashes through the target for 8 to 10 and chills it.", Lo: 8, Hi: 10, Hits: 1, Effects: []Effect{fx("chill", 1)}},
-		Big:   Skill{Move: "Winter Circle", Text: "Runs a ring of frost that closes into a flower of ice: 11 to 13, two turns of chill and a small chance to freeze.", Lo: 11, Hi: 13, Hits: 1, Effects: []Effect{fx("chill", 2), fx("freeze", 1, .15)}}},
+		Skill: Skill{Move: "White Dash", Text: "Dashes through the target for 7 to 9 and chills it.", Lo: 7, Hi: 9, Hits: 1, Effects: []Effect{fx("chill", 1)}},
+		Big:   Skill{Move: "Winter Circle", Text: "Runs a ring of frost that closes into a flower of ice: 9 to 11, two turns of chill and a small chance to freeze.", Lo: 9, Hi: 11, Hits: 1, Effects: []Effect{fx("chill", 2), fx("freeze", 1, .15)}}},
 	"crow": {Name: "Night Crow",
-		Skill: Skill{Move: "Eye Peck", Text: "Goes for the eyes: 6 to 8 damage, and the target is blind for a turn.", Lo: 6, Hi: 8, Hits: 1, Effects: []Effect{fx("blind", 1)}},
+		Skill: Skill{Move: "Eye Peck", Text: "Goes for the eyes: 8 to 10 damage, and the target is blind for a turn.", Lo: 8, Hi: 10, Hits: 1, Effects: []Effect{fx("blind", 1)}},
 		Big:   Skill{Move: "Feather Storm", Text: "Its feathers turn into knives: four hits for 3, and the target is blind for a turn.", Lo: 3, Hi: 3, Hits: 4, Effects: []Effect{fx("blind", 1)}}},
 	"wolf": {Name: "Grey Wolf",
 		Skill: Skill{Move: "Hold and Shake", Text: "Bites for 7 to 9 and the wound bleeds.", Lo: 7, Hi: 9, Hits: 1, Effects: []Effect{fx("bleed", 1)}},
-		Big:   Skill{Move: "Call of the Pack", Text: "Howls, and a pack of spirits runs the target down: three hits for 4 to 5. The howl gives you Fury.", Lo: 4, Hi: 5, Hits: 3, Effects: []Effect{own("fury", 1)}}},
+		Big:   Skill{Move: "Call of the Pack", Text: "Howls, and a pack of spirits runs the target down: three hits for 5 to 6. The howl gives you Fury for your next turn.", Lo: 5, Hi: 6, Hits: 3, Effects: []Effect{own("fury", 1)}}},
 	"toad": {Name: "Marsh Toad",
-		Skill: Skill{Move: "Bitter Tongue", Text: "Its tongue does 4 to 6 damage. The poison does the rest.", Lo: 4, Hi: 6, Hits: 1, Effects: []Effect{fx("poison", 2)}},
-		Big:   Skill{Move: "Mountain Drop", Text: "Grows as big as a cart and falls out of the sky: 11 to 13 damage, poison and a soaking.", Lo: 11, Hi: 13, Hits: 1, Effects: []Effect{fx("poison", 2), fx("wet", 2)}}},
+		Skill: Skill{Move: "Bitter Tongue", Text: "Its tongue does 2 to 4 damage. The poison does the rest.", Lo: 2, Hi: 4, Hits: 1, Effects: []Effect{fx("poison", 2)}},
+		Big:   Skill{Move: "Mountain Drop", Text: "Grows as big as a cart and falls out of the sky: 9 to 11 damage, poison and a soaking.", Lo: 9, Hi: 11, Hits: 1, Effects: []Effect{fx("poison", 2), fx("wet", 2)}}},
 	"turtle": {Name: "River Turtle",
 		Skill: Skill{Move: "Old Water", Text: "Heals you for 11 and gives you 5 energy.", Heal: 11, Energy: 5},
 		Big:   Skill{Move: "Shell of the River", Text: "Puts a shell of water around you: Guard until your next turn, and 6 health.", Heal: 6, Effects: []Effect{own("guard", 1)}}},
 	"owl": {Name: "Dawn Owl",
 		Skill: Skill{Move: "First Light", Text: "Takes one condition off you, heals you for 5 and gives you 15 energy.", Heal: 5, Energy: 15, Cleanse: true},
-		Big:   Skill{Move: "Night Watch", Text: "A great owl of light folds its wings around you: 8 health, and two turns of Evasion.", Heal: 8, Effects: []Effect{own("evasion", 2)}}},
+		Big:   Skill{Move: "Night Watch", Text: "A great owl of light folds its wings around you: 11 health, and two turns of Evasion.", Heal: 11, Effects: []Effect{own("evasion", 2)}}},
 	"dragon": {Name: "Cinder Whelp",
-		Skill: Skill{Move: "Little Breath", Text: "Breathes on the target: 6 to 8 damage and a small fire.", Lo: 6, Hi: 8, Hits: 1, Effects: []Effect{fx("burn", 1)}},
+		Skill: Skill{Move: "Little Breath", Text: "Breathes on the target: 5 to 7 damage and a small fire.", Lo: 5, Hi: 7, Hits: 1, Effects: []Effect{fx("burn", 1)}},
 		Big:   Skill{Move: "Cinder Comet", Text: "Rolls itself into a ball of fire and falls on the target: 9 to 11 damage and two turns of burning.", Lo: 9, Hi: 11, Hits: 1, Effects: []Effect{fx("burn", 2)}}},
 }
 
@@ -120,7 +120,7 @@ func (c *core) companion(f *Fighter, foes []*Fighter) {
 		ev.Gain = f.Energy - before
 	}
 	for _, e := range do.Effects {
-		if e.Self && c.put(f, f, e) {
+		if e.Self && c.put(f, nil, e) { // the owner's turn has been counted already
 			ev.Buffs = append(ev.Buffs, Buff{f.Side, e.ID, e.Turns})
 		}
 	}

@@ -23,8 +23,8 @@ type AttrInfo struct {
 
 // AttrList in the order they are shown.
 var AttrList = []AttrInfo{
-	{ID: "health", Name: "Health", Text: "Stay standing longer.", Gives: []Boon{{"hp", .012}}, Takes: []Boon{{"speed", -.002}}},
-	{ID: "chakra", Name: "Energy", Text: "Begin with more and reach the big techniques sooner.", Gives: []Boon{{"start", 1}, {"energy", .2}}, Takes: []Boon{{"crit", -.002}}},
+	{ID: "health", Name: "Health", Text: "Stay standing longer.", Gives: []Boon{{"hp", .011}}, Takes: []Boon{{"speed", -.002}}},
+	{ID: "chakra", Name: "Energy", Text: "Begin with more and reach the big techniques sooner.", Gives: []Boon{{"start", 2}, {"energy", .2}}, Takes: []Boon{{"crit", -.002}}},
 	{ID: "attack", Name: "Attack", Text: "Everything you do hits harder.", Gives: []Boon{{"might", .010}}, Takes: []Boon{{"tough", -.003}}},
 	{ID: "defense", Name: "Defense", Text: "Blows cost you less.", Gives: []Boon{{"tough", .009}}, Takes: []Boon{{"might", -.003}}},
 	{ID: "agility", Name: "Agility", Text: "Act sooner and slip away. Techniques that can't be dodged don't care.", Gives: []Boon{{"speed", .005}, {"dodge", .006}}, Takes: []Boon{{"hp", -.004}}},
@@ -94,6 +94,25 @@ func (p *Progress) Body() Body {
 	out := Body{}
 	for id, n := range p.Attrs {
 		out[id] = float64(n)
+	}
+	return out
+}
+
+// rest adds the points nobody has given out yet: until then the body trains itself, along the middle path.
+func (b Body) rest(level int) Body {
+	left, whole, out := float64(PointsFor(level)), 0, Body{}
+	for id, n := range b {
+		out[id] = n
+		left -= n
+	}
+	middle := Presets[len(Presets)-1].Split
+	for _, n := range middle {
+		whole += n
+	}
+	for id, n := range middle {
+		if left > 0 && out[id] < AttrMost {
+			out[id] = min(AttrMost, out[id]+left*float64(n)/float64(whole))
+		}
 	}
 	return out
 }
