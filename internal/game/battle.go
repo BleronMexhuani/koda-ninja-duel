@@ -17,6 +17,7 @@ type State struct {
 	Clock     float64 `json:"clock,omitempty"` // time since the last full round
 	Moves     int     `json:"moves"`           // how many the player has made
 	Ally      *Ally   `json:"ally,omitempty"`  // who can be called, see allies.go
+	From      int     `json:"from,omitempty"`  // health a clan's boss had left when the fight began
 }
 
 // Battle wraps a state with a random source and an event log for one request.
@@ -83,6 +84,9 @@ func NewBattle(m Mission, h Hero, rng *rand.Rand) (*Battle, error) {
 		s.E.pool(PoolForLevel(h.Level))
 	}
 	s.E.Energy = min(s.E.MaxEnergy, s.E.MaxEnergy*(50+en.Energy)/100)
+	if m.left > 0 {
+		s.E.HP, s.From = m.left, m.left
+	}
 	b := Load(s, rng)
 	if m.Rule != "" { // what the place does to both of them
 		s.P.Status[m.Rule], s.E.Status[m.Rule] = m.RuleTurns, m.RuleTurns

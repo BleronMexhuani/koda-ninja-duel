@@ -48,10 +48,18 @@ func (s *Server) seasonBrief(ctx context.Context, p *store.Player) (map[string]a
 	if err != nil {
 		return nil, err
 	}
+	var clan map[string]any
+	if c, ok := s.clans(); ok {
+		did, err := c.ClanWeek(ctx, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		clan = map[string]any{"waits": did.Stages, "tries": did.Tries, "place": game.ClanBossOf(game.TrialWeek(game.Clock())).Place}
+	}
 	score, tries, _, err := x.TrialBest(ctx, p.ID)
 	week := game.TrialWeek(game.Clock())
 	at := game.SeasonAt(game.Clock())
-	return map[string]any{"no": at.No, "name": at.Name, "end": at.End, "rank": game.RankAt(p.Rating), "waiting": waiting, "ranks": game.Ranks,
+	return map[string]any{"no": at.No, "name": at.Name, "end": at.End, "rank": game.RankAt(p.Rating), "waiting": waiting, "ranks": game.Ranks, "clan": clan,
 		"trial": map[string]any{"id": game.TrialID(week), "name": game.TrialOf(week).Name, "law": game.TrialOf(week).Law, "place": game.TrialOf(week).Place, "enemy": game.TrialOf(week).Enemy, "end": game.TrialEnd(week), "score": score, "tries": tries, "door": game.TrialDoor}}, err
 }
 

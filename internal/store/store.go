@@ -492,11 +492,21 @@ type BattleRow struct {
 // StartBattle forfeits any running battle and stores the one build returns.
 // build may change the player's record; an error from it cancels everything.
 func (s *Store) StartBattle(ctx context.Context, playerID int64, build func(p *game.Progress) (*game.State, error)) (string, error) {
+	return s.startBattle(ctx, playerID, nil, build)
+}
+
+// startBattle runs first, if there is one, before the fight is built. The player's row is held by then.
+func (s *Store) startBattle(ctx context.Context, playerID int64, first func(tx *sql.Tx) error, build func(p *game.Progress) (*game.State, error)) (string, error) {
 	var id string
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		rec, err := lockRecord(ctx, tx, playerID)
 		if err != nil {
 			return err
+		}
+		if first != nil {
+			if err := first(tx); err != nil {
+				return err
+			}
 		}
 		var left string
 		err = tx.QueryRowContext(ctx, `UPDATE battles SET status = 'forfeit', updated_at = now() WHERE player_id = $1 AND status = 'active' RETURNING mission_id`, playerID).Scan(&left)
@@ -551,6 +561,7 @@ type Settlement struct {
 	XP     int
 	Turns  int
 	Trial  *game.TrialScore // a try at the weekly trial; what it paid is filled in
+	Clan   *game.ClanResult // a fight against the clan's boss, likewise
 }
 
 // WithBattle locks an active battle, lets fn advance it, and saves the result.
@@ -600,7 +611,7 @@ func (s *Store) WithBattle(ctx context.Context, playerID int64, battleID string,
 			return nil
 		}
 		col := "losses"
-		if set.Won {
+		if set.Won || set.Clan != nil && set.Clan.Damage > 0 { // nobody is meant to beat a clan's boss alone
 			col = "wins"
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE players SET ryo = ryo + $2, xp = xp + $3, tokens = tokens + $4, gems = gems + $5, `+col+` = `+col+` + 1 WHERE id = $1`,
@@ -612,6 +623,11 @@ func (s *Store) WithBattle(ctx context.Context, playerID int64, battleID string,
 		}
 		if set.Trial != nil {
 			if err := scoreTrial(ctx, tx, playerID, set.Trial); err != nil {
+				return err
+			}
+		}
+		if set.Clan != nil {
+			if err := strikeBoss(ctx, tx, playerID, set.Clan); err != nil {
 				return err
 			}
 		}
