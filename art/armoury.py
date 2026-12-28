@@ -476,7 +476,7 @@ def rows():
             elif kind == "fan":
                 parts = [["hilt_fan", 0, 1], [head, .030, 1.08], [h, -.106, .9]]
             else:
-                parts = [["pole_" + ("ring", "bamboo", "spiral", "branch", "iron")[(i * 3 + len(head)) % 5], 0, 1], [head, .78 if not heavy else .46, .62 if blade else 1.12 if not heavy else 1.0], [h, .70, 1.0]]
+                parts = [["pole_" + ("ring", "bamboo", "spiral", "branch", "iron")[(i * 3 + len(head)) % 5], 0, 1], [head, .62 if head == "standbell" else .78 if not heavy else .46, .62 if blade else 1.12 if not heavy else 1.0], [h, .70, 1.0]]
             look = (kind, head, pal); assert look not in seen, look; seen.add(look); level, price, give = terms(i, len(L), gives); cover = SHEATH.get(head) if kind in ("katana", "odachi") else None
             arms.append(dict(id=ident(name, taken), name=name, kind=kind, parts=parts, pal=pal, cover=cover, level=level, price=price, give=give))
     taken, order = {"scarf", "cape", "scroll", "wings", "drums", "titan", "ribs", "ribbon"}, set()
