@@ -1,8 +1,9 @@
 // Small helpers shared by the hub and the battle screen.
+import { fileAt } from "./at.js";
 export const $ = id => document.getElementById(id);
 export const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids) if (k != null) e.append(k); return e; };
 export const btn = (cls, label, fn) => { const b = el("button", cls, label); b.type = "button"; if (fn) b.addEventListener("click", fn); return b; };
-export const img = (src, cls = "") => { const i = el("img", cls); i.src = src; i.alt = ""; i.loading = "lazy"; i.decoding = "async"; i.draggable = false; return i; };
+export const img = (src, cls = "") => { const i = el("img", cls); i.src = fileAt(src); i.alt = ""; i.loading = "lazy"; i.decoding = "async"; i.draggable = false; return i; };
 export const roman = n => ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][n] || String(n);
 export const num = n => n.toLocaleString("en-US");
 export const brief = n => n < 1e5 || innerWidth >= 760 ? num(n) : n < 1e6 ? Math.floor(n / 1e3) + "k" : (Math.floor(n / 1e5) / 10) + "M"; // for the narrow bar on a phone

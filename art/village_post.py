@@ -33,4 +33,4 @@ for t in sys.argv[2:] or ("day", "dusk"):
             out.resize((size, size * 9 // 16), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1.0, 45, 2)).save(p, quality=q, method=6)
             print(p, os.path.getsize(p) // 1024, "KB")
 m = Image.open(os.path.join(src, "village-map.png")).convert("RGB")
-m.resize((1920, 1080), Image.NEAREST).save(os.path.join(HERE, "village-map.png"), optimize=True)
+m.resize((1920, 1080), Image.NEAREST).save(os.path.join(HERE, "village-map.webp"), lossless=True, quality=100, method=6)  # every number in it counts

@@ -2,6 +2,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { part, surfaceMaterial, wind } from "./look.js";
 import { NOISE, rnd, pick, v3 } from "./fx.js";
+import { fileAt } from "./at.js";
 
 export const THEMES = {
   dusk:    { fog: "#6f7490", sun: "#ffe9d2", sunI: 3.4, rim: "#ff9a58", rimI: 1.9, env: .50, hemi: .75, sunPos: [-4, 8, 11], rimPos: [5, 6, -9], cloud: "#a9a4b8", leaves: ["#c2452a", "#d98a34", "#a8321f"], lamp: 1, sky: .9 },
@@ -24,14 +25,14 @@ export function lights(sc, rd) {
 export function shadows(size) { if (!size) { sun.castShadow = false; return; } sun.castShadow = true; if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; } }
 
 export function skyOf(name) {
-  if (!skies.has(name)) skies.set(name, new THREE.TextureLoader().loadAsync(`img/sky-${name}.webp`).then(t => { t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; return { t, env: pmrem.fromEquirectangular(t).texture }; }).catch(e => { skies.delete(name); throw e; }));
+  if (!skies.has(name)) skies.set(name, new THREE.TextureLoader().loadAsync(fileAt(`img/sky-${name}.webp`)).then(t => { t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; return { t, env: pmrem.fromEquirectangular(t).texture }; }).catch(e => { skies.delete(name); throw e; }));
   return skies.get(name);
 }
 // The view behind the gate is a picture of its own with far more detail than the sky around it. Angles as in FRONT, art/sky.py.
 const TURN = Math.PI / 2, FRONT = [-72, 72, -12, 40].map(d => d * Math.PI / 180);
 function vistaOf(name) {
   const key = name + ["-s", "-s", "-m", "-m", ""][level]; if (vistas.has(key)) return vistas.get(key);
-  const p = new THREE.ImageBitmapLoader().setOptions({ colorSpaceConversion: "none", premultiplyAlpha: "none" }).loadAsync(`img/vista-${key}.webp`).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; renderer.initTexture(t); return t; }).catch(() => { vistas.delete(key); return null; });
+  const p = new THREE.ImageBitmapLoader().setOptions({ colorSpaceConversion: "none", premultiplyAlpha: "none" }).loadAsync(fileAt(`img/vista-${key}.webp`)).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; renderer.initTexture(t); return t; }).catch(() => { vistas.delete(key); return null; });
   vistas.set(key, p); for (const [k, old] of vistas) { if (vistas.size < 3) break; if (k === key || !k.indexOf(want) || !k.indexOf(state.name)) continue; vistas.delete(k); old.then(t => t?.dispose()); }
   return p;
 }

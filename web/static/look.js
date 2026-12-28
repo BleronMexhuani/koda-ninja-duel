@@ -2,6 +2,7 @@
 import { ROBES } from "./robes.js";
 import { ARMS, PACKS, COLOURS } from "./armoury.js";
 import "./drawn.js";
+import { fileAt } from "./at.js";
 import * as THREE from "./vendor/three.module.js";
 
 // Material slots, in the order art/rig.py numbers them
@@ -43,10 +44,12 @@ const ARM = { at: ".170, 1.375, -.005", dir: "0.6428, -0.7660, 0.", up: "0.7660,
 const loom = { weave: { value: null }, thread: { value: null } };
 let spun = null;
 export const spin = () => spun ||= Promise.all([["weave", 512, "weave"], ["thread", quality.lite ? 512 : 1024, "thread", "stitch"]].map(async ([n, S, ...files]) => {
-  const ims = await Promise.all(files.map(f => new THREE.ImageLoader().loadAsync(`parts/${f}.webp`))), ks = ims.map(im => Math.round(im.height / im.width)), k = ks.reduce((a, b) => a + b), all = new Uint8Array(S * S * 4 * k); let at = 0;
+  const ims = await Promise.all(files.map(f => new THREE.ImageLoader().loadAsync(fileAt(`parts/${quality.lite && f !== "weave" ? "lite/" : ""}${f}.webp`)))), ks = ims.map(im => Math.round(im.height / im.width)), k = ks.reduce((a, b) => a + b), all = new Uint8Array(S * S * 4 * k); let at = 0;
   ims.forEach((im, i) => { const cv = Object.assign(document.createElement("canvas"), { width: S, height: S * ks[i] }), g = cv.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0, S, S * ks[i]); all.set(g.getImageData(0, 0, S, S * ks[i]).data, at); at += S * S * 4 * ks[i]; });
   const t = new THREE.DataArrayTexture(all, S, S, k); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; loom[n].value = t;
 })).catch(e => { spun = null; throw e; });
+// The needlework is a large picture. On a slow connection nobody waits for it: it appears on the cloth when it is there.
+const soon = p => Promise.race([p, new Promise(r => setTimeout(r, 2500))]);
 const WEAVE = Object.fromEntries("seigaiha asanoha shippo kikko karakusa kumo lacing plume net".split(" ").map((k, i) => [k, i])), THREAD = Object.fromEntries("waves flames clouds flock ridges petals gate crow dragon lotus cranes maple bamboo bolts snow koi phoenix moon web".split(" ").map((k, i) => [k, i]));
 /* What is sewn on each outfit. a, b, q, r, t: [pattern, tile in metres, how much shows in thread, how much in the weave itself] for the cloth in colour A, in B, the two brocades and the trim.
    hem: [picture, lowest point, height, times around, slot]; cuff: [picture, distance from the shoulder, height]; art: [picture, x, y, size] on the back; crest: the same on both sides of the chest. */
@@ -354,7 +357,7 @@ export function parsePart(buf) {
 }
 export const quality = { lite: false, ultra: false }; // phones load the lighter copies
 const ONLY_FULL = /^((face_|props|a_).*\.bin|(mark|iris)_.*)$/; // these have no lighter copy
-const get = (name, f) => { const k = (quality.lite && !ONLY_FULL.test(name) ? "lite/" : quality.ultra && /^(hair_|strands)/.test(name) ? "hd/" : "") + name; if (!cache.has(k)) cache.set(k, f(`parts/${k}`).catch(e => { cache.delete(k); throw e; })); return cache.get(k); };
+const get = (name, f) => { const k = (quality.lite && !ONLY_FULL.test(name) ? "lite/" : quality.ultra && /^(hair_|strands)/.test(name) ? "hd/" : "") + name; if (!cache.has(k)) cache.set(k, f(fileAt(`parts/${k}`)).catch(e => { cache.delete(k); throw e; })); return cache.get(k); };
 const texture = url => new THREE.TextureLoader().loadAsync(url).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
 export const picture = name => get(name + ".webp", texture);
 const raw = url => fetch(url).then(r => { if (!r.ok) throw Error(`${url}: ${r.status}`); return r.arrayBuffer(); });
@@ -735,7 +738,7 @@ function swings(mesh, bones, inv) {
 /* Dress a skeleton: returns { root, bones, held, worn, meshes }. rig is the scene of anims.glb. */
 export async function dress(rig, look, clone, mat) {
   const L = fullLook(look), names = partList(L), arm = kindOf(L.weapon);
-  const [geos, skin, strands] = await Promise.all([Promise.all(names.map(part)), painted(L), picture("strands"), spin()]);
+  const [geos, skin, strands] = await Promise.all([Promise.all(names.map(part)), painted(L), picture("strands"), soon(spin())]);
   const root = clone(rig), bones = {}; let base = null;
   root.traverse(o => { if (o.isBone) bones[o.name] = o; if (o.isSkinnedMesh) base = o; });
   const sk = base.skeleton, face = geos[0], info = face.userData.head;
