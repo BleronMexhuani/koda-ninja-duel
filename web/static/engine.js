@@ -23,6 +23,7 @@ import { ARTS as HUNDRED, NEEDS } from "./arts.js";
 import { AWAKE, awakened } from "./awake.js";
 import { sealed, dreaming, butterflies } from "./legends.js";
 import { sfx, isMuted, setMuted } from "./sfx.js";
+import { fileAt } from "./at.js";
 
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ABORT = Symbol("abort");
@@ -42,7 +43,7 @@ const TINT = { hare: "#ff8a6a", lion: "#ffd27a", cat: "#ff9a4a", fox: "#bfe8ff",
 function load(onProgress = () => {}) {
   if (loading) return loading;
   let done = 0; const step = p => p.then(x => { onProgress(++done / 4); return x; });
-  loading = Promise.all([step(new GLTFLoader().loadAsync("models/anims.glb")), step(part("props")), step(World.build()), step(World.setTheme(home))]).then(([anims, props]) => {
+  loading = Promise.all([step(new GLTFLoader().loadAsync(fileAt("models/anims.glb"))), step(part("props")), step(World.build()), step(World.setTheme(home))]).then(([anims, props]) => {
     assets = { rig: anims.scene, clips: {}, props: {} };
     for (const c of anims.animations) { c.tracks = c.tracks.filter(t => !t.name.endsWith(".position") || t.name.startsWith("hips")); for (const t of c.tracks) { finer(t); finer(t); } assets.clips[c.name] = c; }
     for (const g of props.userData.all) assets.props[g.name] = g;
@@ -694,6 +695,18 @@ async function showcase(look, { theme: th = home, shift = 0, zoom = 0, clip = nu
 }
 function frameShow({ shift = cam.shift, zoom = cam.zoom } = {}) { cam.shift = shift; cam.zoom = zoom; if (mode === "show" && fighters[0]) wide(); }
 
+// One picture of a fighter on the stage in a size of its own, for the card a winner sends to friends. Nothing is drawn over it, and the screen doesn't notice.
+function snap(w, h, side) {
+  const f = bySide(side) || fighters[0]; if (!f?.doll || !renderer) return null; const kept = { posT: cam.posT.clone(), lookT: cam.lookT.clone(), fovT: cam.fovT, k: cam.k, keep: cam.keep, follow: cam.follow }, out = Object.assign(document.createElement("canvas"), { width: w, height: h });
+  const d = camera.position.clone().sub(f.pos).setY(0); if (d.lengthSq() < .01) d.set(0, 0, 1); d.normalize(); d.z = Math.max(d.z, .75); d.normalize();
+  try {
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false); composer.setPixelRatio(1); composer.setSize(w, h); for (const p of [edges, crisp]) p.uniforms.uPx.value.set(1 / w, 1 / h);
+    camera.clearViewOffset(); camera.aspect = w / h; camera.fov = 34; camera.position.copy(f.pos).addScaledVector(d, 4.5).add(v3(0, 1.15, 0)); camera.lookAt(f.pos.x, .72, f.pos.z); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true;
+    composer.render(); out.getContext("2d").drawImage(canvas, 0, 0, w, h);
+  } finally { resize(); Object.assign(cam, { fovT: kept.fovT, k: kept.k, keep: kept.keep, follow: kept.follow }); cam.posT.copy(kept.posT); cam.lookT.copy(kept.lookT); updateCamera(0); }
+  return out;
+}
+
 /* ---------- frame ---------- */
 function frame(now) {
   if (!running) return; requestAnimationFrame(frame);
@@ -756,7 +769,7 @@ function pickAt(e) {
 // Leaving in the middle of a technique cancels it; that is not an error
 addEventListener("unhandledrejection", e => { if (e.reason === ABORT) e.preventDefault(); });
 window.KodaEngine = {
-  load, sfx, isMuted, setMuted, get speed() { return pacing; }, setSpeed(v) { pacing = v; }, setup, showcase, frameShow, playEvents, loadLook, expect(a) { guest = a || null; if (a) loadLook({ ...a.look, pet: "" }).catch(() => {}); },
+  load, snap, sfx, isMuted, setMuted, get speed() { return pacing; }, setSpeed(v) { pacing = v; }, setup, showcase, frameShow, playEvents, loadLook, expect(a) { guest = a || null; if (a) loadLook({ ...a.look, pet: "" }).catch(() => {}); },
   mount(el) {
     wrap = el; canvas = document.createElement("canvas"); canvas.setAttribute("aria-label", "Battle stage"); const mk = c => { const d = document.createElement("div"); d.className = c; return d; };
     overlay = mk("overlay"); bars = mk("bars"); titleEl = mk("techtitle"); flashEl = mk("flash"); bannerEl = mk("banner"); el.prepend(canvas, bars, flashEl, overlay, titleEl, bannerEl);

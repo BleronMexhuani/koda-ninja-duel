@@ -1,21 +1,25 @@
-// Hana talks a new player through the first fight. She suggests, the player decides.
+// Hana talks a new player through the first fight. She suggests, the player decides. What she says depends on how
+// the fight stands, not on the number of the turn, and nothing is said twice.
 import { $, el, btn, img } from "./ui.js";
-let on = false, n = 0;
+const KEY = "koda-coached", knows = () => { try { return !!localStorage.getItem(KEY); } catch { return false; } }, learnt = () => { try { localStorage.setItem(KEY, 1); } catch { /* storage blocked */ } };
+let on = false, said = new Set(), duel = false;
+// when: does it fit now? { me, foe, can } hold the two fighters and what the player is able to use
 const STEPS = [
-  { id: "strike", text: "Attack with your weapon first. It costs nothing, it is always there, and it gives a little energy back." },
-  { id: "shuriken", text: "Now throw your shuriken. Techniques take energy from the blue bar, and little of it returns by itself. A wound can keep bleeding after the hit." },
-  { id: "guard", text: "My staff is coming down. Guard, and you only take a third of it. Guarding gives energy back too, and Charge gives the most." },
-  { text: "Hold any technique to read it. The card also tells you how much damage it would do right now." },
-  { text: "See the badge beside a name? That is a nature. Fire beats wind, wind beats storm, storm beats earth, earth beats water, and water beats fire." },
+  { id: "strike", n: 1, text: "Attack with your weapon first. It is free, it is always there, and it gives you energy.", when: () => true },
+  { id: "guard", n: 4, text: "A storm is gathering, and it lands next turn. Guard, and you take only a third of it.", when: c => c.foe?.status.charging && c.can("guard") },
+  { id: "meditate", text: "You are hurt. Meditate heals you and clears what ails you.", when: c => c.me.hp < c.me.maxHp * .45 && c.can("meditate") },
+  { id: "fireball", n: 2, text: () => duel ? "Now something bigger. I lent you four techniques for this duel. They cost energy, the blue bar." : "Now something bigger. I lend you my Fireball. Techniques cost energy, the blue bar.", when: c => c.can("fireball") },
+  { id: "focus", n: 3, text: "That used up your energy. Techniques you can't pay for are dark. Charge fills the blue bar again.", when: c => c.me.energy < 35 && said.has("fireball") && !c.foe?.status.charging },
+  { key: "end", id: "fireball", text: "Well done. Now finish it with everything you have. Hold a technique to read what it does.", when: c => said.has("focus") && said.has("guard") && c.can("fireball") },
 ];
-const HURT = { id: "meditate", text: "You are hurt. Meditate heals you and clears what ails you." };
-let healed = false;
 export const coaching = () => on;
-export function begin() { on = true; n = 0; healed = false; }
-export function hush() { const c = $("coach"); c.hidden = true; for (const b of document.querySelectorAll(".mv.try")) b.classList.remove("try"); }
+export function begin(inDuel) { on = !knows(); said = new Set(); duel = !!inDuel; }
+export function hush() { $("coach").hidden = true; for (const b of document.querySelectorAll(".mv.try")) b.classList.remove("try"); }
 export function end() { on = false; hush(); }
-// Called when it is the player's turn. usable(id) says whether a technique can be used now
-export function turn(me, usable) {
-  if (!on) return; let s; if (!healed && me.hp < me.maxHp * .6 && usable("meditate")) { s = HURT; healed = true; } else { s = STEPS[n++]; if (s?.id && !usable(s.id)) s = STEPS[n++]; } hush(); if (!s) return;
-  const c = $("coach"), stop = btn("soft", "I know how to fight", end); c.replaceChildren(img("img/e/hana.webp"), el("div", "", el("b", "", "Hana"), el("p", "", s.text), stop)); c.hidden = false; if (s.id) document.querySelector(`.mv[data-id=${s.id}]`)?.classList.add("try");
+// The fight is over: whoever has seen everything won't be told again
+export function done(won) { if (on && (won || said.size > 3)) learnt(); end(); }
+// Called when it is the player's turn. can(id) says whether a technique can be used now
+export function turn(me, can, foe) {
+  if (!on) return; hush(); const c = { me, foe, can }, s = STEPS.find(x => !said.has(x.key || x.id) && x.when(c)); if (!s) return; said.add(s.key || s.id);
+  const box = $("coach"), stop = btn("soft", "Skip the lesson", () => { learnt(); end(); }); box.replaceChildren(img("img/e/hana.webp"), el("div", "", el("b", "", "Hana", s.n ? el("span", "dim wel-step", `Lesson ${s.n} of 4`) : null), el("p", "", typeof s.text === "function" ? s.text() : s.text), stop)); box.hidden = false; document.querySelector(`.mv[data-id=${s.id}]`)?.classList.add("try");
 }
