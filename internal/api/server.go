@@ -31,6 +31,8 @@ type Server struct {
 	cfg     Config
 	log     *slog.Logger
 	authLim *limiter
+	linkLim *limiter // invitations and codes of rooms
+	files   *files
 	arena   *arena
 	mux     *http.ServeMux
 }
@@ -41,7 +43,7 @@ const playerKey ctxKey = 1
 
 // New builds the router. static serves the web client.
 func New(st Data, cfg Config, static fs.FS, log *slog.Logger) *Server {
-	s := &Server{st: st, cfg: cfg, log: log, authLim: newLimiter(10, 10), mux: http.NewServeMux()}
+	s := &Server{st: st, cfg: cfg, log: log, authLim: newLimiter(10, 10), linkLim: newLimiter(20, 30), files: newFiles(static), mux: http.NewServeMux()}
 	s.arena = newArena(st.SettleDuel, log)
 	if cfg.Solo {
 		s.arena.fill = soloFill
@@ -58,6 +60,7 @@ func New(st Data, cfg Config, static fs.FS, log *slog.Logger) *Server {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	m.HandleFunc("GET /api/door", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, map[string]bool{"guests": !cfg.NoGuests}) })
+	m.HandleFunc("GET /api/door/{code}", s.roomDoor)
 	m.HandleFunc("POST /api/auth/register", s.limited(s.register))
 	m.HandleFunc("POST /api/auth/login", s.limited(s.login))
 	m.HandleFunc("POST /api/auth/logout", s.logout)
@@ -107,7 +110,13 @@ func New(st Data, cfg Config, static fs.FS, log *slog.Logger) *Server {
 	m.HandleFunc("GET /api/leaderboard", s.auth(s.leaderboard))
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeErr(w, http.StatusNotFound, "no such endpoint") })
 
-	m.Handle("/", newFiles(static))
+	if !cfg.Solo { // on the player's own computer nothing is worth keeping twice
+		s.files.stamp()
+	}
+	m.HandleFunc("GET /{$}", s.home)
+	m.HandleFunc("GET /index.html", s.home)
+	m.HandleFunc("GET /c/{code}", s.invited)
+	m.Handle("/", s.files)
 	return s
 }
 
@@ -142,7 +151,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	start := time.Now()
-	rec := &statusRecorder{ResponseWriter: w, code: 200}
+	rec := &statusRecorder{ResponseWriter: w, code: 200, packs: wantsPacked(r)}
 	s.mux.ServeHTTP(rec, r)
 	if strings.HasPrefix(r.URL.Path, "/api/") {
 		s.log.Info("request", "method", r.Method, "path", r.URL.Path, "status", rec.code, "ms", time.Since(start).Milliseconds())
@@ -151,7 +160,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 type statusRecorder struct {
 	http.ResponseWriter
-	code int
+	code  int
+	packs bool // the browser reads compressed answers
 }
 
 func (r *statusRecorder) WriteHeader(code int) { r.code = code; r.ResponseWriter.WriteHeader(code) }
@@ -231,8 +241,13 @@ func readJSON(r *http.Request, dst any) error {
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	b, err := json.Marshal(v)
+	if err != nil {
+		code, b = http.StatusInternalServerError, []byte(`{"error":"something went wrong on the server"}`)
+	}
+	b = pack(w, append(b, '\n'))
 	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
+	_, _ = w.Write(b)
 }
 
 func writeErr(w http.ResponseWriter, code int, msg string) {

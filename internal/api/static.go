@@ -15,12 +15,15 @@ import (
 )
 
 // files serves the web client. Everything carries a tag made from its content,
-// so browsers only download what changed, and text and models are compressed.
+// so browsers only download what changed, and text and models are compressed. An
+// address that names a version (page.go) is kept for good and never asked for again.
 type files struct {
 	fs    fs.FS
 	plain http.Handler
 	mu    sync.Mutex
 	known map[string]*file
+	code  string            // the version of the code, see page.go
+	art   map[string]string // and of each folder of art
 }
 
 type file struct {
@@ -64,7 +67,7 @@ func (f *files) get(name string) *file {
 		}
 		if packed[ext] && len(body) > 1000 {
 			var b bytes.Buffer
-			z := gzip.NewWriter(&b)
+			z, _ := gzip.NewWriterLevel(&b, gzip.BestCompression) // done once, sent often
 			_, _ = z.Write(body)
 			if z.Close() == nil && b.Len() < len(body)*9/10 {
 				e.gz = b.Bytes()
@@ -78,7 +81,7 @@ func (f *files) get(name string) *file {
 }
 
 func (f *files) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+	version, name := versioned(strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/"))
 	if name == "" {
 		name = "index.html"
 	}
@@ -93,7 +96,7 @@ func (f *files) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// A slow phone may need longer than the server allows an API call.
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(5 * time.Minute))
 	h := w.Header()
-	h.Set("Cache-Control", "no-cache")
+	h.Set("Cache-Control", f.age(name, version, r.URL.Query().Get("v")))
 	h.Set("ETag", e.tag)
 	h.Set("Vary", "Accept-Encoding")
 	if e.kind != "" {

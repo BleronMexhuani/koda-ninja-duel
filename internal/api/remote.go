@@ -52,7 +52,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 var (
 	errAway  = errors.New("the game server can't be reached, check your connection and try again")
-	errLink  = errors.New("that is not an invite link, it should look like https://…#join=ABCDE")
+	errLink  = errors.New("that is not an invite link, it should look like https://…/c/ABCDE")
 	joinCode = regexp.MustCompile(`(?i)^(?:#?join=)?([a-z0-9]{5})$`)
 )
 
@@ -157,6 +157,8 @@ func parseInvite(link string) (*url.URL, string, error) {
 	code := ""
 	if m := joinCode.FindStringSubmatch(u.Fragment); m != nil && strings.Contains(u.Fragment, "=") {
 		code = strings.ToUpper(m[1])
+	} else if at, ok := strings.CutPrefix(u.Path, "/c/"); ok && roomCode.MatchString(at) {
+		code = strings.ToUpper(at)
 	}
 	return &url.URL{Scheme: u.Scheme, Host: u.Host}, code, nil
 }
