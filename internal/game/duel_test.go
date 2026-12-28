@@ -70,6 +70,9 @@ func TestDuelRejectsBadInput(t *testing.T) {
 
 func TestDuelTargeting(t *testing.T) {
 	d := newTestDuel(t, "2v2", "strike", "stonefang", "springrain")
+	for _, f := range d.Fighters { // nobody stands ready any more
+		f.Status = Status{}
+	}
 	if _, err := d.Move("a1", "strike", "b2"); err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +274,7 @@ func contest(t *testing.T, n int, one, two func(*DuelEntry)) int {
 func TestNatureTrainingIsFair(t *testing.T) {
 	t.Parallel()
 	for _, id := range natures {
-		rate := contest(t, 3000, func(e *DuelEntry) { e.Paths = Paths{id: 1} }, func(e *DuelEntry) { e.Paths = nil })
+		rate := contest(t, 10000, func(e *DuelEntry) { e.Paths = Paths{id: 1} }, func(e *DuelEntry) { e.Paths = nil })
 		t.Logf("all points in %-5s against an even split: %d%%", id, rate)
 		if rate < 44 || rate > 58 {
 			t.Errorf("%s training wins %d%% of duels", id, rate)

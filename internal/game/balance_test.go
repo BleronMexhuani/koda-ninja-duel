@@ -88,6 +88,9 @@ var habits = map[string]habit{
 	"only guard": func(d *Duel, a *Fighter) string { return "guard" },
 }
 
+// goalLevel is about when a goal that opens a technique is within reach.
+var goalLevel = map[string]int{"tower5": 6, "hunter": 8, "chunin": 10, "tower15": 12, "crowhunter": 12, "jonin": 20}
+
 // lawful is a kit for a level: strike, guard and six techniques two natures allow.
 func lawful(seed uint64, level int) []MoveSlot {
 	r := rnd(seed)
@@ -95,12 +98,12 @@ func lawful(seed uint64, level int) []MoveSlot {
 	p := &Progress{Natures: []string{natures[pair[0]], natures[pair[1]]}}
 	var pool []string
 	for _, t := range ShopTechniques() {
-		if t.ReqLevel <= level && t.ID != "strike" && t.ID != "guard" && p.NatureLock(t.Needs()) == "" {
+		if t.ReqLevel <= level && (t.ReqGoal == "" || level >= goalLevel[t.ReqGoal]) && t.ID != "strike" && t.ID != "guard" && p.NatureLock(t.Needs()) == "" {
 			pool = append(pool, t.ID)
 		}
 	}
 	r.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
-	return slots(1, append([]string{"strike", "guard"}, pool[:MaxSlots-2]...)...)
+	return slots(1, append([]string{"strike", "guard"}, pool[:min(len(pool), MaxSlots-2)]...)...)
 }
 
 // series plays n duels with equal kits and gives the share the first entry and
